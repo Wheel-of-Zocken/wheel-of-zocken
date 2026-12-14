@@ -4,7 +4,7 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 
 ## In fünf Minuten zur ersten Runde
 
-1. Lade das passende ZIP aus den [Releases](https://github.com/Wheel-of-Zocken/wheel-of-zocken/releases/latest) auf jeden Rechner. Wähle **windows**, **darwin** (macOS) oder **linux** und **amd64** (Intel/AMD x64) oder **arm64** (z. B. Apple Silicon).
+1. Öffne angemeldet den jüngsten erfolgreichen [Build auf main](https://github.com/Wheel-of-Zocken/wheel-of-zocken/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush), lade unter **Artifacts** den passenden Snapshot herunter und entpacke das enthaltene Client-ZIP auf jeden Rechner. Wähle **windows**, **darwin** (macOS) oder **linux** und **amd64** (Intel/AMD x64) oder **arm64** (z. B. Apple Silicon).
 2. Entpacke es in deinen Benutzerordner. Öffne unter Windows die EXE, unter macOS die App, unter Linux die ausführbare Datei. Die Builds sind nicht mit einem kommerziellen Herausgeberzertifikat signiert. Bei zentral verwalteten Geräten gelten die lokalen Ausführungsrichtlinien.
 3. Eine Person klickt **Controller starten**, dann **Beamer öffnen** und zieht dieses Browserfenster auf den zweiten Bildschirm. Dort erscheinen nur öffentlich freigegebene Informationen.
 4. Alle Spieler starten ihren eigenen Client. Er sucht im Hintergrund nach LAN-Events. Bei einem Treffer genügt der Spielername und **Beitreten**. Der Moderator kann selbst beitreten. Die Demos benötigen mindestens zwei Spieler.
@@ -83,6 +83,6 @@ go vet ./...
 go run . -controller
 ```
 
-GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Zum lokalen Paketbau unter Linux/macOS dient z. B. `scripts/package.sh windows amd64`.
+GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Nach dem Merge liegen die sechs Downloads als Snapshot-Artefakte mit kurzem Git-Hash im zugehörigen Workflow-Lauf auf main. Dateiname und `-version` verwenden denselben kurzen Hash. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Zum lokalen Paketbau unter Linux/macOS dient z. B. `scripts/package.sh windows amd64`.
 
 Der Anwendungscode und die integrierten Demos stehen unter der MIT-Lizenz. Für separat heruntergeladene Spiele gelten die mitgelieferten Projektlizenzen.

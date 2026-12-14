@@ -5,6 +5,6 @@
 <key>CFBundleExecutable</key><string>wheel-of-zocken</string>
 <key>CFBundleIdentifier</key><string>org.wheel-of-zocken.client</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleGetInfoString</key><string>@REVISION@</string>
 </dict></plist>
