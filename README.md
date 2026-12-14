@@ -49,7 +49,7 @@ Eine Sammlung ist ein JSON-Array. Pfade sind relativ zur JSON-Datei. Ein vollst�
 
 `Common` ist optional und wird einmal gepackt. Jede Plattform kann einen eigenen Ordner ergänzen. Gemeinsame und plattformspezifische Dateien benötigen unterschiedliche relative Pfade. `Entry` bezeichnet eine reguläre Datei im zusammengesetzten Verzeichnis. Verwende portable Spiele mit ihren Laufzeitbibliotheken. Der Import unterstützt reguläre Dateien und Verzeichnisse. Symlinks müssen vorab aufgelöst werden. Einträge unter `web` mit `Runner: "web"` können alle Betriebssysteme verwenden.
 
-Für Proton kann die EXE samt Daten in `Common` liegen. Unter `linux` genügt dann `{"Entry":"game.exe","Runner":"proton"}`. Der Client sucht nach einem bereits vorhandenen Steam-Proton unter `~/.steam/steam/steamapps/common/Proton*/proton`. Alternative Installationen lassen sich über `WOZ_PROTON` und `STEAM_COMPAT_CLIENT_INSTALL_PATH` auswählen. Die Kompatibilität hängt vom Spiel und der vorhandenen Proton-Version ab.
+Für Proton kann die EXE samt Daten in `Common` liegen. Unter `linux` genügt dann `{"Entry":"game.exe","Runner":"proton"}`. Der Client sucht nach einem bereits vorhandenen Steam-Proton unter `~/.steam/steam/steamapps/common/Proton*/proton`. Alternative Installationen lassen sich über `WOZ_PROTON` und `STEAM_COMPAT_CLIENT_INSTALL_PATH` auswählen. Auf NixOS nutzt der Client das vorhandene `steam-run`. Hier muss der Spielcache in einem für diese Umgebung sichtbaren Verzeichnis liegen, etwa unter dem Benutzerordner. Die Kompatibilität hängt vom Spiel und der vorhandenen Proton-Version ab.
 
 ### Externer Speicher und Peer-Verteilung
 

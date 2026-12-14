@@ -90,6 +90,14 @@ func (c *Client) launch(alias string) error {
 				return e
 			}
 			cmd = exec.Command(proton, "run", file)
+			// NixOS runs upstream Proton inside its Steam FHS environment.
+			if _, err := os.Stat("/etc/NIXOS"); err == nil {
+				wrapper, err := exec.LookPath("steam-run")
+				if err != nil {
+					return errors.New("Proton benötigt auf NixOS steam-run im Suchpfad.")
+				}
+				cmd = exec.Command(wrapper, proton, "run", file)
+			}
 			cmd.Dir = filepath.Dir(file)
 			cmd.Env = append(os.Environ(), "STEAM_COMPAT_DATA_PATH="+prefix, "STEAM_COMPAT_CLIENT_INSTALL_PATH="+steam)
 		}
