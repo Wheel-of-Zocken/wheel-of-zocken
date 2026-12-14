@@ -78,7 +78,7 @@
           a = await res.json();
         if (!res.ok) throw Error(a.error);
         arena = a;
-        const left = Math.max(0, Math.ceil((a.Until - Date.now()) / 1000));
+        const left = Math.max(0, Math.ceil((a.Until - a.Now) / 1000));
         document.querySelector("#status").textContent =
           a.Phase + " · " + left + " s";
         document.querySelector("#score").textContent =

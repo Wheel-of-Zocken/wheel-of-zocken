@@ -16,6 +16,11 @@
       </div>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
     </header>
+    <aside id="announcement" role="status" hidden>
+      <div>
+        <small id="announceLabel"></small><strong id="announceTitle"></strong>
+      </div>
+    </aside>
     <main>
       <nav id="nav" hidden>
         <button data-tab="live" class="selected">Live</button
@@ -44,7 +49,8 @@
               height="640"
               aria-label="Glücksrad mit Spielaliasen"
             ></canvas>
-            <div class="pointer"></div>
+            <div class="pointer" id="pointer"></div>
+            <div id="feature" hidden></div>
           </div>
         </div>
         <div class="below" id="below">
@@ -111,6 +117,9 @@
       </section>
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
-    <footer><span>WHEEL OF ZOCKEN</span><span>LOKALES NETZWERK</span></footer>
+    <footer>
+      <span>WHEEL OF ZOCKEN</span
+      ><button id="quit" hidden>Client beenden</button>
+    </footer>
   </body>
 </html>

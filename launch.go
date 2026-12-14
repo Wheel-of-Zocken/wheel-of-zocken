@@ -133,7 +133,7 @@ func (c *Client) launchWeb(l Link, dir, entry, alias string) error {
 
 type Arena struct {
 	Turn, Target, Step int
-	Until              int64
+	Until, Now         int64
 	Score              map[int]int
 	Phase, Alias       string
 }
@@ -183,6 +183,7 @@ func (h *Host) arcadeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.rotate()
 		}
 	}
+	a.Now = now()
 	respond(w, *a, nil)
 }
 func lanAddress() string {

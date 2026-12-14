@@ -112,6 +112,10 @@ func (h *Host) handler() http.Handler {
 		defer h.mu.Unlock()
 		e := h.advance()
 		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if r.URL.Query().Get("known") == h.E.ID+"-"+strconv.Itoa(len(h.E.Seen)) && h.E.Credentials[auth] != "" {
+			respond(w, View{ID: h.E.ID}, e)
+			return
+		}
 		respond(w, h.view(r.URL.Query().Get("platform"), h.E.Credentials[auth] != ""), e)
 	})
 	mux.HandleFunc("POST /join", func(w http.ResponseWriter, r *http.Request) {
@@ -232,6 +236,8 @@ type Client struct {
 	cache, peerPort string
 	status          map[string]Status
 	verified        map[string]bool
+	blockMu         sync.RWMutex
+	catalogRevision string
 	gameURLs        map[string]string
 }
 
@@ -250,12 +256,17 @@ func (c *Client) fetch(id string, hosts []string) error {
 	if !validID(id) {
 		return errors.New("Ungültige Block-ID")
 	}
-	if c.verified[id] {
+	c.blockMu.RLock()
+	verified := c.verified[id]
+	c.blockMu.RUnlock()
+	if verified {
 		return nil
 	}
 	path := filepath.Join(c.cache, "blocks", id)
 	if b, e := os.ReadFile(path); e == nil && hash(b) == id {
+		c.blockMu.Lock()
 		c.verified[id] = true
+		c.blockMu.Unlock()
 		return nil
 	}
 	for _, host := range hosts {
@@ -271,7 +282,9 @@ func (c *Client) fetch(id string, hosts []string) error {
 		if e = atomicFile(path, func(f *os.File) error { _, e := f.Write(b); return e }); e != nil {
 			return e
 		}
+		c.blockMu.Lock()
 		c.verified[id] = true
+		c.blockMu.Unlock()
 		return nil
 	}
 	return errors.New("Block fehlt · erneuter Versuch folgt")
@@ -288,13 +301,24 @@ func (c *Client) syncOnce() {
 	if l.ID == "" {
 		return
 	}
-	var v View
-	if call("GET", l.Host+"/event?platform="+runtime.GOOS, l.Credential, nil, &v) != nil || v.ID != l.Event {
-		return
-	}
 	var peers []string
 	_ = call("GET", l.Host+"/peers?port="+c.peerPort, l.Credential, nil, &peers)
+	var v View
+	if call("GET", l.Host+"/event?platform="+runtime.GOOS+"&known="+c.catalogRevision, l.Credential, nil, &v) != nil || v.ID != l.Event || len(v.Games) == 0 {
+		return
+	}
+	complete := true
+	seen := 0
+	for i, g := range v.Games {
+		if g.Alias == v.Selected {
+			v.Games[0], v.Games[i] = v.Games[i], v.Games[0]
+			break
+		}
+	}
 	for _, g := range v.Games {
+		if g.Name != "" {
+			seen++
+		}
 		p, ok := g.Packages["local"]
 		if !ok {
 			c.set(g.Alias, Status{Error: "Kein Paket für " + runtime.GOOS})
@@ -307,25 +331,58 @@ func (c *Client) syncOnce() {
 			s.Total += part.Bytes
 		}
 		rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
-		for _, id := range ids {
-			if c.connection() != l {
-				return
+		type result struct {
+			bytes int64
+			err   error
+		}
+		jobs := make(chan string)
+		results := make(chan result)
+		var workers sync.WaitGroup
+		for range min(4, len(ids)) {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				choices := slices.Clone(peers)
+				for id := range jobs {
+					rand.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
+					hosts := append(slices.Clone(choices[:min(2, len(choices))]), l.Host)
+					err := c.fetch(id, hosts)
+					var size int64
+					if err == nil {
+						var st os.FileInfo
+						st, err = os.Stat(filepath.Join(c.cache, "blocks", id))
+						if err == nil {
+							size = st.Size()
+						} else {
+							c.blockMu.Lock()
+							delete(c.verified, id)
+							c.blockMu.Unlock()
+						}
+					}
+					results <- result{size, err}
+				}
+			}()
+		}
+		go func() {
+			for _, id := range ids {
+				if c.connection() != l {
+					break
+				}
+				jobs <- id
 			}
-			rand.Shuffle(len(peers), func(i, j int) { peers[i], peers[j] = peers[j], peers[i] })
-			hosts := append(slices.Clone(peers[:min(2, len(peers))]), l.Host)
-			if e := c.fetch(id, hosts); e != nil {
-				s.Error = e.Error()
-				break
+			close(jobs)
+			workers.Wait()
+			close(results)
+		}()
+		for result := range results {
+			if result.err != nil {
+				s.Error = result.err.Error()
 			}
-			info, e := os.Stat(filepath.Join(c.cache, "blocks", id))
-			if e != nil {
-				delete(c.verified, id)
-				break
-			}
-			s.Have += info.Size()
-			if s.Have < s.Total {
-				c.set(g.Alias, s)
-			}
+			s.Have += result.bytes
+			c.set(g.Alias, s)
+		}
+		if c.connection() != l {
+			return
 		}
 		if s.Have == s.Total && p.Entry != "" {
 			target := c.dir(v, p)
@@ -340,6 +397,19 @@ func (c *Client) syncOnce() {
 			}
 			s.Ready = s.Error == ""
 		}
+		if s.Error != "" || s.Have != s.Total {
+			complete = false
+			if p.Entry != "" {
+				c.blockMu.Lock()
+				for _, id := range ids {
+					delete(c.verified, id)
+				}
+				c.blockMu.Unlock()
+			}
+		}
 		c.set(g.Alias, s)
+	}
+	if complete {
+		c.catalogRevision = v.ID + "-" + strconv.Itoa(seen)
 	}
 }

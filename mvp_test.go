@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 )
@@ -162,5 +164,59 @@ func TestPublicSurface(t *testing.T) {
 		if res.StatusCode != 404 {
 			t.Fatal(path, res.StatusCode)
 		}
+	}
+}
+
+func TestLANPeerSeedsWithoutOrigin(t *testing.T) {
+	storage := t.TempDir()
+	h, e := loadHost(t.TempDir(), storage)
+	must(t, e)
+	handler := h.handler()
+	offline := false
+	// Disable only origin block delivery. Controller membership and reveals remain live.
+	var gate sync.RWMutex
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gate.RLock()
+		down := offline
+		gate.RUnlock()
+		if down && strings.HasPrefix(r.URL.Path, "/blocks/") {
+			http.NotFound(w, r)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer origin.Close()
+	client := func(name string) *Client {
+		c := &Client{cache: t.TempDir(), status: map[string]Status{}, verified: map[string]bool{}}
+		c.link = Link{Event: h.E.ID, Host: origin.URL, Credential: token()}
+		must(t, call("POST", origin.URL+"/join", "", map[string]string{"Name": name, "Credential": c.link.Credential}, &c.link.ID))
+		return c
+	}
+	seed := client("Seed")
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /blocks/{id}", serveBlocks(filepath.Join(seed.cache, "blocks")))
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	_, seed.peerPort, _ = net.SplitHostPort(server.Listener.Addr().String())
+	seed.syncOnce()
+	gate.Lock()
+	offline = true
+	gate.Unlock()
+	other := client("Peer")
+	other.syncOnce()
+	for _, s := range other.status {
+		if s.Error != "" || s.Have != s.Total || s.Ready {
+			t.Fatal("preload", s)
+		}
+	}
+	h.mu.Lock()
+	must(t, h.act(Action{Op: "spin"}))
+	h.E.Until = now() - 1
+	must(t, h.advance())
+	alias := h.E.Selected
+	h.mu.Unlock()
+	other.syncOnce()
+	if !other.status[alias].Ready {
+		t.Fatal("peer reveal", other.status[alias])
 	}
 }

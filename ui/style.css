@@ -423,3 +423,88 @@ footer {
     animation: none !important;
   }
 }
+#feature {
+  position: relative;
+  width: 90%;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+#feature img {
+  width: 100%;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px #0005;
+}
+.bigTime,
+.podium b {
+  font: 900 clamp(55px, 9vw, 145px) / 1 system-ui;
+  letter-spacing: -0.08em;
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+}
+.podium {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.podium small,
+.podium span,
+#announcement small {
+  font: 700 14px var(--mono);
+  letter-spacing: 0.18em;
+}
+.stage.endstand #session {
+  display: none;
+}
+#announcement {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: #10150df0;
+  animation: announce 2.6s both;
+  animation-delay: var(--elapsed, 0ms);
+}
+#announcement div {
+  padding: 7vh 6vw;
+  width: 100%;
+  border-block: 3px solid var(--lime);
+  background: repeating-linear-gradient(
+    120deg,
+    #222b20 0 16px,
+    #253021 16px 32px
+  );
+  transform: rotate(-2deg);
+}
+#announcement small {
+  display: block;
+  color: var(--lime);
+}
+#announcement strong {
+  font: 900 clamp(48px, 10vw, 160px) / 1.2 system-ui;
+  letter-spacing: -0.07em;
+}
+@keyframes announce {
+  0% {
+    opacity: 0;
+    clip-path: inset(48% 0);
+  }
+  14%,
+  80% {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #announcement {
+    animation: none;
+  }
+}

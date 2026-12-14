@@ -58,6 +58,34 @@ const labels = {
   winner: "Siegerehrung",
   finished: "Event beendet",
 };
+let previousSpin = 0,
+  announcementKey = "",
+  announceTimer,
+  hideTimer;
+function scheduleAnnouncement(phase, game) {
+  if (phase !== "brief" && v.Phase !== "winner") return;
+  const victory = v.Phase === "winner",
+    start = v.Start + (victory ? 0 : 5450),
+    key = v.ID + v.Round + (victory ? "winner" : "brief");
+  if (announcementKey === key || Date.now() + offset > start + 2600) return;
+  announcementKey = key;
+  clearTimeout(announceTimer);
+  clearTimeout(hideTimer);
+  const show = () => {
+    const elapsed = Math.max(0, Date.now() + offset - start);
+    if (elapsed >= 2600) return;
+    $("announceLabel").textContent = victory
+      ? "RUNDE " + v.Round + " / SIEG"
+      : "SPIEL ENTHÜLLT";
+    $("announceTitle").textContent = victory ? "Team " + v.Winner : game.Name;
+    $("announcement").hidden = false;
+    $("announcement").style.setProperty("--elapsed", -elapsed + "ms");
+    hideTimer = setTimeout(() => {
+      $("announcement").hidden = true;
+    }, 2600 - elapsed);
+  };
+  announceTimer = setTimeout(show, Math.max(0, start - Date.now() - offset));
+}
 function render() {
   v = local.View;
   const players = v?.Players || [],
@@ -142,6 +170,47 @@ function render() {
     phase === "practice"
       ? Math.max(0, Math.ceil((v.Until - clock) / 1000))
       : null;
+  const showWheel = ["lobby", "spin"].includes(phase);
+  $("wheel").hidden = !showWheel;
+  $("pointer").hidden = !showWheel;
+  $("feature").hidden = showWheel;
+  if (!showWheel) {
+    if (time !== null)
+      changed(
+        "feature",
+        '<span class="bigTime">' +
+          Math.floor(time / 60) +
+          ":" +
+          String(time % 60).padStart(2, "0") +
+          "</span>",
+      );
+    else if (phase === "finished") {
+      const best = Math.max(...players.map((p) => p.Points));
+      changed(
+        "feature",
+        '<div class="podium"><small>EVENTSIEG</small><b>' +
+          players
+            .filter((p) => p.Points === best)
+            .map((p) => esc(p.Name))
+            .join(" · ") +
+          "</b><span>" +
+          best +
+          " PUNKTE</span></div>",
+      );
+    } else if (g?.Cover)
+      changed(
+        "feature",
+        '<img alt="' + esc(g.Name) + '" src="' + esc(g.Cover) + '">',
+      );
+  }
+  document.body.classList.toggle("endstand", phase === "finished" || win);
+  if (phase === "spin" && previousSpin !== v.Start) {
+    tab = "live";
+    previousSpin = v.Start;
+    render();
+    return;
+  }
+  scheduleAnnouncement(display, g);
   changed(
     "heroInfo",
     '<span class="tag">' +
@@ -314,6 +383,7 @@ function render() {
       })
       .join(""),
   );
+  if (phase === "winner" && !win) return;
   changed(
     "scores",
     [...players]
@@ -336,6 +406,7 @@ function render() {
   );
 }
 function wheel() {
+  if (!$("wheel")) return;
   const ctx = $("wheel").getContext("2d"),
     names = wheelLabels.length ? wheelLabels : ["WHEEL OF ZOCKEN"],
     n = names.length,
@@ -409,7 +480,7 @@ function wheel() {
     ctx.textAlign = "center";
     ctx.fillText("W", 317, 337);
   }
-  requestAnimationFrame(wheel);
+  if ($("wheel")) requestAnimationFrame(wheel);
 }
 async function refresh() {
   const before = Date.now();
@@ -424,6 +495,7 @@ async function refresh() {
   }
 }
 async function poll() {
+  if (!$("notice")) return;
   await refresh();
   setTimeout(poll, 450);
 }
@@ -529,6 +601,23 @@ document.addEventListener("click", (e) => {
     if (name) safe(() => act("rename", { ID: d.rename, Name: name }));
   }
 });
+$("quit").hidden = stage;
+$("quit").onclick = async () => {
+  if (
+    !confirm(
+      local.Host
+        ? "Controller beenden? Der Eventstand wird beim nächsten Start fortgesetzt."
+        : "Client beenden?",
+    )
+  )
+    return;
+  await request("/quit", {});
+  document.body.replaceChildren(
+    Object.assign(document.createElement("h2"), {
+      textContent: "Client beendet. Dieses Fenster kann geschlossen werden.",
+    }),
+  );
+};
 poll();
 wheel();
 if (!stage) {

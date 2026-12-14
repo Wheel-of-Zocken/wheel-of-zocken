@@ -32,6 +32,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 type App struct {
 	mu           sync.Mutex
 	host         *Host
+	stop         func()
 	client       *Client
 	dir, storage string
 }
@@ -56,6 +57,7 @@ func (a *App) hostEvent() error {
 }
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { respond(w, true, nil); go a.stop() })
 	mux.HandleFunc("GET /{$}", page)
 	mux.HandleFunc("GET /ui/", static)
 	mux.HandleFunc("GET /find", func(w http.ResponseWriter, r *http.Request) { respond(w, discover(), nil) })
@@ -251,5 +253,14 @@ func run() error {
 		_ = browser(address)
 	}
 	go c.syncLoop()
-	return http.Serve(ln, guard(a.local(), strings.TrimPrefix(address, "http://")))
+	server := http.Server{}
+	stopped := make(chan struct{})
+	a.stop = sync.OnceFunc(func() { defer close(stopped); _ = server.Shutdown(context.Background()) })
+	server.Handler = guard(a.local(), strings.TrimPrefix(address, "http://"))
+	e = server.Serve(ln)
+	if errors.Is(e, http.ErrServerClosed) {
+		<-stopped
+		return nil
+	}
+	return e
 }
