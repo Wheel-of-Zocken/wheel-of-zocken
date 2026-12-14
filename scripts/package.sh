@@ -22,7 +22,7 @@ esac
 GOOS="$platform" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$work/$exe" .
 cp README.md LICENSE "$work/"
 mkdir -p "$work/licenses"
-cp "$(go env GOROOT)/LICENSE" "$work/licenses/Go.txt"
+cp scripts/licenses/Go.txt "$work/licenses/Go.txt"
 while read -r module directory; do
   cp "$directory/LICENSE" "$work/licenses/${module//\//_}.txt"
 done < <(GOOS="$platform" GOARCH="$arch" CGO_ENABLED=0 go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u)
