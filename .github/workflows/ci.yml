@@ -1,5 +1,9 @@
 name: Build and verify
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -19,6 +23,7 @@ jobs:
       - run: go test -race ./...
       - run: go build .
   portable:
+    needs: native
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -33,6 +38,8 @@ jobs:
       - name: Build portable client
         run: scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: wheel-of-zocken-${{ matrix.os }}-${{ matrix.arch }}
+          name: snapshot-${{ matrix.os }}-${{ matrix.arch }}-${{ github.sha }}
           path: 'dist/*.zip'
+          if-no-files-found: error
