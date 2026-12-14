@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 //go:embed ui demo
@@ -30,6 +31,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	hardware     atomic.Pointer[Hardware]
 	mu           sync.Mutex
 	host         *Host
 	stop         func()
@@ -109,17 +111,19 @@ func (a *App) local() http.Handler {
 		c := a.client
 		l := c.connection()
 		type local struct {
+			Hardware                     *Hardware
+			Compatibility                map[string]Compatibility
 			Host                         bool
 			LAN, Player, Platform, Error string
 			View                         *View
 			Status                       map[string]Status
 		}
-		out := local{Host: h != nil, Platform: runtime.GOOS}
+		out := local{Hardware: a.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
 		if h != nil {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
 			e := h.advance()
-			v := h.view("", false)
+			v := h.view(runtime.GOOS, false)
 			h.mu.Unlock()
 			if e != nil {
 				respond(w, nil, e)
@@ -129,7 +133,7 @@ func (a *App) local() http.Handler {
 		}
 		if l.ID != "" && (h == nil || out.View.ID == l.Event) {
 			var v View
-			e := call("GET", l.Host+"/event", "", nil, &v)
+			e := call("GET", l.Host+"/event?platform="+runtime.GOOS, "", nil, &v)
 			if e != nil {
 				out.Error = "Verbindung unterbrochen · " + e.Error()
 			} else if v.ID != l.Event {
@@ -152,6 +156,9 @@ func (a *App) local() http.Handler {
 			}
 			for i := range out.View.Games {
 				g := &out.View.Games[i]
+				if out.Hardware != nil {
+					out.Compatibility[g.Alias] = assess(*g, *out.Hardware)
+				}
 				if g.Cover != "" {
 					g.Cover = base + g.Cover
 				}
@@ -238,6 +245,7 @@ func run() error {
 		go http.Serve(peer, mux)
 	}
 	a := App{client: c, dir: *dir, storage: *storage}
+	go func() { h := detectHardware(); a.hardware.Store(&h) }()
 	if *host {
 		if e = a.hostEvent(); e != nil {
 			return e

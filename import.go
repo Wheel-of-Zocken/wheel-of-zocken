@@ -59,7 +59,18 @@ func importGame(dir, storage, file string) error {
 		if (mime != "image/jpeg" && mime != "image/png" && mime != "image/webp") || len(art) > 2<<20 {
 			return fmt.Errorf("Cover muss PNG, JPEG oder WebP bis 2 MiB sein")
 		}
-		g := Game{Alias: r.Alias, Name: r.Name, Rules: r.Rules, Requirements: r.Requirements, Cover: imageURI(art, mime), Teams: r.Teams, MinPerTeam: r.MinPerTeam, MaxPerTeam: r.MaxPerTeam, Packages: map[string]Package{}}
+		if !validSource(r.SourceURL) {
+			return fmt.Errorf("Ungültige Quellen-URL")
+		}
+		for platform, m := range r.Minimum {
+			if _, ok := r.Platforms[platform]; !ok {
+				return fmt.Errorf("Anforderungen ohne Paket für %s", platform)
+			}
+			if err := m.validate(); err != nil {
+				return err
+			}
+		}
+		g := Game{Minimum: r.Minimum, SourceURL: r.SourceURL, Alias: r.Alias, Name: r.Name, Rules: r.Rules, Requirements: r.Requirements, Cover: imageURI(art, mime), Teams: r.Teams, MinPerTeam: r.MinPerTeam, MaxPerTeam: r.MaxPerTeam, Packages: map[string]Package{}}
 		var shared *Package
 		if r.Common != "" {
 			p, e := pack(os.DirFS(path(r.Common)), "", storage)

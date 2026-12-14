@@ -252,6 +252,10 @@ func (c *Client) dir(v View, p Package) string {
 	return filepath.Join(c.cache, "games", hash([]byte(v.ID+hash(b))))
 }
 func (c *Client) set(alias string, s Status) { c.mu.Lock(); defer c.mu.Unlock(); c.status[alias] = s }
+
+// The extra byte lets us reject oversized responses even without Content-Length.
+var downloadBuffers = sync.Pool{New: func() any { b := make([]byte, chunkSize+65); return &b }}
+
 func (c *Client) fetch(id string, hosts []string) error {
 	if !validID(id) {
 		return errors.New("Ungültige Block-ID")
@@ -269,14 +273,21 @@ func (c *Client) fetch(id string, hosts []string) error {
 		c.blockMu.Unlock()
 		return nil
 	}
+	buf := downloadBuffers.Get().(*[]byte)
+	defer downloadBuffers.Put(buf)
 	for _, host := range hosts {
 		r, e := httpc.Get(host + "/blocks/" + id)
 		if e != nil {
 			continue
 		}
-		b, e := io.ReadAll(io.LimitReader(r.Body, chunkSize+64))
+		if r.StatusCode != http.StatusOK {
+			r.Body.Close()
+			continue
+		}
+		n, e := io.ReadFull(r.Body, *buf)
+		b := (*buf)[:n]
 		r.Body.Close()
-		if e != nil || r.StatusCode != 200 || hash(b) != id {
+		if e != io.ErrUnexpectedEOF || hash(b) != id {
 			continue
 		}
 		if e = atomicFile(path, func(f *os.File) error { _, e := f.Write(b); return e }); e != nil {

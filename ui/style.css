@@ -508,3 +508,28 @@ footer {
     animation: none;
   }
 }
+.hardware {
+  margin: 14px 0;
+}
+.hardware ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 0.88rem;
+}
+.hardware small {
+  color: var(--muted);
+}
+.fit {
+  padding: 3px 8px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+.fit.pass {
+  color: var(--lime);
+}
+.fit.unknown {
+  color: #ffd697;
+}
+.fit.fail {
+  color: #ffa197;
+}

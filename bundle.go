@@ -27,12 +27,16 @@ type Package struct {
 	Shared        *Package `json:",omitempty"`
 }
 type Game struct {
+	Minimum                                 map[string]Minimum
+	SourceURL                               string
 	Alias, Name, Requirements, Rules, Cover string
 	Teams, MinPerTeam, MaxPerTeam           int
 	Packages                                map[string]Package
 }
 type Source struct{ Directory, Entry, Runner string }
 type Recipe struct {
+	Minimum                                 map[string]Minimum
+	SourceURL                               string
 	Alias, Name, Requirements, Rules, Cover string
 	Teams, MinPerTeam, MaxPerTeam           int
 	Common                                  string
@@ -177,40 +181,11 @@ func install(p Package, cache, target string) error {
 	return os.Rename(dir, target)
 }
 func extract(p Package, cache, dir string) error {
-	tmp, e := os.CreateTemp(cache, "unpack-*.zip")
+	reader, e := newBlockReader(p, cache)
 	if e != nil {
 		return e
 	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	a, e := gcm(p.Key)
-	if e != nil {
-		return e
-	}
-	for _, id := range p.Chunks {
-		if !validID(id) {
-			return fmt.Errorf("Ungültiger Block")
-		}
-		b, e := os.ReadFile(filepath.Join(cache, id))
-		if e != nil {
-			return e
-		}
-		if hash(b) != id || len(b) < a.NonceSize() {
-			return fmt.Errorf("Beschädigter Block")
-		}
-		plain, e := a.Open(nil, b[:a.NonceSize()], b[a.NonceSize():], nil)
-		if e != nil {
-			return e
-		}
-		if _, e = tmp.Write(plain); e != nil {
-			return e
-		}
-	}
-	st, e := tmp.Stat()
-	if e != nil {
-		return e
-	}
-	z, e := zip.NewReader(tmp, st.Size())
+	z, e := zip.NewReader(reader, reader.size)
 	if e != nil {
 		return e
 	}
@@ -244,17 +219,31 @@ func extract(p Package, cache, dir string) error {
 			return e
 		}
 	}
+	for i, checked := range reader.checked {
+		if !checked {
+			if e = reader.load(i); e != nil {
+				return e
+			}
+		}
+	}
 	return nil
+}
+
+const demoRequirements = "Aktueller Browser · 128 MiB RAM"
+
+func demoMinimum() map[string]Minimum {
+	return map[string]Minimum{"web": {CPUAny: true, GPUAny: true, RAMMiB: 128}}
 }
 func demoGames(storage string) ([]Game, error) {
 	games := []Game{
-		{Alias: "vicious-rabbit", Name: "Signaljagd", Requirements: "Browser · Maus oder Touch · 128 MB freier RAM", Rules: "Öffnet die Arena. Klickt das aktive Radarfeld vor dem anderen Team an. Spielt 60 Sekunden und vergleicht eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32},
-		{Alias: "velvet-viper", Name: "Codeknacker", Requirements: "Browser · Maus oder Touch · 128 MB freier RAM", Rules: "Löst die angezeigte Zahlenfolge. Das erste Team mit der richtigen Antwort knackt den Code. Vergleicht nach 60 Sekunden eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32}}
+		{Alias: "vicious-rabbit", Name: "Signaljagd", Requirements: demoRequirements, Rules: "Öffnet die Arena. Klickt das aktive Radarfeld vor dem anderen Team an. Spielt 60 Sekunden und vergleicht eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32},
+		{Alias: "velvet-viper", Name: "Codeknacker", Requirements: demoRequirements, Rules: "Löst die angezeigte Zahlenfolge. Das erste Team mit der richtigen Antwort knackt den Code. Vergleicht nach 60 Sekunden eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32}}
 	for i, slug := range []string{"signal", "code"} {
 		cover, e := assets.ReadFile("demo/" + slug + "/cover.svg")
 		if e != nil {
 			return nil, e
 		}
+		games[i].Minimum = demoMinimum()
 		games[i].Cover = imageURI(cover, "image/svg+xml")
 		src, _ := fs.Sub(assets, "demo/"+slug)
 		p, e := pack(src, "index.html", storage)

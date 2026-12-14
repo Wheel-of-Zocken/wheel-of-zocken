@@ -86,6 +86,43 @@ function scheduleAnnouncement(phase, game) {
   };
   announceTimer = setTimeout(show, Math.max(0, start - Date.now() - offset));
 }
+function formatBytes(n) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return (
+    n.toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " " + units[i]
+  );
+}
+const fitLabels = {
+  pass: "Erfüllt",
+  fail: "Nicht erfüllt",
+  unknown: "Manuell prüfen",
+};
+function hardwareCard(result) {
+  if (!result) return "";
+  return (
+    '<div class="hardware"><strong class="fit ' +
+    result.State +
+    '">' +
+    fitLabels[result.State] +
+    "</strong><ul>" +
+    result.Checks.map(
+      (c) =>
+        "<li><b>" +
+        esc(c.Label) +
+        "</b> · " +
+        esc(c.Detail) +
+        " <small>(" +
+        fitLabels[c.State] +
+        ")</small></li>",
+    ).join("") +
+    "</ul></div>"
+  );
+}
 function render() {
   v = local.View;
   const players = v?.Players || [],
@@ -330,12 +367,42 @@ function render() {
         .join("") ||
         "<p>Die Spieler können jetzt über die LAN-Adresse beitreten.</p>"),
   );
-  $("rig").textContent =
-    "Dein Client · " +
-    (local.Platform || "Beamer") +
-    " · " +
-    (navigator.hardwareConcurrency || "?") +
-    " logische CPU-Kerne";
+  const hw = local.Hardware,
+    checks = local.Compatibility || {};
+  const passed = games.filter((g) => checks[g.Alias]?.State === "pass").length;
+  const failed = games.filter((g) => checks[g.Alias]?.State === "fail").length;
+  const summary =
+    passed +
+    " von " +
+    games.length +
+    " passend · " +
+    failed +
+    " zu niedrig / inkompatibel · " +
+    (games.length - passed - failed) +
+    " offen";
+  $("rig").textContent = hw
+    ? [
+        summary,
+        local.Platform + " / " + hw.Arch,
+        hw.CPU || "CPU unbekannt",
+        hw.MHz ? hw.MHz + " MHz" : null,
+        hw.RAMMiB
+          ? hw.RAMMiB + " MiB " + (hw.RAMLowerBound ? "nutzbarer RAM" : "RAM")
+          : "RAM unbekannt",
+        ...(hw.GPUs?.length
+          ? hw.GPUs.map(
+              (g) =>
+                g.Name + (g.VRAMMiB ? " · " + g.VRAMMiB + " MiB VRAM" : ""),
+            )
+          : ["GPU unbekannt"]),
+      ]
+        .filter(Boolean)
+        .join("  |  ")
+    : "Hardware wird ermittelt …";
+  if (!stage)
+    document.querySelector('[data-tab="games"]').textContent = hw
+      ? "Spielarchiv · " + passed + "/" + games.length + " passend"
+      : "Spielarchiv";
   changed(
     "cards",
     games
@@ -351,6 +418,12 @@ function render() {
           "</h2><p>" +
           esc(x.Requirements) +
           "</p>" +
+          hardwareCard(checks[x.Alias]) +
+          (x.Name && /^https:\/\//i.test(x.SourceURL || "")
+            ? '<a rel="noopener noreferrer" target="_blank" href="' +
+              esc(x.SourceURL) +
+              '">Herstellerangaben ↗</a>'
+            : "") +
           (x.Name
             ? "<p>" +
               esc(x.Rules) +
@@ -373,9 +446,19 @@ function render() {
                   (s.Ready
                     ? "STARTBEREIT"
                     : s.Have === s.Total
-                      ? "VERSCHLÜSSELT IM CACHE"
+                      ? x.Name
+                        ? "WIRD ENTPACKT"
+                        : "VERSCHLÜSSELT IM CACHE"
                       : "LÄDT"),
               ) +
+              (s.Total
+                ? " · " +
+                  Math.floor((100 * s.Have) / s.Total) +
+                  " % · " +
+                  formatBytes(s.Have) +
+                  " / " +
+                  formatBytes(s.Total)
+                : "") +
               "</div>"
             : "") +
           "</article>"

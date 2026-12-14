@@ -1,0 +1,150 @@
+package main
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+)
+
+type Minimum struct {
+	RAMMiB, CPUMHz, VRAMMiB int64
+	CPUModels, GPUModels    []string
+	CPUAny, GPUAny          bool
+	Arch, GPUReview         string
+}
+type Check struct{ Label, State, Detail string }
+type Compatibility struct {
+	State  string
+	Checks []Check
+}
+
+const (
+	pass    = "pass"
+	fail    = "fail"
+	unknown = "unknown"
+)
+
+func (m Minimum) validate() error {
+	if m.RAMMiB < 0 || m.CPUMHz < 0 || m.VRAMMiB < 0 || m.CPUAny && (m.CPUMHz > 0 || len(m.CPUModels) > 0) || m.GPUAny && (m.VRAMMiB > 0 || len(m.GPUModels) > 0 || m.GPUReview != "") {
+		return fmt.Errorf("Widersprüchliche Mindestanforderungen")
+	}
+	for _, list := range [][]string{m.CPUModels, m.GPUModels} {
+		for _, model := range list {
+			if strings.TrimSpace(model) == "" {
+				return fmt.Errorf("Leeres Hardwaremodell")
+			}
+		}
+	}
+	return nil
+}
+func validSource(s string) bool {
+	u, e := url.Parse(s)
+	return s == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil)
+}
+func threshold(actual, min int64) string {
+	if actual <= 0 {
+		return unknown
+	}
+	if actual < min {
+		return fail
+	}
+	return pass
+}
+func modelMatch(name string, models []string) bool {
+	return slices.ContainsFunc(models, func(model string) bool { return strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(model)) })
+}
+func combine(a, b string) string {
+	if a == fail || b == fail {
+		return fail
+	}
+	if a == unknown || b == unknown {
+		return unknown
+	}
+	return pass
+}
+func assess(card Card, h Hardware) Compatibility {
+	r := Compatibility{State: pass}
+	add := func(label, state, detail string) {
+		r.Checks = append(r.Checks, Check{label, state, detail})
+		r.State = combine(r.State, state)
+	}
+	if card.Available == nil {
+		add("Paket", unknown, "Plattform unbekannt")
+	} else if !*card.Available {
+		add("Paket", fail, "Kein Paket für dieses Betriebssystem")
+	}
+	m := card.Minimum
+	if m == nil {
+		add("Hardware", unknown, "Nur Freitext oder keine strukturierten Angaben")
+		return r
+	}
+	if m.Arch != "" {
+		s := pass
+		if m.Arch != h.Arch {
+			s = fail
+		}
+		add("Architektur", s, m.Arch)
+	}
+	if m.CPUMHz > 0 {
+		add("CPU-Takt", threshold(h.MHz, m.CPUMHz), fmt.Sprintf("Mindestens %d MHz", m.CPUMHz))
+	}
+	if len(m.CPUModels) > 0 {
+		s := unknown
+		if modelMatch(h.CPU, m.CPUModels) {
+			s = pass
+		}
+		add("CPU-Modell", s, strings.Join(m.CPUModels, " / "))
+	}
+	if m.CPUAny {
+		add("CPU", pass, "Kein bestimmtes Modell erforderlich")
+	} else if m.CPUMHz == 0 && len(m.CPUModels) == 0 {
+		add("CPU", unknown, "Kein Minimum angegeben")
+	}
+	if m.RAMMiB > 0 {
+		s := threshold(h.RAMMiB, m.RAMMiB)
+		if s == fail && h.RAMLowerBound {
+			s = unknown
+		}
+		add("RAM", s, fmt.Sprintf("Mindestens %d MiB", m.RAMMiB))
+	} else {
+		add("RAM", unknown, "Kein Minimum angegeben")
+	}
+	if m.GPUAny {
+		add("GPU", pass, "Integrierte Grafik genügt")
+	} else if len(m.GPUModels) > 0 || m.VRAMMiB > 0 {
+		// A single adapter must satisfy both conditions. Unlisted models may be faster.
+		state := fail
+		if len(h.GPUs) == 0 {
+			state = unknown
+		}
+		for _, gpu := range h.GPUs {
+			s := pass
+			if len(m.GPUModels) > 0 && !modelMatch(gpu.Name, m.GPUModels) {
+				s = unknown
+			}
+			if m.VRAMMiB > 0 {
+				s = combine(s, threshold(gpu.VRAMMiB, m.VRAMMiB))
+			}
+			if s == pass {
+				state = pass
+				break
+			}
+			if s == unknown {
+				state = unknown
+			}
+		}
+		detail := strings.Join(m.GPUModels, " / ")
+		if m.VRAMMiB > 0 {
+			detail = strings.TrimSpace(fmt.Sprintf("%s · %d MiB VRAM", detail, m.VRAMMiB))
+			detail = strings.TrimPrefix(detail, "· ")
+		}
+		add("GPU", state, detail)
+	} else if m.GPUReview == "" {
+		add("GPU", unknown, "Kein Minimum angegeben")
+	}
+	if m.GPUReview != "" {
+		add("Grafik", unknown, m.GPUReview)
+	}
+	return r
+}

@@ -18,10 +18,14 @@ def main(destination):
     destination.mkdir(parents=True, exist_ok=False)
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         archive.extractall(destination)
+    minimum = {"Arch": "amd64", "CPUMHz": 1400, "RAMMiB": 512,
+               "GPUReview": "OpenGL-Unterstützung prüfen. Der Herausgeber nennt kein GPU-Modell."}
     game = {
         "Alias": "iron-comet",
         "Name": "Teeworlds",
         "Requirements": "x86-64 · Windows oder Linux mit Steam-Proton · OpenGL",
+        "SourceURL": "https://store.steampowered.com/app/380840/Teeworlds/",
+        "Minimum": {"windows": minimum, "linux": minimum},
         "Rules": "Die Regie startet teeworlds_srv. Verbindet euch im LAN-Browser und spielt Team-Deathmatch auf der angesagten Karte.",
         "Cover": "teeworlds-0.7.5-win64/data/ui/menuimages/play_game.png",
         "Teams": 2, "MinPerTeam": 1, "MaxPerTeam": 8,

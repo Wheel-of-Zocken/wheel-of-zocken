@@ -74,7 +74,17 @@ func loadHost(dir, storage string) (*Host, error) {
 	h := &Host{dir: dir, storage: storage, peers: map[string]peer{}}
 	b, e := os.ReadFile(filepath.Join(dir, "event.json"))
 	if e == nil {
-		return h, json.Unmarshal(b, &h.E)
+		if err := json.Unmarshal(b, &h.E); err != nil {
+			return nil, err
+		}
+		for i := range h.E.Games {
+			g := &h.E.Games[i]
+			if (g.Name == "Signaljagd" || g.Name == "Codeknacker") && g.Requirements == "Browser · Maus oder Touch · 128 MB freier RAM" && g.Packages["web"].Runner == "web" && g.Minimum == nil {
+				g.Requirements = demoRequirements
+				g.Minimum = demoMinimum()
+			}
+		}
+		return h, nil
 	}
 	if !os.IsNotExist(e) {
 		return nil, e
@@ -237,6 +247,9 @@ func (h *Host) act(a Action) error {
 }
 
 type Card struct {
+	Minimum                       *Minimum `json:",omitempty"`
+	Available                     *bool    `json:",omitempty"`
+	SourceURL                     string   `json:",omitempty"`
 	Alias, Requirements           string
 	Name, Rules, Cover            string             `json:",omitempty"`
 	Teams, MinPerTeam, MaxPerTeam int                `json:",omitempty"`
@@ -255,8 +268,20 @@ func (h *Host) view(platform string, member bool) View {
 	v := View{ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
 	for _, g := range e.Games {
 		c := Card{Alias: g.Alias, Requirements: g.Requirements}
+		if platform != "" {
+			key := platform
+			if _, ok := g.Packages[key]; !ok {
+				key = "web"
+			}
+			_, available := g.Packages[key]
+			c.Available = &available
+			if m, ok := g.Minimum[key]; ok {
+				c.Minimum = &m
+			}
+		}
 		seen := e.Seen[g.Alias]
 		if seen {
+			c.SourceURL = g.SourceURL
 			c.Name = g.Name
 			c.Rules = g.Rules
 			c.Cover = "/covers/" + e.ID + "/" + g.Alias
