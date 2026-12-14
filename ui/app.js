@@ -46,13 +46,14 @@ async function request(path, data) {
   return j;
 }
 function act(op, extra = {}) {
-  return request("/action", { Op: op, ...extra });
+  return request("/action", { Op: op, Revision: v?.Revision, ...extra });
 }
 const labels = {
   lobby: "Lobby geöffnet",
   spin: "Das Rad dreht",
   brief: "Spiel enthüllt",
   practice: "Taktikpause",
+  paused: "Countdown pausiert",
   ready: "Teams bereit",
   match: "Match läuft",
   winner: "Siegerehrung",
@@ -62,11 +63,12 @@ let previousSpin = 0,
   announcementKey = "",
   announceTimer,
   hideTimer;
-function scheduleAnnouncement(phase, game) {
-  if (phase !== "brief" && v.Phase !== "winner") return;
-  const victory = v.Phase === "winner",
-    start = v.Start + (victory ? 0 : 5450),
-    key = v.ID + v.Round + (victory ? "winner" : "brief");
+function scheduleAnnouncement(game) {
+  const kind = v.Phase;
+  if (!["brief", "match", "winner"].includes(kind)) return;
+  const victory = kind === "winner",
+    start = kind === "match" ? v.MatchStart : v.Start + (victory ? 0 : 5450),
+    key = [v.ID, v.Round, start, kind].join("/");
   if (announcementKey === key || Date.now() + offset > start + 2600) return;
   announcementKey = key;
   clearTimeout(announceTimer);
@@ -74,9 +76,12 @@ function scheduleAnnouncement(phase, game) {
   const show = () => {
     const elapsed = Math.max(0, Date.now() + offset - start);
     if (elapsed >= 2600) return;
+    if (!v || v.Selected !== game?.Alias || v.Phase !== kind) return;
     $("announceLabel").textContent = victory
       ? "RUNDE " + v.Round + " / SIEG"
-      : "SPIEL ENTHÜLLT";
+      : kind === "match"
+        ? "MATCHSTART"
+        : "SPIEL ENTHÜLLT";
     $("announceTitle").textContent = victory ? "Team " + v.Winner : game.Name;
     $("announcement").hidden = false;
     $("announcement").style.setProperty("--elapsed", -elapsed + "ms");
@@ -136,6 +141,7 @@ function render() {
     document.body.classList.toggle("win", display === "winner");
     previous = display;
   }
+  showDesk(v);
   $("nav").hidden = !v || stage;
   $("live").hidden = tab !== "live" && !stage;
   $("games").hidden = tab !== "games" || stage;
@@ -151,7 +157,13 @@ function render() {
         ? "SPIELER / LIVE"
         : "LAN CLIENT";
   const join =
-    !stage && (!v || (!local.Player && local.Host && phase === "lobby"));
+    !stage &&
+    (!v ||
+      (!local.Player &&
+        local.Host &&
+        (phase === "lobby" || (v.LateJoin && phase !== "finished")) &&
+        games.length > 0 &&
+        !local.Desk?.Preparing));
   $("below").hidden = !join;
   $("hostBox").hidden = !!v;
   $("session").hidden = !v;
@@ -180,6 +192,7 @@ function render() {
     spin: "Das Los",
     brief: g?.Name,
     practice: "Taktikpause",
+    paused: "Pause",
     ready: "Bereit?",
     match: g?.Name,
     winner: "Team " + v.Winner,
@@ -194,19 +207,22 @@ function render() {
       brief: g?.Rules,
       practice: g?.Rules,
       match: "Das Match läuft. Viel Erfolg an alle Teams!",
+      paused: "Die Regie hat den Countdown angehalten.",
       ready: "Die Taktikpause ist vorbei. Die Regie startet das Match.",
       winner:
         "gewinnt Runde " +
         v.Round +
         " · +" +
-        (v.Scheme === "rising" ? v.Round : 1) +
+        (v.Award || (v.Scheme === "rising" ? v.Round : 1)) +
         " Punkt(e) pro Spieler",
       finished: "Alle Spiele sind gespielt. Die Rangliste steht fest.",
     }[display] || "";
   const time =
-    phase === "practice"
-      ? Math.max(0, Math.ceil((v.Until - clock) / 1000))
-      : null;
+    phase === "paused"
+      ? Math.ceil(v.PausedMS / 1000)
+      : phase === "practice"
+        ? Math.max(0, Math.ceil((v.Until - clock) / 1000))
+        : null;
   const showWheel = ["lobby", "spin"].includes(phase);
   $("wheel").hidden = !showWheel;
   $("pointer").hidden = !showWheel;
@@ -247,7 +263,7 @@ function render() {
     render();
     return;
   }
-  scheduleAnnouncement(display, g);
+  scheduleAnnouncement(g);
   changed(
     "heroInfo",
     '<span class="tag">' +
@@ -280,40 +296,7 @@ function render() {
         : "";
   let controls = "";
   if (local.Host && !stage) {
-    if (phase === "lobby") {
-      if (v.Round === 1)
-        controls +=
-          '<label>Punktesystem<select id="scheme"><option value="flat" ' +
-          (v.Scheme === "flat" ? "selected" : "") +
-          '>1 Sieg · 1 Punkt</option><option value="rising" ' +
-          (v.Scheme === "rising" ? "selected" : "") +
-          ">Schlag den Star · steigende Punkte</option></select></label>";
-      controls +=
-        '<button class="primary" data-op="spin">Rad drehen ↗</button>';
-    }
-    if (phase === "brief")
-      controls +=
-        '<label>Taktikpause in Sekunden<input type="number" id="seconds" value="60" min="1" max="3600"></label><button class="primary" data-op="practice">Countdown starten</button>';
-    if (phase === "ready")
-      controls +=
-        '<button class="primary" data-op="match">Match starten</button>';
-    if (phase === "match")
-      controls +=
-        "<p>Welches Team hat gewonnen?</p>" +
-        Array.from(
-          { length: g.Teams },
-          (_, i) =>
-            '<button data-team="' +
-            (i + 1) +
-            '">Team ' +
-            (i + 1) +
-            "</button> ",
-        ).join("");
-    if (win)
-      controls +=
-        '<button class="primary" data-op="next">' +
-        (games.every((x) => x.Name) ? "Endstand anzeigen" : "Nächste Runde") +
-        "</button>";
+    controls = liveControls(phase, g, games, win);
     controls +=
       "<p>LAN-Adresse <b>" +
       esc(local.LAN) +
@@ -338,12 +321,13 @@ function render() {
       "<h2>" +
       esc(labels[display]) +
       "</h2>" +
+      (v.Server ? "<p>Matchserver · <b>" + esc(v.Server) + "</b></p>" : "") +
       controls +
       (launch ? '<div class="actions">' + launch + "</div>" : ""),
   );
   const groups = new Map();
   for (const p of players) {
-    const t = p.Team || 0;
+    const t = p.Benched ? -1 : p.Team || 0;
     if (!groups.has(t)) groups.set(t, []);
     groups.get(t).push(p);
   }
@@ -357,7 +341,7 @@ function render() {
         .map(
           ([t, list]) =>
             '<div class="team"><b>' +
-            (t ? "Team " + t : "In der Lobby") +
+            (t < 0 ? "Ersatzbank" : t ? "Team " + t : "Ohne Team") +
             "</b><p>" +
             list
               .map((p) => esc(p.Name) + (p.ID === local.Player ? " (du)" : ""))
@@ -480,9 +464,7 @@ function render() {
           "</b><strong>" +
           p.Points +
           " P</strong>" +
-          (local.Host && !stage
-            ? '<button data-rename="' + esc(p.ID) + '">Umbenennen</button>'
-            : "") +
+          (local.Host && !stage ? playerControls(p, g, phase) : "") +
           "</div>",
       )
       .join("") || "<p>Noch keine Spieler.</p>",
@@ -670,11 +652,16 @@ document.addEventListener("click", (e) => {
     tab = d.tab;
     render();
   }
+  if (d.ask && !confirm(d.ask)) return;
   if (d.op)
     safe(() =>
       act(
         d.op,
-        d.op === "practice" ? { Seconds: Number($("seconds").value) } : {},
+        d.op === "practice"
+          ? { Seconds: Number($("seconds").value) }
+          : d.op === "spin" && d.choose
+            ? { Alias: $("pickAlias").value }
+            : {},
       ),
     );
   if (d.team) safe(() => act("win", { Team: Number(d.team) }));

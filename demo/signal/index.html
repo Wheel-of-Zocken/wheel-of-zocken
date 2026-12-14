@@ -81,12 +81,9 @@
         const left = Math.max(0, Math.ceil((a.Until - a.Now) / 1000));
         document.querySelector("#status").textContent =
           a.Phase + " · " + left + " s";
-        document.querySelector("#score").textContent =
-          "Team 1 · " +
-          (a.Score[1] || 0) +
-          " Treffer     /     Team 2 · " +
-          (a.Score[2] || 0) +
-          " Treffer";
+        document.querySelector("#score").textContent = Object.entries(a.Score)
+          .map(([team, hits]) => "Team " + team + " · " + hits + " Treffer")
+          .join("  /  ");
         const key = [a.Phase, a.Turn, left === 0].join();
         if (key === shown) return;
         shown = key;

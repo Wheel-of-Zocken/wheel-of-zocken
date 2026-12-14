@@ -6,29 +6,29 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 
 1. Öffne angemeldet den jüngsten erfolgreichen [Build auf main](https://github.com/Wheel-of-Zocken/wheel-of-zocken/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush), lade unter **Artifacts** den passenden Snapshot herunter und entpacke das enthaltene Client-ZIP auf jeden Rechner. Wähle **windows**, **darwin** (macOS) oder **linux** und **amd64** (Intel/AMD x64) oder **arm64** (z. B. Apple Silicon).
 2. Entpacke es in deinen Benutzerordner. Öffne unter Windows die EXE, unter macOS die App, unter Linux die ausführbare Datei. Die Builds sind nicht mit einem kommerziellen Herausgeberzertifikat signiert. Bei zentral verwalteten Geräten gelten die lokalen Ausführungsrichtlinien.
-3. Eine Person klickt **Controller starten**, dann **Beamer öffnen** und zieht dieses Browserfenster auf den zweiten Bildschirm. Dort erscheinen nur öffentlich freigegebene Informationen.
+3. Eine Person klickt **Controller starten**. In der privaten **Regie** wählt sie eine eigene PC-Sammlung oder die nativen Beispielspiele. **Sammlung vorbereiten** packt die Dateien vor dem ersten Beitritt. Unter **Live → Beamer öffnen** lässt sich das Bühnenfenster auf einen zweiten Bildschirm ziehen. Dort erscheinen nur öffentlich freigegebene Informationen.
 4. Alle Spieler starten ihren eigenen Client. Er sucht im Hintergrund nach LAN-Events. Bei einem Treffer genügt der Spielername und **Beitreten**. Der Moderator kann selbst beitreten. Die Demos benötigen mindestens zwei Spieler.
 5. Die Regie wählt das Punktesystem, dreht das Rad und erklärt nach der Enthüllung die Regeln. Über **Countdown starten** beginnt die Taktikpause. Die Spieler öffnen **Spiel starten** für das Training. Nach Ablauf startet die Regie das Match, trägt den Sieger ein und kündigt die nächste Runde an.
 
-**Signaljagd** ist ein Team-Reaktionsspiel, **Codeknacker** ein Rennen um Zahlenfolgen. Beide enthalten eigene Cover und laufen unter allen drei Betriebssystemen. Der Controller führt ihre LAN-Arena. Bei importierten Spielen betreibt der Moderator den Spielserver selbst und gibt den Teilnehmern die Adresse. Das Event speichert nach jeder Änderung seinen Stand. Nach einem Neustart öffnet **Controller starten** das laufende Event wieder.
+### Während des Events
+
+Unter **Live** kann die Regie den Countdown pausieren, fortsetzen, mit neuer Dauer starten, abbrechen oder überspringen. Ein laufendes Match lässt sich neu starten oder ohne Wertung abbrechen. **Ergebnis zurücknehmen** zieht die ursprünglich vergebenen Siegpunkte bei den damaligen Empfängern ab. Anschließend kann die Regie das Ergebnis neu erfassen. Native Spielserver bedient sie separat im jeweiligen Spiel oder auf dessen Host. Die Controlleraktionen steuern den Eventablauf und die eingebauten Testarenen.
+
+Unter **Spieler & Punkte** lassen sich Namen, Gesamtpunkte, Teamzugehörigkeit und Ersatzbank ändern. Die **Regie** verwaltet Rundennummer, Wertung, individuellen Rundenwert, Nachmeldungen, Spielauswahl, Wiederholungen, Regeln, Teamgrößen, Neuverlosung und Serveradresse. Aktive Teams müssen beim Matchstart das festgelegte Format erfüllen. Eine abgebrochene Runde vergibt keine Punkte. Bereits enthüllte Spiele können erneut gewählt werden. Der Eventstand bleibt bei einem Neustart erhalten.
 
 ## Spiele und Hosting
 
-Die beiden freien Demos liegen mit Quellcode unter `demo/` und sind in allen Clients enthalten. Erst beim Anlegen eines Events erzeugt der Controller frische Schlüssel und verschlüsselte Pakete. Dieses Beispiel verrät durch seinen öffentlichen Quellcode den möglichen Spielepool. Private Sammlungen und deren Schlüssel gehören ausschließlich auf den Controller. Ein vorbereiteter Abend funktioniert ohne Internet.
+Eine neue Lobby beginnt mit einem leeren Archiv. Im Controller stehen drei Wege zur Auswahl.
 
-Für ein natives Testspiel lädt dieses Rezept die unveränderte portable Windows-Ausgabe von **Teeworlds 0.7.5** aus dem [offiziellen Release](https://github.com/teeworlds/teeworlds/releases/tag/0.7.5), prüft SHA-256 und bewahrt die mitgelieferten Lizenzen. Die ZIP-Datei bleibt beim Projekt gehostet. Windows und Linux/Proton nutzen identische verschlüsselte Blöcke.
+* **Eigene portable PC-Spiele** liest die Sammlungs-JSON direkt auf dem Moderatorrechner. Der Controller komprimiert und verschlüsselt die angegebenen Ordner. Alternativ funktioniert der CLI-Import weiter.
+* **Teeworlds & Lix** lädt die originalen Windows-x64-ZIPs einmalig vom jeweiligen Projekt, prüft die fest hinterlegte SHA-256-Prüfsumme und packt die Spiele samt Lizenzdateien. Auf Windows startet der Spieler die entpackte EXE direkt. Linux kann dieselben Blöcke mit vorhandenem Steam-Proton verwenden. Für macOS oder eine native Linux-Version hinterlegt die eigene Sammlung ein passendes Paket. [Teeworlds 0.7.5](https://github.com/teeworlds/teeworlds/releases/tag/0.7.5) · [Lix 0.10.36](https://github.com/SimonN/LixD/releases/tag/v0.10.36)
+* **Offline-Funktionstest** packt die beiden mitgelieferten Browserspiele Signaljagd und Codeknacker aus `demo/`. Damit lässt sich der Ablauf auch ohne Internet und Originalarchive testen.
 
-```sh
-python3 examples/teeworlds.py teeworlds-demo
-./wheel-of-zocken -event ./tee-event -import teeworlds-demo/collection.json
-./wheel-of-zocken -event ./tee-event -controller
-```
-
-Der Import ersetzt die Sammlung einer neuen Lobby vor dem ersten Beitritt. Für ein weiteres Event wähle einen neuen Ordner mit `-event`. Die Teeworlds-Vorlage richtet sich an x86-64-Windows und -Linux. Die integrierten Demos funktionieren auch auf macOS und ARM.
+Der Controller speichert die verschlüsselten Blöcke unter `event/blocks` oder auf der mit `-storage` gewählten Freigabe. Spieler laden diese Blöcke im Voraus vom Controller oder von Peers. Nach der Enthüllung entschlüsselt und entpackt der Client das Spiel. Ein Klick startet die konfigurierte Datei. Für einen neuen Abend wähle ein neues Verzeichnis mit `-event`.
 
 ### Eigene Sammlung
 
-Eine Sammlung ist ein JSON-Array. Pfade sind relativ zur JSON-Datei. Ein vollständiges Beispiel erzeugt das Teeworlds-Rezept. Pro Spiel sind Alias, Name, sichtbare Hardwareanforderungen, Regeln, Cover (PNG/JPEG/WebP bis 2 MiB), Anzahl der Teams sowie minimale und maximale Spielerzahl je Team erforderlich.
+Eine Sammlung ist ein JSON-Array. Pfade sind relativ zur JSON-Datei. Pro Spiel sind Alias, Name, sichtbare Hardwareanforderungen, Regeln, Cover (PNG/JPEG/WebP bis 2 MiB), Anzahl der Teams sowie minimale und maximale Spielerzahl je Team erforderlich.
 
 ```json
 [{

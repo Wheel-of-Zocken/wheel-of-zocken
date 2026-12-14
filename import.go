@@ -19,23 +19,31 @@ func importGame(dir, storage, file string) error {
 		return fmt.Errorf("Controller vor Import beenden: %w", e)
 	}
 	defer lock.Close()
-	b, e := os.ReadFile(file)
-	if e != nil {
-		return e
-	}
-	var recipes []Recipe
-	if e = json.Unmarshal(b, &recipes); e != nil {
-		return e
-	}
-	if len(recipes) == 0 {
-		return fmt.Errorf("Leere Sammlung")
-	}
 	h, e := loadHost(dir, storage)
 	if e != nil {
 		return e
 	}
 	if h.E.Round != 1 || h.E.Phase != "lobby" || len(h.E.Players) > 0 {
 		return fmt.Errorf("Import benötigt eine neue Lobby ohne Spieler")
+	}
+	games, e := compileCollection(file, storage)
+	if e != nil {
+		return e
+	}
+	h.E.Games = games
+	return h.persist()
+}
+func compileCollection(file, storage string) ([]Game, error) {
+	b, e := os.ReadFile(file)
+	if e != nil {
+		return nil, e
+	}
+	var recipes []Recipe
+	if e = json.Unmarshal(b, &recipes); e != nil {
+		return nil, e
+	}
+	if len(recipes) == 0 {
+		return nil, fmt.Errorf("Leere Sammlung")
 	}
 	base := filepath.Dir(file)
 	path := func(s string) string {
@@ -48,26 +56,26 @@ func importGame(dir, storage, file string) error {
 	aliases := map[string]bool{}
 	for _, r := range recipes {
 		if !aliasPattern.MatchString(r.Alias) || aliases[r.Alias] || r.Name == "" || r.Requirements == "" || r.Rules == "" || r.Teams < 1 || r.Teams > 32 || r.MinPerTeam < 1 || r.MaxPerTeam < r.MinPerTeam || r.MaxPerTeam > 256 || len(r.Platforms) == 0 {
-			return fmt.Errorf("Ungültige Spielbeschreibung: %s", r.Alias)
+			return nil, fmt.Errorf("Ungültige Spielbeschreibung: %s", r.Alias)
 		}
 		aliases[r.Alias] = true
 		art, e := os.ReadFile(path(r.Cover))
 		if e != nil {
-			return e
+			return nil, e
 		}
 		mime := http.DetectContentType(art)
 		if (mime != "image/jpeg" && mime != "image/png" && mime != "image/webp") || len(art) > 2<<20 {
-			return fmt.Errorf("Cover muss PNG, JPEG oder WebP bis 2 MiB sein")
+			return nil, fmt.Errorf("Cover muss PNG, JPEG oder WebP bis 2 MiB sein")
 		}
 		if !validSource(r.SourceURL) {
-			return fmt.Errorf("Ungültige Quellen-URL")
+			return nil, fmt.Errorf("Ungültige Quellen-URL")
 		}
 		for platform, m := range r.Minimum {
 			if _, ok := r.Platforms[platform]; !ok {
-				return fmt.Errorf("Anforderungen ohne Paket für %s", platform)
+				return nil, fmt.Errorf("Anforderungen ohne Paket für %s", platform)
 			}
 			if err := m.validate(); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		g := Game{Minimum: r.Minimum, SourceURL: r.SourceURL, Alias: r.Alias, Name: r.Name, Rules: r.Rules, Requirements: r.Requirements, Cover: imageURI(art, mime), Teams: r.Teams, MinPerTeam: r.MinPerTeam, MaxPerTeam: r.MaxPerTeam, Packages: map[string]Package{}}
@@ -75,22 +83,22 @@ func importGame(dir, storage, file string) error {
 		if r.Common != "" {
 			p, e := pack(os.DirFS(path(r.Common)), "", storage)
 			if e != nil {
-				return e
+				return nil, e
 			}
 			shared = &p
 		}
 		for platform, s := range r.Platforms {
 			if platform != "windows" && platform != "linux" && platform != "darwin" && platform != "web" {
-				return fmt.Errorf("Unbekannte Plattform: %s", platform)
+				return nil, fmt.Errorf("Unbekannte Plattform: %s", platform)
 			}
 			if s.Runner == "" {
 				s.Runner = "native"
 			}
 			if (s.Runner != "native" && s.Runner != "web" && s.Runner != "proton") || (s.Runner == "proton" && platform != "linux") {
-				return fmt.Errorf("Ungültiger Launcher")
+				return nil, fmt.Errorf("Ungültiger Launcher")
 			}
 			if !fs.ValidPath(s.Entry) || s.Entry == "." || !filepath.IsLocal(filepath.FromSlash(s.Entry)) {
-				return fmt.Errorf("Ungültige Startdatei")
+				return nil, fmt.Errorf("Ungültige Startdatei")
 			}
 			exists := false
 			for _, d := range []string{s.Directory, r.Common} {
@@ -102,7 +110,7 @@ func importGame(dir, storage, file string) error {
 				}
 			}
 			if !exists {
-				return fmt.Errorf("Startdatei fehlt: %s", s.Entry)
+				return nil, fmt.Errorf("Startdatei fehlt: %s", s.Entry)
 			}
 			p := Package{}
 			if s.Directory != "" {
@@ -121,12 +129,12 @@ func importGame(dir, storage, file string) error {
 						return nil
 					})
 					if e != nil {
-						return e
+						return nil, e
 					}
 				}
 				p, e = pack(os.DirFS(path(s.Directory)), "", storage)
 				if e != nil {
-					return e
+					return nil, e
 				}
 			}
 			p.Shared = shared
@@ -136,6 +144,5 @@ func importGame(dir, storage, file string) error {
 		}
 		games = append(games, g)
 	}
-	h.E.Games = games
-	return h.persist()
+	return games, nil
 }

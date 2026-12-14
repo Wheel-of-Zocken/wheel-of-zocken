@@ -33,7 +33,7 @@ func TestCompatibility(t *testing.T) {
 	}
 }
 func TestSealedRequirements(t *testing.T) {
-	h, e := loadHost(t.TempDir(), t.TempDir())
+	h, e := preparedHost(t.TempDir(), t.TempDir())
 	must(t, e)
 	g := &h.E.Games[0]
 	g.SourceURL = "https://example.com/secret-title"
