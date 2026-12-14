@@ -533,3 +533,24 @@ footer {
 .fit.fail {
   color: #ffa197;
 }
+textarea {
+  width: 100%;
+  min-height: 6em;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+.inlineCheck {
+  width: auto;
+  margin-right: 6px;
+}
+#desk article button,
+#controls button {
+  margin: 3px 4px 3px 0;
+}
+#desk a {
+  color: var(--lime);
+}

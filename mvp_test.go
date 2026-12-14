@@ -14,6 +14,17 @@ import (
 	"testing/fstest"
 )
 
+func preparedHost(dir, storage string) (*Host, error) {
+	h, e := loadHost(dir, storage)
+	if e != nil {
+		return nil, e
+	}
+	h.E.Games, e = demoGames(storage)
+	if e != nil {
+		return nil, e
+	}
+	return h, h.persist()
+}
 func must(t *testing.T, e error) {
 	t.Helper()
 	if e != nil {
@@ -23,7 +34,7 @@ func must(t *testing.T, e error) {
 func TestEventLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	storage := t.TempDir()
-	h, e := loadHost(dir, storage)
+	h, e := preparedHost(dir, storage)
 	must(t, e)
 	post := func(a Action) { t.Helper(); must(t, h.act(a)) }
 	creds := []string{token(), token(), token(), token()}
@@ -135,7 +146,7 @@ func TestSharedPackageAndPeerRecovery(t *testing.T) {
 	}
 }
 func TestPublicSurface(t *testing.T) {
-	h, e := loadHost(t.TempDir(), t.TempDir())
+	h, e := preparedHost(t.TempDir(), t.TempDir())
 	must(t, e)
 	srv := httptest.NewServer(h.handler())
 	defer srv.Close()
@@ -169,7 +180,7 @@ func TestPublicSurface(t *testing.T) {
 
 func TestLANPeerSeedsWithoutOrigin(t *testing.T) {
 	storage := t.TempDir()
-	h, e := loadHost(t.TempDir(), storage)
+	h, e := preparedHost(t.TempDir(), storage)
 	must(t, e)
 	handler := h.handler()
 	offline := false

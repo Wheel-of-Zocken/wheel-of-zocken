@@ -111,6 +111,7 @@ func (a *App) local() http.Handler {
 		c := a.client
 		l := c.connection()
 		type local struct {
+			Desk                         *Desk
 			Hardware                     *Hardware
 			Compatibility                map[string]Compatibility
 			Host                         bool
@@ -123,6 +124,8 @@ func (a *App) local() http.Handler {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
 			e := h.advance()
+			desk := h.desk()
+			out.Desk = &desk
 			v := h.view(runtime.GOOS, false)
 			h.mu.Unlock()
 			if e != nil {
@@ -165,6 +168,21 @@ func (a *App) local() http.Handler {
 			}
 		}
 		respond(w, out, nil)
+	})
+	mux.HandleFunc("POST /collection", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		h := a.host
+		a.mu.Unlock()
+		if h == nil {
+			respond(w, nil, errors.New("Controller erforderlich"))
+			return
+		}
+		var in collectionRequest
+		e := readBody(w, r, &in)
+		if e == nil {
+			e = h.prepare(in)
+		}
+		respond(w, true, e)
 	})
 	mux.HandleFunc("POST /action", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()

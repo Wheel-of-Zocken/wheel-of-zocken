@@ -153,7 +153,7 @@ func (h *Host) arcadeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer h.mu.Unlock()
 	id := h.E.Credentials[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
 	phase := h.E.Phase
-	if id == "" || r.URL.Query().Get("alias") != h.E.Selected || (phase != "brief" && phase != "practice" && phase != "ready" && phase != "match") {
+	if id == "" || r.URL.Query().Get("alias") != h.E.Selected || (phase != "brief" && phase != "practice" && phase != "paused" && phase != "ready" && phase != "match") {
 		respond(w, nil, errors.New("Arena ist geschlossen"))
 		return
 	}
@@ -173,7 +173,18 @@ func (h *Host) arcadeHTTP(w http.ResponseWriter, r *http.Request) {
 		mode = "Match"
 	}
 	if a.Score == nil || a.Alias != h.E.Selected || a.Phase != mode {
-		*a = Arena{Score: map[int]int{}, Phase: mode, Alias: h.E.Selected, Until: now() + 60000}
+		duration := h.E.DemoSeconds
+		if duration < 1 {
+			duration = 60
+		}
+		start := now()
+		if mode == "Match" && h.E.MatchStart > 0 {
+			start = h.E.MatchStart
+		}
+		*a = Arena{Turn: a.Turn, Score: map[int]int{}, Phase: mode, Alias: h.E.Selected, Until: start + int64(duration)*1000}
+		for team := 1; team <= h.current().Teams; team++ {
+			a.Score[team] = 0
+		}
 		a.rotate()
 	}
 	if r.Method == "POST" && now() < a.Until {

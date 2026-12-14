@@ -236,8 +236,8 @@ func demoMinimum() map[string]Minimum {
 }
 func demoGames(storage string) ([]Game, error) {
 	games := []Game{
-		{Alias: "vicious-rabbit", Name: "Signaljagd", Requirements: demoRequirements, Rules: "Öffnet die Arena. Klickt das aktive Radarfeld vor dem anderen Team an. Spielt 60 Sekunden und vergleicht eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32},
-		{Alias: "velvet-viper", Name: "Codeknacker", Requirements: demoRequirements, Rules: "Löst die angezeigte Zahlenfolge. Das erste Team mit der richtigen Antwort knackt den Code. Vergleicht nach 60 Sekunden eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32}}
+		{Alias: "vicious-rabbit", Name: "Signaljagd", Requirements: demoRequirements, Rules: "Öffnet die Arena. Klickt das aktive Radarfeld vor dem anderen Team an. Vergleicht nach Ablauf der Spielzeit eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32},
+		{Alias: "velvet-viper", Name: "Codeknacker", Requirements: demoRequirements, Rules: "Löst die angezeigte Zahlenfolge. Das erste Team mit der richtigen Antwort knackt den Code. Vergleicht nach Ablauf der Spielzeit eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32}}
 	for i, slug := range []string{"signal", "code"} {
 		cover, e := assets.ReadFile("demo/" + slug + "/cover.svg")
 		if e != nil {

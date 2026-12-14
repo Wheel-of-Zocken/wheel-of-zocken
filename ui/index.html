@@ -7,6 +7,7 @@
     <title>Wheel of Zocken</title>
     <link rel="icon" href="/ui/mark.svg" />
     <link rel="stylesheet" href="/ui/style.css" />
+    <script defer src="/ui/moderator.js"></script>
     <script defer src="/ui/app.js"></script>
   </head>
   <body>
@@ -25,7 +26,8 @@
       <nav id="nav" hidden>
         <button data-tab="live" class="selected">Live</button
         ><button data-tab="games">Spielarchiv</button
-        ><button data-tab="players">Spieler & Punkte</button>
+        ><button data-tab="players">Spieler & Punkte</button
+        ><button id="deskTab" data-tab="desk" hidden>Regie</button>
       </nav>
       <section id="live">
         <div class="hero">
@@ -85,8 +87,8 @@
             <div class="sectionLabel">MODERATION</div>
             <h2>Event ausrichten</h2>
             <p>
-              Öffne die Regie für deine LAN-Party. Zwei Multiplayer-Spiele sind
-              bereits an Bord.
+              Öffne die Regie und bereite deine portablen PC-Spiele für die
+              LAN-Party vor.
             </p>
             <button id="hostBtn">Controller starten ↗</button>
           </article>
@@ -102,6 +104,28 @@
               <div id="teams"></div>
             </article>
           </div>
+        </div>
+      </section>
+      <section id="desk" hidden>
+        <div class="sectionLabel">CONTROLLER / PRIVAT</div>
+        <h1>Regie<span>.</span></h1>
+        <div class="below">
+          <article>
+            <h2>Spielarchiv vorbereiten</h2>
+            <div id="libraryEditor"></div>
+          </article>
+          <article>
+            <h2>Event steuern</h2>
+            <div id="eventEditor"></div>
+          </article>
+          <article>
+            <h2>Spiel &amp; Regeln</h2>
+            <div id="gameEditor"></div>
+          </article>
+          <article>
+            <h2>Matchserver</h2>
+            <div id="serverEditor"></div>
+          </article>
         </div>
       </section>
       <section id="games" hidden>

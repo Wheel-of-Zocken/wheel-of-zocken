@@ -34,27 +34,41 @@ func pick(n int) int {
 type Player struct {
 	ID, Name     string
 	Points, Team int
+	Benched      bool
 }
 type Event struct {
-	ID, Phase, Scheme string
-	Round, Winner     int
-	Start, Until      int64
-	Selected          string
-	Seen              map[string]bool
-	Players           []Player
-	Credentials       map[string]string
-	Games             []Game
+	Prize, DemoSeconds     int
+	MatchStart             int64
+	Revision               int64
+	Server                 string
+	LateJoin               bool
+	PausedMS               int64
+	PracticeSeconds, Award int
+	Recipients             []string
+	ID, Phase, Scheme      string
+	Round, Winner          int
+	Start, Until           int64
+	Selected               string
+	Seen                   map[string]bool
+	Players                []Player
+	Credentials            map[string]string
+	Games                  []Game
 }
 type Host struct {
-	mu           sync.Mutex
-	E            Event
-	dir, storage string
-	peers        map[string]peer
-	arcade       Arena
+	preparing        bool
+	preparationError string
+	mu               sync.Mutex
+	E                Event
+	dir, storage     string
+	peers            map[string]peer
+	arcade           Arena
 }
 type Action struct {
-	Op, Name, ID, Scheme string
-	Seconds, Team        int
+	Op, Name, ID, Scheme                                string
+	Seconds, Team, Value, Teams, MinPerTeam, MaxPerTeam int
+	Enabled                                             bool
+	Alias, Text                                         string
+	Revision                                            *int64
 }
 
 func (h *Host) persist() error { return saveJSON(filepath.Join(h.dir, "event.json"), h.E) }
@@ -62,6 +76,7 @@ func (h *Host) transaction(f func() error) error {
 	old, _ := json.Marshal(h.E)
 	e := f()
 	if e == nil {
+		h.E.Revision++
 		e = h.persist()
 	}
 	if e != nil {
@@ -77,6 +92,14 @@ func loadHost(dir, storage string) (*Host, error) {
 		if err := json.Unmarshal(b, &h.E); err != nil {
 			return nil, err
 		}
+		if h.E.Phase == "winner" && h.E.Award == 0 {
+			h.E.Award = h.E.roundValue()
+			for _, p := range h.E.Players {
+				if p.Team == h.E.Winner {
+					h.E.Recipients = append(h.E.Recipients, p.ID)
+				}
+			}
+		}
 		for i := range h.E.Games {
 			g := &h.E.Games[i]
 			if (g.Name == "Signaljagd" || g.Name == "Codeknacker") && g.Requirements == "Browser · Maus oder Touch · 128 MB freier RAM" && g.Packages["web"].Runner == "web" && g.Minimum == nil {
@@ -89,11 +112,7 @@ func loadHost(dir, storage string) (*Host, error) {
 	if !os.IsNotExist(e) {
 		return nil, e
 	}
-	games, e := demoGames(storage)
-	if e != nil {
-		return nil, e
-	}
-	h.E = Event{ID: token(), Phase: "lobby", Scheme: "flat", Round: 1, Seen: map[string]bool{}, Credentials: map[string]string{}, Games: games}
+	h.E = Event{ID: token(), Phase: "lobby", Scheme: "flat", Round: 1, Seen: map[string]bool{}, Credentials: map[string]string{}}
 	return h, h.persist()
 }
 func (h *Host) current() *Game {
@@ -113,15 +132,7 @@ func (h *Host) advance() error {
 		case "spin":
 			g := h.current()
 			h.E.Seen[g.Alias] = true
-			order := make([]int, len(h.E.Players))
-			for i := range order {
-				j := pick(i + 1)
-				order[i] = order[j]
-				order[j] = i
-			}
-			for i, j := range order {
-				h.E.Players[j].Team = i%g.Teams + 1
-			}
+			h.E.shuffle(g)
 			h.E.Phase = "brief"
 		case "practice":
 			h.E.Phase = "ready"
@@ -145,7 +156,10 @@ func (h *Host) join(name, credential string) (string, error) {
 	if id := h.E.Credentials[credential]; id != "" {
 		return id, nil
 	}
-	if h.E.Phase != "lobby" {
+	if h.preparing || len(h.E.Games) == 0 {
+		return "", errors.New("Die Regie bereitet die Spielsammlung vor.")
+	}
+	if h.E.Phase != "lobby" && (!h.E.LateJoin || h.E.Phase == "finished") {
 		return "", errors.New("Beitritt ist in der Lobby zwischen zwei Runden möglich.")
 	}
 	name = strings.TrimSpace(name)
@@ -154,13 +168,19 @@ func (h *Host) join(name, credential string) (string, error) {
 	}
 	id := token()[:12]
 	return id, h.transaction(func() error {
-		h.E.Players = append(h.E.Players, Player{ID: id, Name: name})
+		h.E.Players = append(h.E.Players, Player{ID: id, Name: name, Benched: h.E.Phase != "lobby"})
 		h.E.Credentials[credential] = id
 		return nil
 	})
 }
 func (h *Host) act(a Action) error {
-	return h.transaction(func() error {
+	if h.preparing {
+		return errors.New("Spielarchiv wird vorbereitet")
+	}
+	if a.Revision != nil && *a.Revision != h.E.Revision {
+		return errors.New("Event hat sich geändert. Bitte erneut prüfen.")
+	}
+	err := h.transaction(func() error {
 		e := &h.E
 		switch a.Op {
 		case "rename":
@@ -175,7 +195,7 @@ func (h *Host) act(a Action) error {
 				}
 			}
 		case "scheme":
-			if e.Phase == "lobby" && e.Round == 1 && (a.Scheme == "flat" || a.Scheme == "rising") {
+			if a.Scheme == "flat" || a.Scheme == "rising" {
 				e.Scheme = a.Scheme
 				return nil
 			}
@@ -185,8 +205,7 @@ func (h *Host) act(a Action) error {
 			}
 			var candidates []Game
 			for _, g := range e.Games {
-				n := len(e.Players)
-				if !e.Seen[g.Alias] && n >= g.Teams*g.MinPerTeam && n <= g.Teams*g.MaxPerTeam {
+				if ((a.Alias == "" && !e.Seen[g.Alias]) || a.Alias == g.Alias) && g.fits(e.activeCount()) {
 					candidates = append(candidates, g)
 				}
 			}
@@ -199,27 +218,34 @@ func (h *Host) act(a Action) error {
 			e.Until = e.Start + 5000
 			return nil
 		case "practice":
-			if e.Phase == "brief" && a.Seconds >= 1 && a.Seconds <= 3600 {
+			if (e.Phase == "brief" || e.Phase == "practice" || e.Phase == "ready" || e.Phase == "paused") && a.Seconds >= 1 && a.Seconds <= 3600 {
+				e.PracticeSeconds = a.Seconds
+				e.PausedMS = 0
 				e.Phase = "practice"
 				e.Until = now() + int64(a.Seconds)*1000
 				return nil
 			}
 		case "match":
 			if e.Phase == "ready" {
+				if err := e.validTeams(h.current()); err != nil {
+					return err
+				}
+				e.MatchStart = now()
 				e.Phase = "match"
-				h.arcade = Arena{}
 				return nil
 			}
 		case "win":
 			if e.Phase == "match" && a.Team >= 1 && a.Team <= h.current().Teams {
-				points := 1
-				if e.Scheme == "rising" {
-					points = e.Round
-				}
+				e.Award = e.roundValue()
+				e.Recipients = nil
 				for i, p := range e.Players {
-					if p.Team == a.Team {
-						e.Players[i].Points += points
+					if p.Team == a.Team && !p.Benched {
+						e.Players[i].Points += e.Award
+						e.Recipients = append(e.Recipients, p.ID)
 					}
+				}
+				if len(e.Recipients) == 0 {
+					return errors.New("Das Siegerteam ist leer")
 				}
 				e.Winner = a.Team
 				e.Start = now() + 700
@@ -228,11 +254,7 @@ func (h *Host) act(a Action) error {
 			}
 		case "next":
 			if e.Phase == "winner" {
-				for i := range e.Players {
-					e.Players[i].Team = 0
-				}
-				e.Winner = 0
-				e.Selected = ""
+				e.clearRound()
 				if len(e.Seen) == len(e.Games) {
 					e.Phase = "finished"
 				} else {
@@ -242,8 +264,12 @@ func (h *Host) act(a Action) error {
 				return nil
 			}
 		}
-		return errors.New("Aktion ist in dieser Phase ungültig.")
+		return h.moderate(a)
 	})
+	if err == nil && (a.Op == "match" || a.Op == "restartMatch" || a.Op == "abortMatch" || a.Op == "cancelRound") {
+		h.arcade = Arena{Turn: h.arcade.Turn + 1}
+	}
+	return err
 }
 
 type Card struct {
@@ -256,6 +282,13 @@ type Card struct {
 	Packages                      map[string]Package `json:",omitempty"`
 }
 type View struct {
+	MatchStart                  int64
+	Prize, DemoSeconds          int
+	Revision                    int64
+	Server                      string
+	LateJoin                    bool
+	PausedMS                    int64
+	PracticeSeconds, Award      int
 	ID, Phase, Scheme, Selected string
 	Round, Winner               int
 	Start, Until, Now           int64
@@ -265,7 +298,8 @@ type View struct {
 
 func (h *Host) view(platform string, member bool) View {
 	e := h.E
-	v := View{ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
+	v := View{MatchStart: e.MatchStart,
+		Prize: e.Prize, DemoSeconds: e.DemoSeconds, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
 	for _, g := range e.Games {
 		c := Card{Alias: g.Alias, Requirements: g.Requirements}
 		if platform != "" {
