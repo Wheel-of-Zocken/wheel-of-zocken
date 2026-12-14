@@ -1,0 +1,243 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+)
+
+//go:embed ui demo
+var assets embed.FS
+var uiFiles, _ = fs.Sub(assets, "ui")
+var static = http.StripPrefix("/ui/", http.FileServer(http.FS(uiFiles))).ServeHTTP
+
+func page(w http.ResponseWriter, r *http.Request) {
+	b, _ := assets.ReadFile("ui/index.html")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(b)
+}
+
+type App struct {
+	mu           sync.Mutex
+	host         *Host
+	client       *Client
+	dir, storage string
+}
+
+func (a *App) hostEvent() error {
+	if a.host != nil {
+		return nil
+	}
+	ln, e := net.Listen("tcp", ":"+port)
+	if e != nil {
+		return e
+	}
+	h, e := loadHost(a.dir, a.storage)
+	if e != nil {
+		ln.Close()
+		return e
+	}
+	a.host = h
+	go http.Serve(ln, h.handler())
+	go announce(context.Background())
+	return nil
+}
+func (a *App) local() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", page)
+	mux.HandleFunc("GET /ui/", static)
+	mux.HandleFunc("GET /find", func(w http.ResponseWriter, r *http.Request) { respond(w, discover(), nil) })
+	mux.HandleFunc("POST /host", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		respond(w, true, a.hostEvent())
+	})
+	mux.HandleFunc("POST /join", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		var in struct{ Host, Name string }
+		if e := readBody(w, r, &in); e != nil {
+			respond(w, nil, e)
+			return
+		}
+		host, e := normalizeHost(in.Host)
+		if e != nil {
+			respond(w, nil, e)
+			return
+		}
+		var v View
+		e = call("GET", host+"/event", "", nil, &v)
+		if e != nil {
+			respond(w, nil, e)
+			return
+		}
+		old := a.client.connection()
+		l := Link{Host: host, Name: in.Name, Credential: token(), Event: v.ID}
+		if old.Event == v.ID {
+			l.Credential = old.Credential
+		}
+		e = call("POST", host+"/join", "", map[string]string{"Name": in.Name, "Credential": l.Credential}, &l.ID)
+		if e == nil {
+			e = saveJSON(filepath.Join(a.client.cache, "identity.json"), l)
+		}
+		if e == nil {
+			a.client.mu.Lock()
+			a.client.link = l
+			a.client.status = map[string]Status{}
+			a.client.mu.Unlock()
+		}
+		respond(w, true, e)
+	})
+	mux.HandleFunc("GET /local", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		h := a.host
+		a.mu.Unlock()
+		c := a.client
+		l := c.connection()
+		type local struct {
+			Host                         bool
+			LAN, Player, Platform, Error string
+			View                         *View
+			Status                       map[string]Status
+		}
+		out := local{Host: h != nil, Platform: runtime.GOOS}
+		if h != nil {
+			out.LAN = lanAddress() + ":" + port
+			h.mu.Lock()
+			e := h.advance()
+			v := h.view("", false)
+			h.mu.Unlock()
+			if e != nil {
+				respond(w, nil, e)
+				return
+			}
+			out.View = &v
+		}
+		if l.ID != "" && (h == nil || out.View.ID == l.Event) {
+			var v View
+			e := call("GET", l.Host+"/event?platform="+runtime.GOOS, l.Credential, nil, &v)
+			if e != nil {
+				out.Error = "Verbindung unterbrochen · " + e.Error()
+			} else if v.ID != l.Event {
+				out.Error = "Neues Event · bitte erneut beitreten"
+			} else {
+				out.Player = l.ID
+				out.View = &v
+				c.mu.RLock()
+				out.Status = map[string]Status{}
+				for k, s := range c.status {
+					out.Status[k] = s
+				}
+				c.mu.RUnlock()
+			}
+		}
+		respond(w, out, nil)
+	})
+	mux.HandleFunc("POST /action", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		h := a.host
+		if h == nil {
+			respond(w, nil, errors.New("Controller erforderlich"))
+			return
+		}
+		var act Action
+		e := readBody(w, r, &act)
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if e == nil {
+			e = h.advance()
+		}
+		if e == nil {
+			e = h.act(act)
+		}
+		respond(w, true, e)
+	})
+	mux.HandleFunc("POST /launch", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Alias string }
+		e := readBody(w, r, &in)
+		if e == nil {
+			e = a.client.launch(in.Alias)
+		}
+		respond(w, true, e)
+	})
+	return mux
+}
+func main() {
+	if e := run(); e != nil {
+		log.Fatal(e)
+	}
+}
+func run() error {
+	base, e := os.UserConfigDir()
+	if e != nil {
+		return e
+	}
+	base = filepath.Join(base, "wheel-of-zocken")
+	dir := flag.String("event", filepath.Join(base, "event"), "Private Eventdaten")
+	cache := flag.String("cache", filepath.Join(base, "client"), "Lokaler Spielcache")
+	storage := flag.String("storage", "", "Verzeichnis für verschlüsselte Blöcke")
+	local := flag.String("local", "127.0.0.1:0", "Lokale Oberfläche")
+	host := flag.Bool("controller", false, "Controller starten")
+	headless := flag.Bool("no-browser", false, "Browser nicht öffnen")
+	recipe := flag.String("import", "", "Spielbeschreibung (JSON) importieren, dann beenden")
+	flag.Parse()
+	if *storage == "" {
+		*storage = filepath.Join(*dir, "blocks")
+	}
+	if *recipe != "" {
+		return importGame(*dir, *storage, *recipe)
+	}
+	addr, _, e := net.SplitHostPort(*local)
+	if e != nil || !net.ParseIP(addr).IsLoopback() {
+		return errors.New("Lokale Oberfläche benötigt Loopback-Adresse")
+	}
+	if e = os.MkdirAll(filepath.Join(*cache, "blocks"), 0700); e != nil {
+		return e
+	}
+	c := &Client{cache: *cache, status: map[string]Status{}, verified: map[string]bool{}, gameURLs: map[string]string{}}
+	if b, e := os.ReadFile(filepath.Join(*cache, "identity.json")); e == nil {
+		if e = json.Unmarshal(b, &c.link); e != nil {
+			return e
+		}
+	}
+	peer, e := net.Listen("tcp", ":47832")
+	if e != nil {
+		peer, e = net.Listen("tcp", ":0")
+	}
+	if e == nil {
+		_, c.peerPort, _ = net.SplitHostPort(peer.Addr().String())
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /blocks/{id}", serveBlocks(filepath.Join(*cache, "blocks")))
+		go http.Serve(peer, mux)
+	}
+	a := App{client: c, dir: *dir, storage: *storage}
+	if *host {
+		if e = a.hostEvent(); e != nil {
+			return e
+		}
+	}
+	ln, e := net.Listen("tcp", *local)
+	if e != nil {
+		return e
+	}
+	address := "http://" + ln.Addr().String()
+	fmt.Println("Wheel of Zocken ·", address)
+	if !*headless {
+		_ = browser(address)
+	}
+	go c.syncLoop()
+	return http.Serve(ln, guard(a.local(), strings.TrimPrefix(address, "http://")))
+}

@@ -1,0 +1,130 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+)
+
+var aliasPattern = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,47}$")
+
+func importGame(dir, storage, file string) error {
+	lock, e := net.Listen("tcp", ":"+port)
+	if e != nil {
+		return fmt.Errorf("Controller vor Import beenden: %w", e)
+	}
+	defer lock.Close()
+	b, e := os.ReadFile(file)
+	if e != nil {
+		return e
+	}
+	var recipes []Recipe
+	if e = json.Unmarshal(b, &recipes); e != nil {
+		return e
+	}
+	if len(recipes) == 0 {
+		return fmt.Errorf("Leere Sammlung")
+	}
+	h, e := loadHost(dir, storage)
+	if e != nil {
+		return e
+	}
+	if h.E.Round != 1 || h.E.Phase != "lobby" || len(h.E.Players) > 0 {
+		return fmt.Errorf("Import benötigt eine neue Lobby ohne Spieler")
+	}
+	base := filepath.Dir(file)
+	path := func(s string) string {
+		if filepath.IsAbs(s) {
+			return s
+		}
+		return filepath.Join(base, s)
+	}
+	var games []Game
+	aliases := map[string]bool{}
+	for _, r := range recipes {
+		if !aliasPattern.MatchString(r.Alias) || aliases[r.Alias] || r.Name == "" || r.Requirements == "" || r.Rules == "" || r.Teams < 1 || r.Teams > 32 || r.MinPerTeam < 1 || r.MaxPerTeam < r.MinPerTeam || r.MaxPerTeam > 256 || len(r.Platforms) == 0 {
+			return fmt.Errorf("Ungültige Spielbeschreibung: %s", r.Alias)
+		}
+		aliases[r.Alias] = true
+		art, e := os.ReadFile(path(r.Cover))
+		if e != nil {
+			return e
+		}
+		mime := http.DetectContentType(art)
+		if (mime != "image/jpeg" && mime != "image/png" && mime != "image/webp") || len(art) > 2<<20 {
+			return fmt.Errorf("Cover muss PNG, JPEG oder WebP bis 2 MiB sein")
+		}
+		g := Game{Alias: r.Alias, Name: r.Name, Rules: r.Rules, Requirements: r.Requirements, Cover: imageURI(art, mime), Teams: r.Teams, MinPerTeam: r.MinPerTeam, MaxPerTeam: r.MaxPerTeam, Packages: map[string]Package{}}
+		var shared *Package
+		if r.Common != "" {
+			p, e := pack(os.DirFS(path(r.Common)), "", storage)
+			if e != nil {
+				return e
+			}
+			shared = &p
+		}
+		for platform, s := range r.Platforms {
+			if platform != "windows" && platform != "linux" && platform != "darwin" && platform != "web" {
+				return fmt.Errorf("Unbekannte Plattform: %s", platform)
+			}
+			if s.Runner == "" {
+				s.Runner = "native"
+			}
+			if (s.Runner != "native" && s.Runner != "web" && s.Runner != "proton") || (s.Runner == "proton" && platform != "linux") {
+				return fmt.Errorf("Ungültiger Launcher")
+			}
+			if !fs.ValidPath(s.Entry) || s.Entry == "." || !filepath.IsLocal(filepath.FromSlash(s.Entry)) {
+				return fmt.Errorf("Ungültige Startdatei")
+			}
+			exists := false
+			for _, d := range []string{s.Directory, r.Common} {
+				if d != "" {
+					st, e := os.Stat(filepath.Join(path(d), filepath.FromSlash(s.Entry)))
+					if e == nil && st.Mode().IsRegular() {
+						exists = true
+					}
+				}
+			}
+			if !exists {
+				return fmt.Errorf("Startdatei fehlt: %s", s.Entry)
+			}
+			p := Package{}
+			if s.Directory != "" {
+				if shared != nil {
+					e = filepath.WalkDir(path(s.Directory), func(f string, d fs.DirEntry, e error) error {
+						if e != nil || d.IsDir() {
+							return e
+						}
+						rel, e := filepath.Rel(path(s.Directory), f)
+						if e != nil {
+							return e
+						}
+						if _, e = os.Stat(filepath.Join(path(r.Common), rel)); e == nil {
+							return fmt.Errorf("Doppelte Datei: %s", rel)
+						}
+						return nil
+					})
+					if e != nil {
+						return e
+					}
+				}
+				p, e = pack(os.DirFS(path(s.Directory)), "", storage)
+				if e != nil {
+					return e
+				}
+			}
+			p.Shared = shared
+			p.Entry = s.Entry
+			p.Runner = s.Runner
+			g.Packages[platform] = p
+		}
+		games = append(games, g)
+	}
+	h.E.Games = games
+	return h.persist()
+}

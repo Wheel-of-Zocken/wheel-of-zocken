@@ -1,0 +1,313 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const port = "47831"
+
+type peer struct {
+	URL  string
+	Seen time.Time
+}
+
+var httpc = &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func call(method, address, auth string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, e := json.Marshal(in)
+		if e != nil {
+			return e
+		}
+		body = strings.NewReader(string(b))
+	}
+	req, e := http.NewRequest(method, address, body)
+	if e != nil {
+		return e
+	}
+	if auth != "" {
+		req.Header.Set("Authorization", "Bearer "+auth)
+	}
+	r, e := httpc.Do(req)
+	if e != nil {
+		return e
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		var msg struct{ Error string }
+		_ = json.NewDecoder(r.Body).Decode(&msg)
+		if msg.Error != "" {
+			return errors.New(msg.Error)
+		}
+		return fmt.Errorf("HTTP %s", r.Status)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(r.Body).Decode(out)
+}
+func serveBlocks(root string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !validID(id) {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, filepath.Join(root, id))
+	}
+}
+func (h *Host) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /blocks/{id}", serveBlocks(h.storage))
+	mux.HandleFunc("GET /stage", page)
+	mux.HandleFunc("GET /ui/", static)
+	mux.HandleFunc("GET /event", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		e := h.advance()
+		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		respond(w, h.view(r.URL.Query().Get("platform"), h.E.Credentials[auth] != ""), e)
+	})
+	mux.HandleFunc("POST /join", func(w http.ResponseWriter, r *http.Request) {
+		var a struct{ Name, Credential string }
+		if e := readBody(w, r, &a); e != nil {
+			respond(w, nil, e)
+			return
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		id, e := h.join(a.Name, a.Credential)
+		respond(w, id, e)
+	})
+	mux.HandleFunc("GET /peers", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if h.E.Credentials[auth] == "" {
+			http.Error(w, "Mitgliedschaft erforderlich", 403)
+			return
+		}
+		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+		n, e := strconv.Atoi(r.URL.Query().Get("port"))
+		if e == nil && n > 1023 && n < 65536 {
+			h.peers[auth] = peer{"http://" + net.JoinHostPort(ip, strconv.Itoa(n)), time.Now()}
+		}
+		var peers []string
+		for k, p := range h.peers {
+			if time.Since(p.Seen) > 60*time.Second {
+				delete(h.peers, k)
+			} else if k != auth {
+				peers = append(peers, p.URL)
+			}
+		}
+		respond(w, peers, nil)
+	})
+	mux.HandleFunc("/arcade", h.arcadeHTTP)
+	return mux
+}
+func announce(ctx context.Context) {
+	c, e := net.ListenPacket("udp4", ":"+port)
+	if e != nil {
+		return
+	}
+	defer c.Close()
+	go func() { <-ctx.Done(); c.Close() }()
+	buf := make([]byte, 64)
+	for {
+		n, addr, e := c.ReadFrom(buf)
+		if e != nil {
+			return
+		}
+		if string(buf[:n]) == "WOZ-DISCOVER-1" {
+			_, _ = c.WriteTo([]byte("WOZ-HOST-1"), addr)
+		}
+	}
+}
+func discover() []string {
+	c, e := net.ListenUDP("udp4", nil)
+	if e != nil {
+		return nil
+	}
+	defer c.Close()
+	targets := []net.IP{net.IPv4bcast, net.IPv4(127, 0, 0, 1)}
+	addresses, _ := net.InterfaceAddrs()
+	for _, addr := range addresses {
+		a, ok := addr.(*net.IPNet)
+		if !ok || a.IP.To4() == nil || len(a.Mask) != 4 {
+			continue
+		}
+		ip := slices.Clone(a.IP.To4())
+		for i := range ip {
+			ip[i] |= ^a.Mask[i]
+		}
+		targets = append(targets, ip)
+	}
+	for _, ip := range targets {
+		_, _ = c.WriteToUDP([]byte("WOZ-DISCOVER-1"), &net.UDPAddr{IP: ip, Port: 47831})
+	}
+	c.SetReadDeadline(time.Now().Add(700 * time.Millisecond))
+	var found []string
+	buf := make([]byte, 64)
+	for {
+		n, a, e := c.ReadFromUDP(buf)
+		if e != nil {
+			break
+		}
+		if string(buf[:n]) == "WOZ-HOST-1" && !slices.Contains(found, a.IP.String()) {
+			found = append(found, a.IP.String())
+		}
+	}
+	return found
+}
+func normalizeHost(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if !strings.Contains(s, "://") {
+		s = "http://" + s
+	}
+	u, e := url.Parse(s)
+	if e != nil || u.Scheme != "http" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return "", errors.New("LAN-Adresse ungültig")
+	}
+	if u.Port() == "" {
+		u.Host = net.JoinHostPort(u.Hostname(), port)
+	}
+	return "http://" + u.Host, nil
+}
+
+type Link struct{ Host, Name, Credential, ID, Event string }
+type Status struct {
+	Have, Total int64
+	Ready       bool
+	Error       string
+}
+type Client struct {
+	mu              sync.RWMutex
+	link            Link
+	cache, peerPort string
+	status          map[string]Status
+	verified        map[string]bool
+	gameURLs        map[string]string
+}
+
+func layers(p Package) []Package {
+	if p.Shared != nil {
+		return []Package{*p.Shared, p}
+	}
+	return []Package{p}
+}
+func (c *Client) dir(v View, p Package) string {
+	b, _ := json.Marshal(p)
+	return filepath.Join(c.cache, "games", hash([]byte(v.ID+hash(b))))
+}
+func (c *Client) set(alias string, s Status) { c.mu.Lock(); defer c.mu.Unlock(); c.status[alias] = s }
+func (c *Client) fetch(id string, hosts []string) error {
+	if !validID(id) {
+		return errors.New("Ungültige Block-ID")
+	}
+	if c.verified[id] {
+		return nil
+	}
+	path := filepath.Join(c.cache, "blocks", id)
+	if b, e := os.ReadFile(path); e == nil && hash(b) == id {
+		c.verified[id] = true
+		return nil
+	}
+	for _, host := range hosts {
+		r, e := httpc.Get(host + "/blocks/" + id)
+		if e != nil {
+			continue
+		}
+		b, e := io.ReadAll(io.LimitReader(r.Body, chunkSize+64))
+		r.Body.Close()
+		if e != nil || r.StatusCode != 200 || hash(b) != id {
+			continue
+		}
+		if e = atomicFile(path, func(f *os.File) error { _, e := f.Write(b); return e }); e != nil {
+			return e
+		}
+		c.verified[id] = true
+		return nil
+	}
+	return errors.New("Block fehlt · erneuter Versuch folgt")
+}
+func (c *Client) syncLoop() {
+	for {
+		c.syncOnce()
+		time.Sleep(2 * time.Second)
+	}
+}
+func (c *Client) connection() Link { c.mu.RLock(); defer c.mu.RUnlock(); return c.link }
+func (c *Client) syncOnce() {
+	l := c.connection()
+	if l.ID == "" {
+		return
+	}
+	var v View
+	if call("GET", l.Host+"/event?platform="+runtime.GOOS, l.Credential, nil, &v) != nil || v.ID != l.Event {
+		return
+	}
+	var peers []string
+	_ = call("GET", l.Host+"/peers?port="+c.peerPort, l.Credential, nil, &peers)
+	for _, g := range v.Games {
+		p, ok := g.Packages["local"]
+		if !ok {
+			c.set(g.Alias, Status{Error: "Kein Paket für " + runtime.GOOS})
+			continue
+		}
+		var ids []string
+		s := Status{}
+		for _, part := range layers(p) {
+			ids = append(ids, part.Chunks...)
+			s.Total += part.Bytes
+		}
+		rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
+		for _, id := range ids {
+			if c.connection() != l {
+				return
+			}
+			rand.Shuffle(len(peers), func(i, j int) { peers[i], peers[j] = peers[j], peers[i] })
+			hosts := append(slices.Clone(peers[:min(2, len(peers))]), l.Host)
+			if e := c.fetch(id, hosts); e != nil {
+				s.Error = e.Error()
+				break
+			}
+			info, e := os.Stat(filepath.Join(c.cache, "blocks", id))
+			if e != nil {
+				delete(c.verified, id)
+				break
+			}
+			s.Have += info.Size()
+		}
+		if s.Have == s.Total && p.Entry != "" {
+			target := c.dir(v, p)
+			if _, e := os.Stat(filepath.Join(target, filepath.FromSlash(p.Entry))); os.IsNotExist(e) {
+				e = os.MkdirAll(filepath.Dir(target), 0700)
+				if e == nil {
+					e = install(p, filepath.Join(c.cache, "blocks"), target)
+				}
+				if e != nil {
+					s.Error = e.Error()
+				}
+			}
+			s.Ready = s.Error == ""
+		}
+		c.set(g.Alias, s)
+	}
+}

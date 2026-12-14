@@ -1,0 +1,5 @@
+/wheel-of-zocken
+/dist/
+/event/
+/cache/
+*.test
