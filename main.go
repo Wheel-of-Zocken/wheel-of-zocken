@@ -201,7 +201,11 @@ func main() {
 		log.Fatal(e)
 	}
 }
+
+var version = "dev"
+
 func run() error {
+	showVersion := flag.Bool("version", false, "Build-Version ausgeben")
 	base, e := os.UserConfigDir()
 	if e != nil {
 		return e
@@ -215,6 +219,10 @@ func run() error {
 	headless := flag.Bool("no-browser", false, "Browser nicht öffnen")
 	recipe := flag.String("import", "", "Spielbeschreibung (JSON) importieren, dann beenden")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return nil
+	}
 	if *storage == "" {
 		*storage = filepath.Join(*dir, "blocks")
 	}

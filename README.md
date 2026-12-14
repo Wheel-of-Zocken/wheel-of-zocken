@@ -83,6 +83,6 @@ go vet ./...
 go run . -controller
 ```
 
-GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Nach dem Merge liegen die sechs Downloads als Snapshot-Artefakte mit Commit-ID im zugehörigen Workflow-Lauf auf main. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Zum lokalen Paketbau unter Linux/macOS dient z. B. `scripts/package.sh windows amd64`.
+GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Nach dem Merge liegen die sechs Downloads als Snapshot-Artefakte mit kurzem Git-Hash im zugehörigen Workflow-Lauf auf main. Dateiname und `-version` verwenden denselben kurzen Hash. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Zum lokalen Paketbau unter Linux/macOS dient z. B. `scripts/package.sh windows amd64`.
 
 Der Anwendungscode und die integrierten Demos stehen unter der MIT-Lizenz. Für separat heruntergeladene Spiele gelten die mitgelieferten Projektlizenzen.

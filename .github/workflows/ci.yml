@@ -36,10 +36,13 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Build portable client
-        run: scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
+        id: package
+        run: |
+          scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
+          echo "revision=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: snapshot-${{ matrix.os }}-${{ matrix.arch }}-${{ github.sha }}
+          name: wheel-of-zocken-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.package.outputs.revision }}
           path: 'dist/*.zip'
           if-no-files-found: error
