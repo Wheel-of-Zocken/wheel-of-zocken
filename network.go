@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,6 +77,34 @@ func serveBlocks(root string) http.HandlerFunc {
 func (h *Host) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /blocks/{id}", serveBlocks(h.storage))
+	mux.HandleFunc("GET /covers/{event}/{alias}", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		var uri string
+		alias := r.PathValue("alias")
+		if r.PathValue("event") == h.E.ID && h.E.Seen[alias] {
+			for _, g := range h.E.Games {
+				if g.Alias == alias {
+					uri = g.Cover
+					break
+				}
+			}
+		}
+		h.mu.Unlock()
+		meta, data, ok := strings.Cut(uri, ";base64,")
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", strings.TrimPrefix(meta, "data:"))
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		_, _ = io.Copy(w, base64.NewDecoder(base64.StdEncoding, strings.NewReader(data)))
+	})
+	mux.HandleFunc("GET /identify", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		name, _ := os.Hostname()
+		respond(w, Controller{ID: h.E.ID, Name: name}, nil)
+	})
 	mux.HandleFunc("GET /stage", page)
 	mux.HandleFunc("GET /ui/", static)
 	mux.HandleFunc("GET /event", func(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +151,7 @@ func (h *Host) handler() http.Handler {
 	mux.HandleFunc("/arcade", h.arcadeHTTP)
 	return mux
 }
-func announce(ctx context.Context) {
+func announceBroadcast(ctx context.Context) {
 	c, e := net.ListenPacket("udp4", ":"+port)
 	if e != nil {
 		return
@@ -140,7 +169,7 @@ func announce(ctx context.Context) {
 		}
 	}
 }
-func discover() []string {
+func browseBroadcast() []string {
 	c, e := net.ListenUDP("udp4", nil)
 	if e != nil {
 		return nil
@@ -294,6 +323,9 @@ func (c *Client) syncOnce() {
 				break
 			}
 			s.Have += info.Size()
+			if s.Have < s.Total {
+				c.set(g.Alias, s)
+			}
 		}
 		if s.Have == s.Total && p.Entry != "" {
 			target := c.dir(v, p)

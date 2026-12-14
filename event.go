@@ -259,7 +259,7 @@ func (h *Host) view(platform string, member bool) View {
 		if seen {
 			c.Name = g.Name
 			c.Rules = g.Rules
-			c.Cover = g.Cover
+			c.Cover = "/covers/" + e.ID + "/" + g.Alias
 			c.Teams = g.Teams
 			c.MinPerTeam = g.MinPerTeam
 			c.MaxPerTeam = g.MaxPerTeam

@@ -1,4 +1,124 @@
-<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Codeknacker</title><style>*{box-sizing:border-box}body{background:#121611;color:#f4f6e8;font:18px system-ui;margin:0;display:grid;place-items:center;min-height:100vh}main{width:min(92vw,580px)}h1{font-size:clamp(42px,8vw,82px);margin:0;letter-spacing:-.06em}#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}button{background:#272e29;color:#fbf9ed;border:1px solid #546055;border-radius:8px;font:bold 24px monospace;height:80px;cursor:pointer}button.hot{background:#fc865e;color:#121611}small{color:#fc865e;font-weight:bold}</style><main><small>WHEEL OF ZOCKEN / LAN ARENA</small><h1>Codeknacker</h1><p id="status">Arena wird verbunden …</p><h2 id="prompt"></h2><div id="grid"></div><p id="score"></p></main><script>
- const code=true,grid=document.querySelector('#grid');let arena,shown='',busy=false;
- async function update(value){if(busy)return;busy=true;try{const opts=value===undefined?{}:{method:'POST',headers:{'X-WOZ':'1'},body:JSON.stringify({Turn:arena.Turn,Value:value})};const res=await fetch('/arcade',opts),a=await res.json();if(!res.ok)throw Error(a.error);arena=a;const left=Math.max(0,Math.ceil((a.Until-Date.now())/1000));document.querySelector('#status').textContent=a.Phase+' · '+left+' s';document.querySelector('#score').textContent='Team 1 · '+(a.Score[1]||0)+' Treffer     /     Team 2 · '+(a.Score[2]||0)+' Treffer';const key=[a.Phase,a.Turn,left===0].join();if(key===shown)return;shown=key;grid.replaceChildren();document.querySelector('#prompt').textContent=left===0?'Zeit abgelaufen':code?[a.Target,a.Target+a.Step,a.Target+2*a.Step,'?'].join('   ·   '):'Triff das aktive Signal';if(!left)return;const answer=a.Target+3*a.Step,index=(a.Target+a.Step)%3;for(let i=0;i<(code?3:9);i++){const b=document.createElement('button'),v=code?answer+i-index:i;b.textContent=code?v:i===a.Target?'◎':'·';b.className=code||i===a.Target?'hot':'';b.onclick=()=>update(v);grid.append(b)}}catch(e){document.querySelector('#status').textContent=e.message;grid.replaceChildren();shown=''}finally{busy=false}}update();setInterval(()=>update(),250)
- </script></html>
+<!doctype html>
+<html lang="de">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Codeknacker</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #121611;
+      color: #f4f6e8;
+      font: 18px system-ui;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+    }
+    main {
+      width: min(92vw, 580px);
+    }
+    h1 {
+      font-size: clamp(42px, 8vw, 82px);
+      margin: 0;
+      letter-spacing: -0.06em;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    button {
+      background: #272e29;
+      color: #fbf9ed;
+      border: 1px solid #546055;
+      border-radius: 8px;
+      font: bold 24px monospace;
+      height: 80px;
+      cursor: pointer;
+    }
+    button.hot {
+      background: #fc865e;
+      color: #121611;
+    }
+    small {
+      color: #fc865e;
+      font-weight: bold;
+    }
+  </style>
+  <main>
+    <small>WHEEL OF ZOCKEN / LAN ARENA</small>
+    <h1>Codeknacker</h1>
+    <p id="status">Arena wird verbunden …</p>
+    <h2 id="prompt"></h2>
+    <div id="grid"></div>
+    <p id="score"></p>
+  </main>
+  <script>
+    const code = true,
+      grid = document.querySelector("#grid");
+    let arena,
+      shown = "",
+      busy = false;
+    async function update(value) {
+      if (busy) return;
+      busy = true;
+      try {
+        const opts =
+          value === undefined
+            ? {}
+            : {
+                method: "POST",
+                headers: { "X-WOZ": "1" },
+                body: JSON.stringify({ Turn: arena.Turn, Value: value }),
+              };
+        const res = await fetch("/arcade", opts),
+          a = await res.json();
+        if (!res.ok) throw Error(a.error);
+        arena = a;
+        const left = Math.max(0, Math.ceil((a.Until - Date.now()) / 1000));
+        document.querySelector("#status").textContent =
+          a.Phase + " · " + left + " s";
+        document.querySelector("#score").textContent =
+          "Team 1 · " +
+          (a.Score[1] || 0) +
+          " Treffer     /     Team 2 · " +
+          (a.Score[2] || 0) +
+          " Treffer";
+        const key = [a.Phase, a.Turn, left === 0].join();
+        if (key === shown) return;
+        shown = key;
+        grid.replaceChildren();
+        document.querySelector("#prompt").textContent =
+          left === 0
+            ? "Zeit abgelaufen"
+            : code
+              ? [a.Target, a.Target + a.Step, a.Target + 2 * a.Step, "?"].join(
+                  "   ·   ",
+                )
+              : "Triff das aktive Signal";
+        if (!left) return;
+        const answer = a.Target + 3 * a.Step,
+          index = (a.Target + a.Step) % 3;
+        for (let i = 0; i < (code ? 3 : 9); i++) {
+          const b = document.createElement("button"),
+            v = code ? answer + i - index : i;
+          b.textContent = code ? v : i === a.Target ? "◎" : "·";
+          b.className = code || i === a.Target ? "hot" : "";
+          b.onclick = () => update(v);
+          grid.append(b);
+        }
+      } catch (e) {
+        document.querySelector("#status").textContent = e.message;
+        grid.replaceChildren();
+        shown = "";
+      } finally {
+        busy = false;
+      }
+    }
+    update();
+    setInterval(() => update(), 250);
+  </script>
+</html>

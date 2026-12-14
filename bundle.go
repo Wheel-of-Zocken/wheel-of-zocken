@@ -264,5 +264,8 @@ func demoGames(storage string) ([]Game, error) {
 		p.Runner = "web"
 		games[i].Packages = map[string]Package{"web": p}
 	}
+	if pick(2) == 1 {
+		games[0].Alias, games[1].Alias = games[1].Alias, games[0].Alias
+	}
 	return games, nil
 }

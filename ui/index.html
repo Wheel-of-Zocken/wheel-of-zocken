@@ -1,10 +1,116 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#141713"><title>Wheel of Zocken</title><link rel="icon" href="/ui/mark.svg"><link rel="stylesheet" href="/ui/style.css"><script defer src="/ui/app.js"></script></head>
-<body><header><div class="brand"><img src="/ui/mark.svg" alt=""><b>WHEEL OF ZOCKEN</b></div><div class="online"><i></i><span id="mode">LAN CLIENT</span></div></header>
-<main><nav id="nav" hidden><button data-tab="live" class="selected">Live</button><button data-tab="games">Spielarchiv</button><button data-tab="players">Spieler & Punkte</button></nav>
-<section id="live"><div class="hero"><div class="heroText"><div class="kicker"><b class="slash">//</b> <span id="eyebrow">LAN PARTY CONTROLLER</span></div><h1 id="title">WHEEL OF<br><em>ZOCKEN.</em></h1><p id="subtitle">Ein Rad. Verdeckte Spiele. Jede Runde neue Teams.</p><div id="heroInfo"></div></div><div class="instrument"><div class="cross tl">+</div><div class="cross br">+</div><canvas id="wheel" width="640" height="640" aria-label="Glücksrad mit Spielaliasen"></canvas><div class="pointer"></div></div></div>
-<div class="below" id="below"><article><div class="sectionLabel">VERBINDUNG</div><h2>LAN beitreten</h2><form id="joinForm"><label>Spielername<input id="name" maxlength="32" required placeholder="Dein Callsign" autocomplete="nickname"></label><label>Controller-Adresse<input id="address" required placeholder="z. B. 192.168.1.20" list="addresses"></label><datalist id="addresses"></datalist><div class="actions"><button class="primary">Beitreten ↗</button><button type="button" id="find">LAN durchsuchen</button></div></form></article><article id="hostBox"><div class="sectionLabel">MODERATION</div><h2>Event ausrichten</h2><p>Öffne die Regie für deine LAN-Party. Zwei Multiplayer-Spiele sind bereits an Bord.</p><button id="hostBtn">Controller starten ↗</button></article></div>
-<div id="session" hidden><div class="below"><article><div class="sectionLabel" id="leftLabel"></div><div id="controls"></div></article><article><div class="sectionLabel">LIVE / TEAMS</div><div id="teams"></div></article></div></div></section>
-<section id="games" hidden><div class="sectionLabel">EVENT / SAMMLUNG</div><h1>Spielarchiv<span>.</span></h1><p id="rig"></p><div id="cards"></div></section>
-<section id="players" hidden><div class="sectionLabel">EVENT / RANGLISTE</div><h1>Scoreboard<span>.</span></h1><div id="scores"></div></section>
-<p id="notice" role="status" aria-live="polite"></p></main><footer><span>WHEEL OF ZOCKEN</span><span>LOKALES NETZWERK</span></footer></body></html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#141713" />
+    <title>Wheel of Zocken</title>
+    <link rel="icon" href="/ui/mark.svg" />
+    <link rel="stylesheet" href="/ui/style.css" />
+    <script defer src="/ui/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="/ui/mark.svg" alt="" /><b>WHEEL OF ZOCKEN</b>
+      </div>
+      <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
+    </header>
+    <main>
+      <nav id="nav" hidden>
+        <button data-tab="live" class="selected">Live</button
+        ><button data-tab="games">Spielarchiv</button
+        ><button data-tab="players">Spieler & Punkte</button>
+      </nav>
+      <section id="live">
+        <div class="hero">
+          <div class="heroText">
+            <div class="kicker">
+              <b class="slash">//</b>
+              <span id="eyebrow">LAN PARTY CONTROLLER</span>
+            </div>
+            <h1 id="title">WHEEL OF<br /><em>ZOCKEN.</em></h1>
+            <p id="subtitle">
+              Ein Rad. Verdeckte Spiele. Jede Runde neue Teams.
+            </p>
+            <div id="heroInfo"></div>
+          </div>
+          <div class="instrument">
+            <div class="cross tl">+</div>
+            <div class="cross br">+</div>
+            <canvas
+              id="wheel"
+              width="640"
+              height="640"
+              aria-label="Glücksrad mit Spielaliasen"
+            ></canvas>
+            <div class="pointer"></div>
+          </div>
+        </div>
+        <div class="below" id="below">
+          <article>
+            <div class="sectionLabel">VERBINDUNG</div>
+            <h2>LAN beitreten</h2>
+            <form id="joinForm">
+              <label
+                >Spielername<input
+                  id="name"
+                  maxlength="32"
+                  required
+                  placeholder="Dein Callsign"
+                  autocomplete="nickname" /></label
+              ><label id="discovered" hidden
+                >LAN-Event<select id="events"></select
+              ></label>
+              <label id="manual"
+                >Controller-Adresse<input
+                  id="address"
+                  placeholder="Automatische Suche läuft …"
+                  list="addresses"
+              /></label>
+              <datalist id="addresses"></datalist>
+              <div class="actions">
+                <button class="primary">Beitreten ↗</button
+                ><button type="button" id="find">LAN durchsuchen</button>
+              </div>
+            </form>
+          </article>
+          <article id="hostBox">
+            <div class="sectionLabel">MODERATION</div>
+            <h2>Event ausrichten</h2>
+            <p>
+              Öffne die Regie für deine LAN-Party. Zwei Multiplayer-Spiele sind
+              bereits an Bord.
+            </p>
+            <button id="hostBtn">Controller starten ↗</button>
+          </article>
+        </div>
+        <div id="session" hidden>
+          <div class="below">
+            <article>
+              <div class="sectionLabel" id="leftLabel"></div>
+              <div id="controls"></div>
+            </article>
+            <article>
+              <div class="sectionLabel">LIVE / TEAMS</div>
+              <div id="teams"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section id="games" hidden>
+        <div class="sectionLabel">EVENT / SAMMLUNG</div>
+        <h1>Spielarchiv<span>.</span></h1>
+        <p id="rig"></p>
+        <div id="cards"></div>
+      </section>
+      <section id="players" hidden>
+        <div class="sectionLabel">EVENT / RANGLISTE</div>
+        <h1>Scoreboard<span>.</span></h1>
+        <div id="scores"></div>
+      </section>
+      <p id="notice" role="status" aria-live="polite"></p>
+    </main>
+    <footer><span>WHEEL OF ZOCKEN</span><span>LOKALES NETZWERK</span></footer>
+  </body>
+</html>

@@ -127,7 +127,7 @@ func (a *App) local() http.Handler {
 		}
 		if l.ID != "" && (h == nil || out.View.ID == l.Event) {
 			var v View
-			e := call("GET", l.Host+"/event?platform="+runtime.GOOS, l.Credential, nil, &v)
+			e := call("GET", l.Host+"/event", "", nil, &v)
 			if e != nil {
 				out.Error = "Verbindung unterbrochen · " + e.Error()
 			} else if v.ID != l.Event {
@@ -141,6 +141,18 @@ func (a *App) local() http.Handler {
 					out.Status[k] = s
 				}
 				c.mu.RUnlock()
+			}
+		}
+		if out.View != nil {
+			base := l.Host
+			if out.Host {
+				base = "http://127.0.0.1:" + port
+			}
+			for i := range out.View.Games {
+				g := &out.View.Games[i]
+				if g.Cover != "" {
+					g.Cover = base + g.Cover
+				}
 			}
 		}
 		respond(w, out, nil)
