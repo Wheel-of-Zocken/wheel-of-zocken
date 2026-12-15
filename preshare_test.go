@@ -1,14 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"net"
-	"net/http"
-	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -16,11 +10,7 @@ import (
 	"time"
 )
 
-// Run with the portable Syncthing executable on PATH to exercise real pairing.
 func TestInternetPreload(t *testing.T) {
-	if _, e := exec.LookPath("syncthing"); e != nil {
-		t.Skip("portable Syncthing unavailable")
-	}
 	senderCache, receiverCache := t.TempDir(), t.TempDir()
 	sender, _ := openPreshare(senderCache)
 	receiver, _ := openPreshare(receiverCache)
@@ -48,26 +38,24 @@ func TestInternetPreload(t *testing.T) {
 	if e = receiver.accept(invitation); e != nil {
 		t.Fatal(e)
 	}
+	opts := receiver.engine.cfg.Options()
+	if !opts.IsStunDisabled() || !opts.NATEnabled || !opts.RelaysEnabled || !opts.GlobalAnnEnabled {
+		t.Fatal("expected WAN discovery, mapping and relays with STUN disabled")
+	}
 	c := Client{cache: receiverCache, internet: receiver, verified: map[string]bool{}}
 	// Explicitly route this test on loopback. CI hosts need no multicast or external relay.
 	if os.Getenv("WOZ_TEST_DISCOVERY") == "" {
-		routeLocalTest(t, receiver, sender)
+		receiver.addresses = map[string]string{sender.id: fmt.Sprintf("tcp://127.0.0.1:%d", sender.engine.port)}
+		must(t, receiver.apply())
 	}
 	deadline := time.Now().Add(4 * time.Minute)
-	for c.fetch(id, nil) != nil {
+	for c.fetch(id) != nil {
 		if time.Now().After(deadline) {
 			t.Fatal("Syncthing transfer timed out")
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	var connections struct {
-		Connections map[string]struct{ Type string }
-	}
-	if err := receiver.query(t.Context(), "system/connections", &connections); err != nil {
-		t.Fatal(err)
-	}
-	t.Log("transport:", connections.Connections[sender.id].Type)
-	endpoint := sender.api
+	engine := sender.engine.app
 	third, err := openPreshare(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -75,12 +63,22 @@ func TestInternetPreload(t *testing.T) {
 	if err = third.identity(); err != nil {
 		t.Fatal(err)
 	}
-	if err := sender.pair(sender.settings.Shares[0], third.id); err != nil || endpoint != sender.api {
+	if err := sender.pair(sender.settings.Shares[0], third.id); err != nil || engine != sender.engine.app {
 		t.Fatalf("adding a peer interrupted active shares: %v", err)
 	}
 	dst := receiver.folder(receiver.settings.Shares[0])
 	if _, e = os.Stat(filepath.Join(dst, "secret-event.json")); !os.IsNotExist(e) {
 		t.Fatal("unrelated file shared")
+	}
+	receiver.settings.Enabled = false
+	must(t, receiver.save())
+	if receiver.engine.app != nil {
+		t.Fatal("pause left the transfer service running")
+	}
+	receiver.settings.Enabled = true
+	must(t, receiver.save())
+	if receiver.engine.app == nil {
+		t.Fatal("resume did not start the service")
 	}
 	receiver.stopLocked()
 	restored, e := openPreshare(receiverCache)
@@ -99,42 +97,6 @@ func TestInternetPreload(t *testing.T) {
 	if e = restored.accept(strings.Replace(invitation, receiver.settings.Shares[0].ID, "../elsewhere", 1)); e == nil {
 		t.Fatal("accepted invalid folder")
 	}
-}
-
-func routeLocalTest(t *testing.T, receiver, sender *preshare) {
-	t.Helper()
-	until := time.Now().Add(20 * time.Second)
-	for time.Now().Before(until) {
-		req, _ := http.NewRequest("GET", sender.api+"/rest/system/status", nil)
-		req.Header.Set("X-API-Key", sender.key)
-		res, e := http.DefaultClient.Do(req)
-		if e == nil {
-			var status struct {
-				ConnectionServiceStatus map[string]struct{ LANAddresses []string }
-			}
-			_ = json.NewDecoder(res.Body).Decode(&status)
-			res.Body.Close()
-			for _, address := range status.ConnectionServiceStatus["tcp://:0"].LANAddresses {
-				u, e := url.Parse(address)
-				if e != nil || u.Port() == "" {
-					continue
-				}
-				data, _ := json.Marshal(map[string][]string{"addresses": {"tcp://" + net.JoinHostPort("127.0.0.1", u.Port())}})
-				req, _ = http.NewRequest("PATCH", receiver.api+"/rest/config/devices/"+sender.id, bytes.NewReader(data))
-				req.Header.Set("X-API-Key", receiver.key)
-				res, e = http.DefaultClient.Do(req)
-				if e != nil {
-					break
-				}
-				res.Body.Close()
-				if res.StatusCode == 200 {
-					return
-				}
-			}
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	t.Fatal("cannot configure loopback integration route")
 }
 
 func TestPreshareCodes(t *testing.T) {

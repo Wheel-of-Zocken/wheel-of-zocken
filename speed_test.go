@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
@@ -23,21 +21,27 @@ func BenchmarkGameDelivery(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /blocks/{id}", serveBlocks(store))
-	server := httptest.NewServer(mux)
-	defer server.Close()
-	b.Run("Fetch", func(b *testing.B) {
+	archive := internetShare{ID: hash(nil), Mode: "receiveonly"}
+	syncer, _ := openPreshare(b.TempDir())
+	syncer.settings.Shares = []internetShare{archive}
+	if err = os.MkdirAll(filepath.Dir(syncer.folder(archive)), 0700); err != nil {
+		b.Fatal(err)
+	}
+	if err = os.Rename(store, syncer.folder(archive)); err != nil {
+		b.Fatal(err)
+	}
+	store = syncer.folder(archive)
+	b.Run("ImportVerified", func(b *testing.B) {
 		b.SetBytes(64 << 20)
 		for i := 0; i < b.N; i++ {
-			c := Client{cache: b.TempDir(), verified: map[string]bool{}}
+			c := Client{internet: syncer, cache: b.TempDir(), verified: map[string]bool{}}
 			var wg sync.WaitGroup
 			for worker := range 4 {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
 					for j := worker; j < len(p.Chunks); j += 4 {
-						if err := c.fetch(p.Chunks[j], []string{server.URL}); err != nil {
+						if err := c.fetch(p.Chunks[j]); err != nil {
 							b.Error(err)
 							return
 						}

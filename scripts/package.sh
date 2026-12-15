@@ -20,29 +20,19 @@ case "$platform" in
   linux) ;;
   *) exit 2 ;;
 esac
-GOOS="$platform" GOARCH="$arch" CGO_ENABLED=0 go build -ldflags "-X main.version=$revision" -trimpath -o "$work/$exe" .
+GOOS="$platform" GOARCH="$arch" CGO_ENABLED=0 go build -tags noassets -ldflags "-X main.version=$revision -X github.com/syncthing/syncthing/lib/build.Version=v2.2.0" -trimpath -o "$work/$exe" .
 cp README.md LICENSE "$work/"
 mkdir -p "$work/licenses"
 cp scripts/licenses/Go.txt "$work/licenses/Go.txt"
 while read -r module directory; do
-  cp "$directory/LICENSE" "$work/licenses/${module//\//_}.txt"
-done < <(GOOS="$platform" GOARCH="$arch" CGO_ENABLED=0 go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u)
-upstream=${platform/darwin/macos}
-engine=syncthing
-ext=zip
-if [[ $platform == linux ]]; then ext=tar.gz; fi
-if [[ $platform == windows ]]; then engine=syncthing.exe; fi
-engine_dir="syncthing-$upstream-$arch-v2.2.0"
-archive="$engine_dir.$ext"
-mkdir "$work/upstream"
-(
-  cd "$work/upstream"
-  curl -fsSL --retry 3 -o "$archive" "https://github.com/syncthing/syncthing/releases/download/v2.2.0/$archive"
-  awk -v file="$archive" '$2 == file' "$repository/scripts/syncthing.sha256" | sha256sum -c -
-  if [[ $ext == zip ]]; then unzip -q "$archive"; else tar -xzf "$archive"; fi
-  install -m755 "$engine_dir/$engine" "$(dirname "$work/$exe")/$engine"
-  cp "$engine_dir/LICENSE.txt" "$work/licenses/Syncthing.txt"
-  cp "$engine_dir/AUTHORS.txt" "$work/licenses/Syncthing-authors.txt"
-)
-rm -r "$work/upstream"
-(cd "$work" && zip -q -r "$repository/dist/wheel-of-zocken-$platform-$arch-$revision.zip" .)
+  matched=false
+  for license in "$directory"/LICENSE* "$directory"/COPYING* "$directory"/NOTICE*; do
+    if [[ -f $license ]]; then
+      cp "$license" "$work/licenses/${module//\//_}-$(basename "$license").txt"
+      matched=true
+    fi
+  done
+  if [[ $matched != true ]]; then echo "Missing license for $module" >&2; exit 1; fi
+done < <(GOOS="$platform" GOARCH="$arch" CGO_ENABLED=0 go list -tags noassets -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u)
+(cd "$work" && zip -q -r "$work/snapshot.zip" .)
+mv "$work/snapshot.zip" "$repository/dist/wheel-of-zocken-$platform-$arch-$revision.zip"

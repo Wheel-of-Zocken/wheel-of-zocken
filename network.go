@@ -23,11 +23,6 @@ import (
 
 const port = "47831"
 
-type peer struct {
-	URL  string
-	Seen time.Time
-}
-
 var httpc = &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func call(method, address, auth string, in, out any) error {
@@ -64,19 +59,9 @@ func call(method, address, auth string, in, out any) error {
 	}
 	return json.NewDecoder(r.Body).Decode(out)
 }
-func serveBlocks(root string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		if !validID(id) {
-			http.NotFound(w, r)
-			return
-		}
-		http.ServeFile(w, r, filepath.Join(root, id))
-	}
-}
 func (h *Host) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /blocks/{id}", serveBlocks(h.storage))
+	mux.HandleFunc("POST /sync/lan", h.registerLAN)
 	mux.HandleFunc("GET /covers/{event}/{alias}", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		var uri string
@@ -128,29 +113,6 @@ func (h *Host) handler() http.Handler {
 		defer h.mu.Unlock()
 		id, e := h.join(a.Name, a.Credential)
 		respond(w, id, e)
-	})
-	mux.HandleFunc("GET /peers", func(w http.ResponseWriter, r *http.Request) {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if h.E.Credentials[auth] == "" {
-			http.Error(w, "Mitgliedschaft erforderlich", 403)
-			return
-		}
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		n, e := strconv.Atoi(r.URL.Query().Get("port"))
-		if e == nil && n > 1023 && n < 65536 {
-			h.peers[auth] = peer{"http://" + net.JoinHostPort(ip, strconv.Itoa(n)), time.Now()}
-		}
-		var peers []string
-		for k, p := range h.peers {
-			if time.Since(p.Seen) > 60*time.Second {
-				delete(h.peers, k)
-			} else if k != auth {
-				peers = append(peers, p.URL)
-			}
-		}
-		respond(w, peers, nil)
 	})
 	mux.HandleFunc("/arcade", h.arcadeHTTP)
 	return mux
@@ -234,7 +196,7 @@ type Client struct {
 	internet        *preshare
 	mu              sync.RWMutex
 	link            Link
-	cache, peerPort string
+	cache           string
 	status          map[string]Status
 	verified        map[string]bool
 	blockMu         sync.RWMutex
@@ -254,10 +216,11 @@ func (c *Client) dir(v View, p Package) string {
 }
 func (c *Client) set(alias string, s Status) { c.mu.Lock(); defer c.mu.Unlock(); c.status[alias] = s }
 
-// The extra byte lets us reject oversized responses even without Content-Length.
+var errPendingBlock = errors.New("Block wird synchronisiert")
+
 var downloadBuffers = sync.Pool{New: func() any { b := make([]byte, chunkSize+65); return &b }}
 
-func (c *Client) fetch(id string, hosts []string) error {
+func (c *Client) fetch(id string) error {
 	if !validID(id) {
 		return errors.New("Ungültige Block-ID")
 	}
@@ -288,35 +251,16 @@ func (c *Client) fetch(id string, hosts []string) error {
 			return nil
 		}
 	}
-	for _, host := range hosts {
-		r, e := httpc.Get(host + "/blocks/" + id)
-		if e != nil {
-			continue
-		}
-		if r.StatusCode != http.StatusOK {
-			r.Body.Close()
-			continue
-		}
-		n, e := io.ReadFull(r.Body, *buf)
-		b := (*buf)[:n]
-		r.Body.Close()
-		if e != io.ErrUnexpectedEOF || hash(b) != id {
-			continue
-		}
-		if e = atomicFile(path, func(f *os.File) error { _, e := f.Write(b); return e }); e != nil {
-			return e
-		}
-		c.blockMu.Lock()
-		c.verified[id] = true
-		c.blockMu.Unlock()
-		return nil
-	}
-	return errors.New("Block fehlt · erneuter Versuch folgt")
+	return errPendingBlock
 }
-func (c *Client) syncLoop() {
-	for {
+func (c *Client) syncLoop(ctx context.Context) {
+	for ctx.Err() == nil {
 		c.syncOnce()
-		time.Sleep(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
 	}
 }
 func (c *Client) connection() Link { c.mu.RLock(); defer c.mu.RUnlock(); return c.link }
@@ -325,10 +269,12 @@ func (c *Client) syncOnce() {
 	if l.ID == "" {
 		return
 	}
-	var peers []string
-	_ = call("GET", l.Host+"/peers?port="+c.peerPort, l.Credential, nil, &peers)
 	var v View
-	if call("GET", l.Host+"/event?platform="+runtime.GOOS+"&known="+c.catalogRevision, l.Credential, nil, &v) != nil || v.ID != l.Event || len(v.Games) == 0 {
+	if call("GET", l.Host+"/event?platform="+runtime.GOOS+"&known="+c.catalogRevision, l.Credential, nil, &v) != nil || v.ID != l.Event {
+		return
+	}
+	syncErr := c.connectLAN(l, runtime.GOOS, v.Games)
+	if len(v.Games) == 0 {
 		return
 	}
 	complete := true
@@ -366,11 +312,12 @@ func (c *Client) syncOnce() {
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				choices := slices.Clone(peers)
 				for id := range jobs {
-					rand.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
-					hosts := append(slices.Clone(choices[:min(2, len(choices))]), l.Host)
-					err := c.fetch(id, hosts)
+					err := c.fetch(id)
+					if errors.Is(err, errPendingBlock) {
+						results <- result{err: syncErr}
+						continue
+					}
 					var size int64
 					if err == nil {
 						var st os.FileInfo
