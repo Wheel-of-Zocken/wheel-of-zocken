@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,8 +32,10 @@ type internetShare struct {
 	Devices  []string
 }
 type internetSettings struct {
-	Enabled bool
-	Shares  []internetShare
+	Enabled    bool
+	LocalRelay string            `json:",omitempty"`
+	RelayHints map[string]string `json:",omitempty"`
+	Shares     []internetShare
 }
 type preshare struct {
 	mu                   sync.Mutex
@@ -116,7 +121,8 @@ func (p *preshare) identity() error {
 }
 
 type syncDevice struct {
-	ID string `xml:"id,attr"`
+	ID        string   `xml:"id,attr"`
+	Addresses []string `xml:"address,omitempty"`
 }
 type syncFolder struct {
 	ID      string       `xml:"id,attr"`
@@ -159,6 +165,9 @@ func (p *preshare) apply() error {
 	address := ln.Addr().String()
 	ln.Close()
 	cfg := syncConfig{Version: 52, User: "private", Password: token(), Address: address, Key: token(), Listeners: []string{"tcp://:0", "quic://:0", "dynamic+https://relays.syncthing.net/endpoint"}}
+	if validRelay(p.settings.LocalRelay) {
+		cfg.Listeners = append(cfg.Listeners, p.settings.LocalRelay)
+	}
 	seen := map[string]bool{}
 	for _, s := range p.settings.Shares {
 		f := syncFolder{ID: s.ID, Mode: s.Mode, Path: p.folder(s)}
@@ -166,9 +175,13 @@ func (p *preshare) apply() error {
 			return e
 		}
 		for _, id := range append(slices.Clone(s.Devices), p.id) {
-			f.Devices = append(f.Devices, syncDevice{id})
+			f.Devices = append(f.Devices, syncDevice{ID: id})
 			if !seen[id] {
-				cfg.Devices = append(cfg.Devices, syncDevice{id})
+				d := syncDevice{ID: id, Addresses: []string{"dynamic"}}
+				if relay := p.settings.RelayHints[id]; relay != "" {
+					d.Addresses = append(d.Addresses, relay)
+				}
+				cfg.Devices = append(cfg.Devices, d)
 				seen[id] = true
 			}
 		}
@@ -303,16 +316,56 @@ func (p *preshare) offer(h *Host, code string) (string, error) {
 	if e := p.pair(s, fields[2]); e != nil {
 		return "", e
 	}
-	return fmt.Sprintf("woz1/%s/%s/%s/%d", fields[1], p.id, s.ID, s.Bytes), nil
+	invite := fmt.Sprintf("woz1/%s/%s/%s/%d", fields[1], p.id, s.ID, s.Bytes)
+	// Public discovery may take time to propagate a new device. Include the
+	// currently connected relay as an additional immediate rendezvous address.
+	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+	defer cancel()
+	for ctx.Err() == nil {
+		var status struct {
+			ConnectionServiceStatus map[string]struct{ WANAddresses []string }
+		}
+		if p.query(ctx, "system/status", &status) == nil {
+			for _, listener := range []string{p.settings.LocalRelay, "dynamic+https://relays.syncthing.net/endpoint"} {
+				for _, address := range status.ConnectionServiceStatus[listener].WANAddresses {
+					if !validRelay(address) {
+						continue
+					}
+					if address != p.settings.LocalRelay {
+						p.settings.LocalRelay = address
+						if err := saveJSON(filepath.Join(p.root, "settings.json"), p.settings); err != nil {
+							return "", err
+						}
+					}
+					return invite + "/" + base64.RawURLEncoding.EncodeToString([]byte(address)), nil
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return invite, nil
 }
 func (p *preshare) accept(code string) error {
 	f := strings.Split(code, "/")
-	if len(f) != 5 || f[0] != "woz1" || f[1] != runtime.GOOS || !validDevice(f[2]) || !validID(f[3]) {
+	if (len(f) != 5 && len(f) != 6) || f[0] != "woz1" || f[1] != runtime.GOOS || !validDevice(f[2]) || !validID(f[3]) {
 		return errors.New("Einladung ungültig oder für eine andere Plattform")
 	}
 	n, e := strconv.ParseInt(f[4], 10, 64)
 	if e != nil || n <= 0 {
 		return errors.New("Ungültige Archivgröße")
+	}
+	if len(f) == 6 {
+		decoded, e := base64.RawURLEncoding.DecodeString(f[5])
+		if e != nil || !validRelay(string(decoded)) {
+			return errors.New("Ungültige Relay-Adresse")
+		}
+		if p.settings.RelayHints == nil {
+			p.settings.RelayHints = map[string]string{}
+		}
+		p.settings.RelayHints[f[2]] = string(decoded)
 	}
 	return p.pair(internetShare{ID: f[3], Mode: "receiveonly", Bytes: n}, f[2])
 }
@@ -361,7 +414,7 @@ func (p *preshare) handle(a *App, w http.ResponseWriter, r *http.Request) {
 	respond(w, result, err)
 }
 
-func (p *preshare) cached(id string, buf []byte) []byte {
+func (p *preshare) importBlock(id, dst string, buf []byte) (bool, error) {
 	p.mu.Lock()
 	var dirs []string
 	for _, s := range p.settings.Shares {
@@ -380,13 +433,25 @@ func (p *preshare) cached(id string, buf []byte) []byte {
 		if e != nil {
 			continue
 		}
+		opened, statErr := f.Stat()
 		n, e := io.ReadFull(f, buf)
 		f.Close()
-		if e == io.ErrUnexpectedEOF && hash(buf[:n]) == id {
-			return buf[:n]
+		if statErr != nil || e != io.ErrUnexpectedEOF || hash(buf[:n]) != id {
+			continue
 		}
+		// Syncthing replaces completed files atomically. Keep a second name for the
+		// same verified file so a LAN join does not double the game's disk usage.
+		if os.Link(path, dst) == nil {
+			linked, err := os.Lstat(dst)
+			if err == nil && os.SameFile(opened, linked) {
+				return true, nil
+			}
+			_ = os.Remove(dst)
+		}
+		err := atomicFile(dst, func(f *os.File) error { _, err := f.Write(buf[:n]); return err })
+		return err == nil, err
 	}
-	return nil
+	return false, nil
 }
 
 type shareProgress struct {
@@ -403,22 +468,12 @@ func (p *preshare) progress(ctx context.Context, s internetShare) shareProgress 
 	if p.api == "" {
 		return row
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", p.api+"/rest/db/status?folder="+s.ID, nil)
-	if err != nil {
-		return row
-	}
-	req.Header.Set("X-API-Key", p.key)
-	res, err := (&http.Client{Timeout: time.Second}).Do(req)
-	if err != nil {
-		return row
-	}
-	defer res.Body.Close()
 	var status struct {
 		LocalBytes   int64
 		State, Error string
 		PullErrors   int
 	}
-	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&status) != nil {
+	if p.query(ctx, "db/status?folder="+s.ID, &status) != nil {
 		return row
 	}
 	row.Have = status.LocalBytes
@@ -437,4 +492,29 @@ func (p *preshare) progress(ctx context.Context, s internetShare) shareProgress 
 		row.State = "Warte auf Gegenstelle"
 	}
 	return row
+}
+
+func validRelay(address string) bool {
+	u, e := url.Parse(address)
+	if e != nil || u.Scheme != "relay" || u.User != nil || u.Fragment != "" || u.Path != "/" || !validDevice(u.Query().Get("id")) {
+		return false
+	}
+	ip, e := netip.ParseAddrPort(u.Host)
+	return e == nil && ip.Port() != 0 && ip.Addr().IsGlobalUnicast() && !ip.Addr().IsPrivate() && ip.Addr().Zone() == "" && len(u.Query()) == 1
+}
+func (p *preshare) query(ctx context.Context, endpoint string, out any) error {
+	req, e := http.NewRequestWithContext(ctx, "GET", p.api+"/rest/"+endpoint, nil)
+	if e != nil {
+		return e
+	}
+	req.Header.Set("X-API-Key", p.key)
+	res, e := (&http.Client{Timeout: time.Second}).Do(req)
+	if e != nil {
+		return e
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("Syncthing: %s", res.Status)
+	}
+	return json.NewDecoder(res.Body).Decode(out)
 }

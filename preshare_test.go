@@ -60,6 +60,13 @@ func TestInternetPreload(t *testing.T) {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+	var connections struct {
+		Connections map[string]struct{ Type string }
+	}
+	if err := receiver.query(t.Context(), "system/connections", &connections); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("transport:", connections.Connections[sender.id].Type)
 	dst := receiver.folder(receiver.settings.Shares[0])
 	if _, e = os.Stat(filepath.Join(dst, "secret-event.json")); !os.IsNotExist(e) {
 		t.Fatal("unrelated file shared")
@@ -69,13 +76,13 @@ func TestInternetPreload(t *testing.T) {
 	if e != nil || !restored.settings.Enabled {
 		t.Fatal("pairing lost", e)
 	}
-	if b := restored.cached(id, make([]byte, 128)); !bytes.Equal(b, data) {
+	if ok, e := restored.importBlock(id, filepath.Join(t.TempDir(), id), make([]byte, 128)); !ok || e != nil {
 		t.Fatal("offline cache miss")
 	}
 	if e = os.WriteFile(filepath.Join(dst, id), []byte("bad"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	if b := restored.cached(id, make([]byte, 128)); b != nil {
+	if ok, _ := restored.importBlock(id, filepath.Join(t.TempDir(), id), make([]byte, 128)); ok {
 		t.Fatal("corrupt preload accepted")
 	}
 	if e = restored.accept(strings.Replace(invitation, receiver.settings.Shares[0].ID, "../elsewhere", 1)); e == nil {

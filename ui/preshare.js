@@ -20,9 +20,17 @@ if (!stage) {
       }));
     } catch (e) { $("shareFeedback").textContent = e.message; }
   }
+  $("copyShare").onclick = async () => {
+    $("shareCode").select();
+    try {
+      await navigator.clipboard.writeText($("shareCode").value);
+      $("shareFeedback").textContent = "Code kopiert.";
+    } catch { $("shareFeedback").textContent = "Markierten Code kopieren."; }
+  };
   for (const [id, op] of [["deviceCode","device"],["makeOffer","offer"],["takeOffer","accept"],["toggleShare","toggle"]]) {
     $(id).onclick = async () => {
       $(id).disabled = true;
+      if (op === "offer") $("shareFeedback").textContent = "Archiv und Internetverbindung werden vorbereitet …";
       try {
         const value = await syncAction(op === "toggle" ? (enabled ? "pause" : "resume") : op, $("remoteCode").value.trim());
         if (typeof value === "string") {

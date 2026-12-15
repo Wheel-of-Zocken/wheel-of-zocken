@@ -277,10 +277,11 @@ func (c *Client) fetch(id string, hosts []string) error {
 	buf := downloadBuffers.Get().(*[]byte)
 	defer downloadBuffers.Put(buf)
 	if c.internet != nil {
-		if data := c.internet.cached(id, *buf); data != nil {
-			if e := atomicFile(path, func(f *os.File) error { _, e := f.Write(data); return e }); e != nil {
-				return e
-			}
+		found, e := c.internet.importBlock(id, path, *buf)
+		if e != nil {
+			return e
+		}
+		if found {
 			c.blockMu.Lock()
 			c.verified[id] = true
 			c.blockMu.Unlock()
