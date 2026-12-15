@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -232,23 +233,29 @@ func (p *preshare) pair(s internetShare, device string) error {
 	if device == p.id {
 		return errors.New("Gerätecode gehört zu diesem Rechner")
 	}
-	for i, old := range p.settings.Shares {
-		if old.ID != s.ID {
-			continue
-		}
+	s.Devices = []string{device}
+	idx := slices.IndexFunc(p.settings.Shares, func(old internetShare) bool { return old.ID == s.ID })
+	if idx >= 0 {
+		old := p.settings.Shares[idx]
 		if old.Mode != s.Mode || old.Bytes != s.Bytes {
 			return errors.New("Freigabe kollidiert mit vorhandenem Archiv")
 		}
-		if !slices.Contains(old.Devices, device) {
-			p.settings.Shares[i].Devices = append(old.Devices, device)
+		s.Devices = slices.Clone(old.Devices)
+		if !slices.Contains(s.Devices, device) {
+			s.Devices = append(s.Devices, device)
 		}
-		p.settings.Enabled = true
-		return p.save()
+		p.settings.Shares[idx] = s
+	} else {
+		p.settings.Shares = append(p.settings.Shares, s)
 	}
-	s.Devices = []string{device}
-	p.settings.Shares = append(p.settings.Shares, s)
 	p.settings.Enabled = true
-	return p.save()
+	if e := saveJSON(filepath.Join(p.root, "settings.json"), p.settings); e != nil {
+		return e
+	}
+	if p.cancel != nil && p.updateShare(s, device) == nil {
+		return nil
+	}
+	return p.apply()
 }
 func (p *preshare) offer(h *Host, code string) (string, error) {
 	fields := strings.Split(code, "/")
@@ -517,4 +524,78 @@ func (p *preshare) query(ctx context.Context, endpoint string, out any) error {
 		return fmt.Errorf("Syncthing: %s", res.Status)
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// Update a running engine in place so adding a player does not disconnect everyone else.
+func (p *preshare) updateShare(s internetShare, device string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	var cfg map[string]json.RawMessage
+	if err := p.query(ctx, "config", &cfg); err != nil {
+		return err
+	}
+	var devices, folders []map[string]any
+	if err := json.Unmarshal(cfg["devices"], &devices); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(cfg["folders"], &folders); err != nil {
+		return err
+	}
+	var defaults struct{ Device, Folder map[string]any }
+	if err := json.Unmarshal(cfg["defaults"], &defaults); err != nil {
+		return err
+	}
+	d := defaults.Device
+	if d == nil || defaults.Folder == nil {
+		return errors.New("Syncthing-Konfigurationsvorlage fehlt")
+	}
+	i := slices.IndexFunc(devices, func(v map[string]any) bool { return v["deviceID"] == device })
+	if i >= 0 {
+		d = devices[i]
+	} else {
+		devices = append(devices, d)
+	}
+	d["deviceID"] = device
+	addresses := []string{"dynamic"}
+	if relay := p.settings.RelayHints[device]; relay != "" {
+		addresses = append(addresses, relay)
+	}
+	d["addresses"] = addresses
+	f := defaults.Folder
+	i = slices.IndexFunc(folders, func(v map[string]any) bool { return v["id"] == s.ID })
+	if i >= 0 {
+		f = folders[i]
+	} else {
+		folders = append(folders, f)
+	}
+	f["id"], f["type"], f["path"] = s.ID, s.Mode, p.folder(s)
+	var peers []map[string]string
+	for _, id := range append(slices.Clone(s.Devices), p.id) {
+		peers = append(peers, map[string]string{"deviceID": id})
+	}
+	f["devices"] = peers
+	if err := os.MkdirAll(p.folder(s), 0700); err != nil {
+		return err
+	}
+	cfg["devices"], _ = json.Marshal(devices)
+	cfg["folders"], _ = json.Marshal(folders)
+	body, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, "PUT", p.api+"/rest/config", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-API-Key", p.key)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("Syncthing: %s", res.Status)
+	}
+	return nil
 }

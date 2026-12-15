@@ -15,7 +15,8 @@ if (!stage) {
       $("shareStatus").replaceChildren(...status.Shares.map(s => {
         const row = document.createElement("p");
         const role = s.Mode === "sendonly" ? "Freigegeben" : "Vorabdownload";
-        row.textContent = role + " · " + s.State + " · " + formatBytes(s.Have) + " / " + formatBytes(s.Total);
+        row.textContent = role + " · " + s.State;
+        if (status.Enabled) row.textContent += " · " + formatBytes(s.Have) + " / " + formatBytes(s.Total);
         return row;
       }));
     } catch (e) { $("shareFeedback").textContent = e.message; }

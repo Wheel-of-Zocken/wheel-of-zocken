@@ -67,6 +67,17 @@ func TestInternetPreload(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log("transport:", connections.Connections[sender.id].Type)
+	endpoint := sender.api
+	third, err := openPreshare(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = third.identity(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.pair(sender.settings.Shares[0], third.id); err != nil || endpoint != sender.api {
+		t.Fatalf("adding a peer interrupted active shares: %v", err)
+	}
 	dst := receiver.folder(receiver.settings.Shares[0])
 	if _, e = os.Stat(filepath.Join(dst, "secret-event.json")); !os.IsNotExist(e) {
 		t.Fatal("unrelated file shared")
