@@ -40,6 +40,11 @@ jobs:
         run: |
           scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
           echo "revision=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Exercise packaged Syncthing transfer and offline cache reuse
+        if: matrix.os == 'linux' && matrix.arch == 'amd64'
+        run: |
+          unzip -q dist/*.zip -d "$RUNNER_TEMP/portable"
+          PATH="$RUNNER_TEMP/portable:$PATH" go test -race -run TestInternetPreload -count=1 .
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:

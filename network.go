@@ -231,6 +231,7 @@ type Status struct {
 	Error       string
 }
 type Client struct {
+	internet        *preshare
 	mu              sync.RWMutex
 	link            Link
 	cache, peerPort string
@@ -275,6 +276,18 @@ func (c *Client) fetch(id string, hosts []string) error {
 	}
 	buf := downloadBuffers.Get().(*[]byte)
 	defer downloadBuffers.Put(buf)
+	if c.internet != nil {
+		found, e := c.internet.importBlock(id, path, *buf)
+		if e != nil {
+			return e
+		}
+		if found {
+			c.blockMu.Lock()
+			c.verified[id] = true
+			c.blockMu.Unlock()
+			return nil
+		}
+	}
 	for _, host := range hosts {
 		r, e := httpc.Get(host + "/blocks/" + id)
 		if e != nil {

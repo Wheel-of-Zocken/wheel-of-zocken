@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/ui/style.css" />
     <script defer src="/ui/moderator.js"></script>
     <script defer src="/ui/app.js"></script>
+    <script defer src="/ui/preshare.js"></script>
   </head>
   <body>
     <header>
@@ -139,6 +140,20 @@
         <h1>Scoreboard<span>.</span></h1>
         <div id="scores"></div>
       </section>
+      <details id="internet" hidden>
+        <summary>Internet-Vorabladen</summary>
+        <article>
+          <p>Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Beide Geräte müssen dafür gleichzeitig online sein.</p>
+          <button id="deviceCode">Eigenen Gerätecode anzeigen</button>
+          <div id="codeLabel" hidden><label>Zum Weitergeben <input id="shareCode" readonly /></label><button id="copyShare">Code kopieren</button></div>
+          <label>Code der Gegenstelle <input id="remoteCode" autocomplete="off" spellcheck="false" /></label>
+          <button id="makeOffer" hidden>Einladung für diesen Gerätecode erstellen</button>
+          <button id="takeOffer">Einladung annehmen</button>
+          <p id="shareFeedback" role="status"></p>
+          <div id="shareStatus"></div>
+          <button id="toggleShare" hidden></button>
+        </article>
+      </details>
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
     <footer>

@@ -10,6 +10,15 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 4. Alle Spieler starten ihren eigenen Client. Er sucht im Hintergrund nach LAN-Events. Bei einem Treffer genügt der Spielername und **Beitreten**. Der Moderator kann selbst beitreten. Die Demos benötigen mindestens zwei Spieler.
 5. Die Regie wählt das Punktesystem, dreht das Rad und erklärt nach der Enthüllung die Regeln. Über **Countdown starten** beginnt die Taktikpause. Die Spieler öffnen **Spiel starten** für das Training. Nach Ablauf startet die Regie das Match, trägt den Sieger ein und kündigt die nächste Runde an.
 
+### Vor der Party über das Internet laden
+
+1. Der Spieler öffnet **Internet-Vorabladen → Eigenen Gerätecode anzeigen** und schickt den Code privat an die Moderation. Das geht bereits vor dem LAN-Beitritt.
+2. Nach **Sammlung vorbereiten** öffnet die Moderation **Regie → Internet-Vorabladen**, fügt den Gerätecode ein und klickt auf **Einladung für diesen Gerätecode erstellen**. Sie schickt die Einladung zurück.
+3. Der Spieler fügt die Einladung unter **Internet-Vorabladen** ein und klickt auf **Einladung annehmen**. Dort stehen der lokale Fortschritt und die Pausentaste. Beide Clients müssen zeitweise gleichzeitig laufen. Kopplung und heruntergeladene Blöcke bleiben nach dem Beenden erhalten.
+4. Am Veranstaltungsort tritt der Spieler normal bei. Der Client prüft die vorab geladenen Blöcke per SHA-256 und holt fehlende oder beschädigte Blöcke im LAN. Der Schlüssel kommt bei der Enthüllung.
+
+Die portablen Snapshots enthalten [Syncthing 2.2.0 samt Quellverweis](https://github.com/syncthing/syncthing/tree/v2.2.0). Für einen Build aus dem Quellcode muss die Syncthing-Datei neben dem Client oder im Suchpfad liegen. Die Geräte verwenden ein eigenes Syncthing-Profil und tauschen verschlüsselte Archivblöcke über eine direkte Verbindung oder über ein [Syncthing-Relay](https://docs.syncthing.net/users/relaying.html) aus. Dafür ist kein eigener Internetserver erforderlich. Die Controller- und Beamerports bleiben im LAN. Jede Einladung gilt für den vorbereiteten Stand der Sammlung und enthält gemeinsame sowie passende plattformspezifische Daten. Nach einer Änderung der Sammlung erstellt die Moderation eine neue Einladung.
+
 ### Während des Events
 
 Unter **Live** kann die Regie den Countdown pausieren, fortsetzen, mit neuer Dauer starten, abbrechen oder überspringen. Ein laufendes Match lässt sich neu starten oder ohne Wertung abbrechen. **Ergebnis zurücknehmen** zieht die ursprünglich vergebenen Siegpunkte bei den damaligen Empfängern ab. Anschließend kann die Regie das Ergebnis neu erfassen. Native Spielserver bedient sie separat im jeweiligen Spiel oder auf dessen Host. Die Controlleraktionen steuern den Eventablauf und die eingebauten Testarenen.
