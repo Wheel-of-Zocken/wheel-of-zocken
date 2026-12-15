@@ -324,25 +324,31 @@ func (p *preshare) snapshot(h *Host, platform string) (internetShare, error) {
 	}
 	for _, id := range list {
 		src, dst := filepath.Join(h.storage, id), filepath.Join(dir, id)
-		st, e := os.Lstat(src)
+		st, e := os.Lstat(dst)
+		if e == nil && st.Mode().IsRegular() {
+			s.Bytes += st.Size()
+			continue
+		}
+		if !errors.Is(e, os.ErrNotExist) {
+			return internetShare{}, errors.New("Ungültiger lokaler Archivblock")
+		}
+		st, e = os.Lstat(src)
 		if e != nil {
 			return internetShare{}, e
 		}
 		if !st.Mode().IsRegular() {
 			return internetShare{}, errors.New("Archivblock ist keine Datei")
 		}
-		if _, e = os.Stat(dst); errors.Is(e, os.ErrNotExist) {
-			if e = os.Link(src, dst); e != nil {
-				e = atomicFile(dst, func(f *os.File) error {
-					in, e := os.Open(src)
-					if e != nil {
-						return e
-					}
-					defer in.Close()
-					_, e = io.Copy(f, in)
+		if e = os.Link(src, dst); e != nil {
+			e = atomicFile(dst, func(f *os.File) error {
+				in, e := os.Open(src)
+				if e != nil {
 					return e
-				})
-			}
+				}
+				defer in.Close()
+				_, e = io.Copy(f, in)
+				return e
+			})
 		}
 		if e != nil {
 			return internetShare{}, e

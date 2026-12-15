@@ -66,6 +66,16 @@ func TestInternetPreload(t *testing.T) {
 	if _, e = os.Stat(filepath.Join(dst, "secret-event.json")); !os.IsNotExist(e) {
 		t.Fatal("unrelated file shared")
 	}
+	receiver.settings.Enabled = false
+	must(t, receiver.save())
+	if receiver.engine.app != nil {
+		t.Fatal("pause left the transfer service running")
+	}
+	receiver.settings.Enabled = true
+	must(t, receiver.save())
+	if receiver.engine.app == nil {
+		t.Fatal("resume did not start the service")
+	}
 	receiver.stopLocked()
 	restored, e := openPreshare(receiverCache)
 	if e != nil || !restored.settings.Enabled {

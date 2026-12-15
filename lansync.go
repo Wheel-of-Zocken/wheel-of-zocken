@@ -58,7 +58,7 @@ func (p *preshare) setLAN(s internetShare, peers []lanMember) error {
 	}
 	slices.Sort(s.Devices)
 	s.Devices = slices.Compact(s.Devices)
-	if !changed && reflect.DeepEqual(p.lan[s.ID], s) && p.engine.app != nil {
+	if !changed && reflect.DeepEqual(p.lan[s.ID], s) && p.engine.app != nil && p.engine.lastErr == nil && p.engine.app.Error() == nil {
 		return nil
 	}
 	p.lan[s.ID] = s

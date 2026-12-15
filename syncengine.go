@@ -114,6 +114,9 @@ func (p *preshare) configuration() (config.Configuration, error) {
 		f.ID = s.ID
 		f.Path = p.folder(s)
 		f.IgnorePerms = true
+		// Snapshots are immutable. The initial scan indexes local blocks, and BEP
+		// index updates drive all subsequent transfers.
+		f.FSWatcherEnabled = false
 		if s.Mode == "sendonly" {
 			f.Type = config.FolderTypeSendOnly
 		} else {
