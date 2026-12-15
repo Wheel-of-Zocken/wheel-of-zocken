@@ -73,6 +73,10 @@ func (p *preshare) configuration() (config.Configuration, error) {
 	opt.LocalAnnEnabled = false
 	opt.RelaysEnabled = wan
 	opt.NATEnabled = wan
+	// Syncthing 2.2.0 races on err when runStunForServer is cancelled
+	// during Discover (lib/stun/stun.go:155). Keep port mapping and
+	// relay fallback enabled, but skip STUN until the upstream fix.
+	opt.StunKeepaliveStartS = 0
 	opt.SetLowPriority = false
 	opt.StartBrowser = false
 	opt.CREnabled = false

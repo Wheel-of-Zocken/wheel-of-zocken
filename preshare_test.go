@@ -38,6 +38,10 @@ func TestInternetPreload(t *testing.T) {
 	if e = receiver.accept(invitation); e != nil {
 		t.Fatal(e)
 	}
+	opts := receiver.engine.cfg.Options()
+	if !opts.IsStunDisabled() || !opts.NATEnabled || !opts.RelaysEnabled || !opts.GlobalAnnEnabled {
+		t.Fatal("expected WAN discovery, mapping and relays with STUN disabled")
+	}
 	c := Client{cache: receiverCache, internet: receiver, verified: map[string]bool{}}
 	// Explicitly route this test on loopback. CI hosts need no multicast or external relay.
 	if os.Getenv("WOZ_TEST_DISCOVERY") == "" {
