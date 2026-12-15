@@ -12,11 +12,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 )
 
 //go:embed ui demo
@@ -31,6 +33,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	internet     *preshare
 	hardware     atomic.Pointer[Hardware]
 	mu           sync.Mutex
 	host         *Host
@@ -59,6 +62,7 @@ func (a *App) hostEvent() error {
 }
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /preshare", func(w http.ResponseWriter, r *http.Request) { a.internet.handle(a, w, r) })
 	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { respond(w, true, nil); go a.stop() })
 	mux.HandleFunc("GET /{$}", page)
 	mux.HandleFunc("GET /ui/", static)
@@ -270,7 +274,18 @@ func run() error {
 		mux.HandleFunc("GET /blocks/{id}", serveBlocks(filepath.Join(*cache, "blocks")))
 		go http.Serve(peer, mux)
 	}
-	a := App{client: c, dir: *dir, storage: *storage}
+	internet, e := openPreshare(*cache)
+	if e != nil {
+		return e
+	}
+	c.internet = internet
+	if internet.settings.Enabled {
+		if e = internet.apply(); e != nil {
+			log.Print(e)
+		}
+	}
+	defer func() { internet.mu.Lock(); internet.stopLocked(); internet.mu.Unlock() }()
+	a := App{internet: internet, client: c, dir: *dir, storage: *storage}
 	go func() { h := detectHardware(); a.hardware.Store(&h) }()
 	if *host {
 		if e = a.hostEvent(); e != nil {
@@ -290,6 +305,15 @@ func run() error {
 	server := http.Server{}
 	stopped := make(chan struct{})
 	a.stop = sync.OnceFunc(func() { defer close(stopped); _ = server.Shutdown(context.Background()) })
+	ctx, cleanup := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cleanup()
+	go func() {
+		select {
+		case <-ctx.Done():
+			a.stop()
+		case <-stopped:
+		}
+	}()
 	server.Handler = guard(a.local(), strings.TrimPrefix(address, "http://"))
 	e = server.Serve(ln)
 	if errors.Is(e, http.ErrServerClosed) {

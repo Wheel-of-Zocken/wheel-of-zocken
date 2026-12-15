@@ -554,3 +554,9 @@ textarea {
 #desk a {
   color: var(--lime);
 }
+
+#internet { margin: 2rem 0; }
+#internet summary { cursor: pointer; font-weight: bold; }
+#internet article { max-width: 46rem; }
+#internet label { display: block; margin: 1rem 0; }
+#internet [hidden] { display: none; }

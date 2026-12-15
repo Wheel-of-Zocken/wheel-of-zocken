@@ -142,6 +142,8 @@ function render() {
     previous = display;
   }
   showDesk(v);
+  $("internet").hidden = stage || (local.Host && tab !== "desk") || (!local.Host && tab !== "live");
+  $("makeOffer").hidden = !local.Host;
   $("nav").hidden = !v || stage;
   $("live").hidden = tab !== "live" && !stage;
   $("games").hidden = tab !== "games" || stage;
