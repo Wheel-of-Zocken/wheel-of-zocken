@@ -60,7 +60,8 @@ type Host struct {
 	mu               sync.Mutex
 	E                Event
 	dir, storage     string
-	peers            map[string]peer
+	transfer         *preshare
+	archives         map[string]*lanArchive
 	arcade           Arena
 }
 type Action struct {
@@ -86,7 +87,7 @@ func (h *Host) transaction(f func() error) error {
 	return e
 }
 func loadHost(dir, storage string) (*Host, error) {
-	h := &Host{dir: dir, storage: storage, peers: map[string]peer{}}
+	h := &Host{dir: dir, storage: storage, archives: map[string]*lanArchive{}}
 	b, e := os.ReadFile(filepath.Join(dir, "event.json"))
 	if e == nil {
 		if err := json.Unmarshal(b, &h.E); err != nil {

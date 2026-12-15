@@ -19,6 +19,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+
+	"github.com/syncthing/syncthing/lib/locations"
 )
 
 //go:embed ui demo
@@ -55,6 +57,7 @@ func (a *App) hostEvent() error {
 		ln.Close()
 		return e
 	}
+	h.transfer = a.internet
 	a.host = h
 	go http.Serve(ln, h.handler())
 	go announce(context.Background())
@@ -264,19 +267,14 @@ func run() error {
 			return e
 		}
 	}
-	peer, e := net.Listen("tcp", ":47832")
-	if e != nil {
-		peer, e = net.Listen("tcp", ":0")
-	}
-	if e == nil {
-		_, c.peerPort, _ = net.SplitHostPort(peer.Addr().String())
-		mux := http.NewServeMux()
-		mux.HandleFunc("GET /blocks/{id}", serveBlocks(filepath.Join(*cache, "blocks")))
-		go http.Serve(peer, mux)
-	}
 	internet, e := openPreshare(*cache)
 	if e != nil {
 		return e
+	}
+	for _, baseDir := range []locations.BaseDirEnum{locations.ConfigBaseDir, locations.DataBaseDir} {
+		if err := locations.SetBaseDir(baseDir, filepath.Join(internet.root, "engine")); err != nil {
+			return err
+		}
 	}
 	c.internet = internet
 	if internet.settings.Enabled {
@@ -301,7 +299,10 @@ func run() error {
 	if !*headless {
 		_ = browser(address)
 	}
-	go c.syncLoop()
+	syncCtx, cancelSync := context.WithCancel(context.Background())
+	var syncing sync.WaitGroup
+	syncing.Go(func() { c.syncLoop(syncCtx) })
+	defer func() { cancelSync(); syncing.Wait() }()
 	server := http.Server{}
 	stopped := make(chan struct{})
 	a.stop = sync.OnceFunc(func() { defer close(stopped); _ = server.Shutdown(context.Background()) })

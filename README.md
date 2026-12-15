@@ -17,7 +17,7 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 3. Der Spieler fügt die Einladung unter **Internet-Vorabladen** ein und klickt auf **Einladung annehmen**. Dort stehen der lokale Fortschritt und die Pausentaste. Beide Clients müssen zeitweise gleichzeitig laufen. Kopplung und heruntergeladene Blöcke bleiben nach dem Beenden erhalten.
 4. Am Veranstaltungsort tritt der Spieler normal bei. Der Client prüft die vorab geladenen Blöcke per SHA-256 und holt fehlende oder beschädigte Blöcke im LAN. Der Schlüssel kommt bei der Enthüllung.
 
-Die portablen Snapshots enthalten [Syncthing 2.2.0 samt Quellverweis](https://github.com/syncthing/syncthing/tree/v2.2.0). Für einen Build aus dem Quellcode muss die Syncthing-Datei neben dem Client oder im Suchpfad liegen. Die Geräte verwenden ein eigenes Syncthing-Profil und tauschen verschlüsselte Archivblöcke über eine direkte Verbindung oder über ein [Syncthing-Relay](https://docs.syncthing.net/users/relaying.html) aus. Dafür ist kein eigener Internetserver erforderlich. Die Controller- und Beamerports bleiben im LAN. Jede Einladung gilt für den vorbereiteten Stand der Sammlung und enthält gemeinsame sowie passende plattformspezifische Daten. Nach einer Änderung der Sammlung erstellt die Moderation eine neue Einladung.
+Der Client enthält die Go-Bibliothek von [Syncthing 2.2.0](https://github.com/syncthing/syncthing/tree/v2.2.0) und steuert sie direkt im eigenen Prozess. LAN und Internet verwenden das Block Exchange Protocol. Beim LAN-Beitritt vermittelt die Regie die Geräte-IDs und lokalen Adressen der Teilnehmer automatisch. Für die LAN-Verteilung verwenden alle Teilnehmer den neuen Client. Bestehende Gerätecodes, Einladungen und verschlüsselte Downloads bleiben verwendbar. Die Geräte verwenden ein eigenes Syncthing-Profil und tauschen verschlüsselte Archivblöcke über eine direkte Verbindung oder über ein [Syncthing-Relay](https://docs.syncthing.net/users/relaying.html) aus. Dafür ist kein eigener Internetserver erforderlich. Die Controller- und Beamerports bleiben im LAN. Jede Einladung gilt für den vorbereiteten Stand der Sammlung und enthält gemeinsame sowie passende plattformspezifische Daten. Nach einer Änderung der Sammlung erstellt die Moderation eine neue Einladung.
 
 ### Während des Events
 
@@ -67,7 +67,7 @@ Für Proton kann die EXE samt Daten in `Common` liegen. Unter `linux` genügt da
 ./wheel-of-zocken -event ./abend-01 -storage /pfad/zur/freigabe/blocks -controller
 ```
 
-Nur der Controller braucht Zugriff auf die zentrale Freigabe. Halte den Eventordner mit Schlüsseln, Identitäten und Metadaten privat. Der Import komprimiert jede Ebene als ZIP, teilt sie in 2-MiB-Blöcke und verschlüsselt jeden Block mit AES-256-GCM und eigener Nonce. SHA-256 identifiziert den verschlüsselten Inhalt. Vor der Enthüllung können Clients bereits passende Blöcke beziehen und weiterverteilen. Sie fragen bekannte Peers in zufälliger Reihenfolge und greifen bei Ausfall auf den Controller zurück. Verifizierte Blöcke bleiben nach einem Neustart erhalten. Der Client setzt die Ebenen nach der Freigabe in einem temporären Verzeichnis zusammen und schaltet das fertig entpackte Spiel atomar frei.
+Nur der Controller braucht Zugriff auf die zentrale Freigabe. Halte den Eventordner mit Schlüsseln, Identitäten und Metadaten privat. Der Import komprimiert jede Ebene als ZIP, teilt sie in 2-MiB-Blöcke und verschlüsselt jeden Block mit AES-256-GCM und eigener Nonce. SHA-256 identifiziert den verschlüsselten Inhalt. Vor der Enthüllung können Clients bereits passende Blöcke beziehen und weiterverteilen. Der Controller und Teilnehmer mit passenden Blöcken dienen als Quellen. Verifizierte Blöcke bleiben nach einem Neustart erhalten. Der Client setzt die Ebenen nach der Freigabe in einem temporären Verzeichnis zusammen und schaltet das fertig entpackte Spiel atomar frei.
 
 Alle Installationen und Proton-Präfixe liegen im Benutzerverzeichnis. Der Client ruft weder Windows Installer noch einen Paketmanager auf. Mit `-cache` lässt sich ein anderes beschreibbares Laufwerk wählen. **Spielarchiv** zeigt vor der Enthüllung für jeden Alias den lokalen Hardwarecheck sowie Prozent, geladene und gesamte Datenmenge. Die Zusammenfassung zählt passende, inkompatible und offene Spiele. CPU, installierter RAM und erkannte Grafikkarten einschließlich verfügbarem dedizierten VRAM bleiben auf dem jeweiligen Rechner. Fehlende Messwerte und manuell zu prüfende Treiberanforderungen erscheinen als **Manuell prüfen**. Ein bekanntes unterschrittenes Minimum oder ein fehlendes Plattformpaket ergibt **Nicht erfüllt**.
 
@@ -81,15 +81,15 @@ Für ein vertrauenswürdiges lokales Netz. Die Eventverbindung nutzt HTTP. Teiln
 
 * DNS-SD über mDNS kündigt `_woz._tcp.local.` auf UDP 5353 an. Der Client enthält den Resolver. Ein separater Bonjour- oder Avahi-Dienst ist nicht erforderlich.
 * Bei blockiertem Multicast versucht der Client zusätzlich IPv4-Broadcast. Die LAN-Adresse der Regie kann immer manuell eingegeben werden.
-* Controller und Bühne verwenden TCP 47831. Der Broadcast-Fallback nutzt UDP 47831. Peer-Downloads verwenden TCP 47832 oder einen freien Port. Die Computer müssen im lokalen Netz miteinander kommunizieren dürfen. Bei gesperrten eingehenden Peer-Verbindungen lädt der Client vom Controller.
+* Controller und Bühne verwenden TCP 47831. Der Broadcast-Fallback nutzt UDP 47831. Der Client meldet seinen freien TCP-Port für Peer-Downloads beim Controller an. Die Computer müssen im lokalen Netz miteinander kommunizieren dürfen. Bei gesperrten eingehenden Peer-Verbindungen lädt der Client vom Controller.
 * Die lokale Bedienoberfläche bindet an einen freien Loopback-Port. `-local 127.0.0.1:8080` setzt einen festen Port. `-no-browser` gibt die URL im Terminal aus.
 
 ## Entwicklung
 
 ```sh
-go test -race ./...
-go vet ./...
-go run . -controller
+go test -tags noassets -race ./...
+go vet -tags noassets ./...
+go run -tags noassets . -controller
 ```
 
 GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Nach dem Merge liegen die sechs Downloads als Snapshot-Artefakte mit kurzem Git-Hash im zugehörigen Workflow-Lauf auf main. Dateiname und `-version` verwenden denselben kurzen Hash. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Zum lokalen Paketbau unter Linux/macOS dient z. B. `scripts/package.sh windows amd64`.
