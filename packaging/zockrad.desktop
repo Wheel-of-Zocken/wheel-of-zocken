@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Zockrad
+Comment=Das Glücksrad für eure LAN-Party
+Exec=/opt/zockrad/zockrad
+Icon=zockrad
+StartupWMClass=zockrad
+Terminal=false
+Categories=Game;

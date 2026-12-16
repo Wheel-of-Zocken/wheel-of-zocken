@@ -6,7 +6,7 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 
 ## In fünf Minuten zur ersten Runde
 
-1. Öffne angemeldet den jüngsten erfolgreichen [Build auf main](https://github.com/Zockrad/Zockrad/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush), lade unter **Artifacts** den passenden Snapshot herunter und entpacke das enthaltene Client-ZIP auf jeden Rechner. Wähle **windows**, **darwin** (macOS) oder **linux** und **amd64** (Intel/AMD x64) oder **arm64** (z. B. Apple Silicon).
+1. Lade das passende ZIP auf der [Downloadseite](https://zockrad.github.io/Zockrad/) oder unter [GitHub Releases](https://github.com/Zockrad/Zockrad/releases) herunter. Wähle **windows**, **darwin** (macOS) oder **linux** und **amd64** (Intel/AMD x64) oder **arm64** (z. B. Apple Silicon).
 2. Entpacke es in deinen Benutzerordner. Öffne unter Windows die EXE, unter macOS die App, unter Linux die ausführbare Datei. Die Builds sind nicht mit einem kommerziellen Herausgeberzertifikat signiert. Bei zentral verwalteten Geräten gelten die lokalen Ausführungsrichtlinien.
 3. Eine Person klickt **Controller starten**. Unter **Regie → Event-Auswahl öffnen → Spiel hinzufügen** packt sie eigene Spiele oder die nativen Beispiele. Danach die gewünschten Karten über **+ Hinzufügen** ins Event aufnehmen. Die Auswahl wird beim ersten Beitritt gesperrt. Unter **Live → Beamer öffnen** lässt sich das Bühnenfenster auf einen zweiten Bildschirm ziehen. Dort erscheinen nur öffentlich freigegebene Informationen.
 4. Alle Spieler starten ihren eigenen Client. Er sucht im Hintergrund nach LAN-Events. Bei einem Treffer genügt der Spielername und **Beitreten**. Der Moderator kann selbst beitreten. Die Demos benötigen mindestens zwei Spieler.
@@ -159,6 +159,18 @@ go vet -tags noassets ./...
 go run -tags noassets . -controller
 ```
 
-GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Nach dem Merge liegen die sechs Downloads als Snapshot-Artefakte mit kurzem Git-Hash im zugehörigen Workflow-Lauf auf main. Dateiname und `-version` verwenden denselben kurzen Hash. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Für das vollständige Paket brauchst du auf dem Zielbetriebssystem zusätzlich aktuelles Rust (mindestens 1.95), Cargo, protoc, Python 3 und die nativen Build-Werkzeuge. Python wird ausschließlich beim Paketbau verwendet. Beispiel für Linux/x64: `scripts/package.sh linux amd64`. Für einen lokalen Entwicklungsbuild mit virtuellem LAN baue `cargo build --locked --manifest-path overlay/Cargo.toml` und kopiere `woz-lan` aus `overlay/target/debug` neben die mit `go build -tags noassets .` erzeugte App. Windows benötigt die mit dem Paket gelieferten Treiberdateien. Die macOS-Pakete werden auf macOS mit CGO und dem Apple SDK gebaut und lokal signiert (Ad-hoc-Signatur).
+### Versionen und Downloads
+
+GitHub Actions testet Windows, macOS und Linux. Jeder erfolgreiche Build auf `main` veröffentlicht eine nummerierte Vorschau, z. B. `v0.1.0-alpha.42`. Die zehn neuesten Vorschauen bleiben verfügbar. Pull Requests veröffentlichen nichts. Für eine stabile Ausgabe zuerst die gewünschte neue Versionsnummer in `VERSION` auf main bringen und dann unter **Actions → Build and verify → Run workflow** auf main **Publish VERSION as the stable release** aktivieren. Erst nach der Prüfung der Downloads wird diese Ausgabe als aktuell markiert.
+
+Neben den portablen ZIPs gibt es ein Windows-Setup für das eigene Benutzerkonto, macOS-Disk-Images, DEB- und RPM-Pakete. Jede Ausgabe enthält signierte SHA-256-Prüfsummen. Der öffentliche Schlüssel liegt unter [packaging/zockrad.asc](packaging/zockrad.asc) und hat den Fingerabdruck `86D6 F662 01BE 3709 B922 F764 CA88 2CE7 91A3 4EEE`. Die Signatur des Paketarchivs ist unabhängig von der Betriebssystemsignatur.
+
+Auf macOS folgt `brew install --cask zockrad/tap/zockrad` nach dem ersten stabilen Release dem stabilen Kanal. Für Vorschauen gibt es `zockrad/tap/zockrad@alpha`. Der Tap prüft regelmäßig die signierten Metadaten.
+
+Die Paketquellen liegen unter `https://zockrad.github.io/Zockrad/<Kanal>/`. Verwende `alpha` oder nach der ersten stabilen Veröffentlichung `stable`. Für APT ist `apt/` eine flache Quelle mit Suite `./` und signierter InRelease-Datei. Unter `rpm/` sind die Metadaten signiert. Verwende dafür `repo_gpgcheck=1` und den geprüften Schlüssel. Die einzelnen RPM-Dateien werden über die signierten Metadaten geprüft.
+
+### Lokale Pakete
+
+Für das vollständige Paket brauchst du auf dem Zielbetriebssystem zusätzlich aktuelles Rust (mindestens 1.95), Cargo, protoc, Python 3 und die nativen Build-Werkzeuge. Python wird ausschließlich beim Paketbau verwendet. Beispiel für Linux/x64: `scripts/package.sh linux amd64`. Für einen lokalen Entwicklungsbuild mit virtuellem LAN baue `cargo build --locked --manifest-path overlay/Cargo.toml` und kopiere `zockrad-lan` aus `overlay/target/debug` neben die mit `go build -tags noassets .` erzeugte App. Windows benötigt die mit dem Paket gelieferten Treiberdateien. Die macOS-Pakete werden auf macOS mit CGO und dem Apple SDK gebaut und lokal signiert (Ad-hoc-Signatur).
 
 Die von uns geschriebenen Quellen und die integrierten Demos stehen unter der MIT-Lizenz. Für EasyTier gilt die LGPL-3.0. Das Paket enthält den Quelltext des Netzwerkhelfers samt Cargo.lock unter `network-source` und Hinweise zu Abhängigkeiten unter `licenses`. Ein eigener Build mit einer geänderten Bibliothek ist mit den mitgelieferten Quellen und dem [App-Repository](https://github.com/Zockrad/Zockrad) möglich. Die App prüft in Snapshots den Hash des Helfers, den der Paketbau automatisch neu setzt. Für separat heruntergeladene Spiele gelten die mitgelieferten Projektlizenzen.

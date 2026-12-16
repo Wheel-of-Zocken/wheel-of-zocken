@@ -7,6 +7,7 @@
 <key>CFBundleExecutable</key><string>zockrad</string>
 <key>CFBundleIdentifier</key><string>org.zockrad.client</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>@BASE@</string>
+<key>CFBundleVersion</key><string>@BUILD@</string>
 <key>CFBundleGetInfoString</key><string>@REVISION@</string>
 </dict></plist>
