@@ -28,12 +28,28 @@ func loopbackTransport(p *preshare) {
 	}
 }
 
+// Only pass test-owned temporary caches, including the moved download folder.
+func cleanupTestSync(t *testing.T, p *preshare) {
+	t.Helper()
+	t.Cleanup(func() {
+		p.stopLocked()
+		if p.downloads != "" {
+			if err := removeSyncedTree(p.downloads); err != nil {
+				t.Error(err)
+			}
+		}
+		if err := removeSyncedTree(p.root); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func TestInternetPreload(t *testing.T) {
 	senderCache, receiverCache := t.TempDir(), t.TempDir()
 	sender, _ := openPreshare(senderCache)
 	receiver, _ := openPreshare(receiverCache)
-	t.Cleanup(sender.stopLocked)
-	t.Cleanup(receiver.stopLocked)
+	cleanupTestSync(t, sender)
+	cleanupTestSync(t, receiver)
 	for _, p := range []*preshare{sender, receiver} {
 		if err := p.identity(); err != nil {
 			t.Fatal(err)
