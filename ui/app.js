@@ -457,6 +457,11 @@ function render() {
                 : "") +
               "</div>"
             : "") +
+          (x.Name && s
+            ? '<button class="manageGame" data-library="' +
+              esc(x.Alias) +
+              '">Spiel verwalten</button>'
+            : "") +
           "</article>"
         );
       })

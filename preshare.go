@@ -35,12 +35,12 @@ type internetSettings struct {
 	Shares     []internetShare
 }
 type preshare struct {
-	mu        sync.Mutex
-	root, id  string
-	settings  internetSettings
-	engine    syncEngine
-	lan       map[string]internetShare
-	addresses map[string]string
+	mu                  sync.Mutex
+	root, id, downloads string
+	settings            internetSettings
+	engine              syncEngine
+	lan                 map[string]internetShare
+	addresses           map[string]string
 }
 
 func validDevice(id string) bool {
@@ -62,7 +62,7 @@ func openPreshare(cache string) (*preshare, error) {
 	}
 	return p, json.Unmarshal(b, &p.settings)
 }
-func (p *preshare) folder(s internetShare) string { return filepath.Join(p.root, s.Mode, s.ID) }
+func (p *preshare) folder(s internetShare) string { return filepath.Join(p.shareRoot(), s.Mode, s.ID) }
 func (p *preshare) save() error {
 	if e := saveJSON(filepath.Join(p.root, "settings.json"), p.settings); e != nil {
 		return e

@@ -10,12 +10,14 @@
     <script defer src="/ui/moderator.js"></script>
     <script defer src="/ui/app.js"></script>
     <script defer src="/ui/preshare.js"></script>
+    <script defer src="/ui/library.js"></script>
   </head>
   <body class="welcome">
     <header>
       <div class="brand">
         <img src="/ui/mark.svg" alt="" /><b>Wheel of Zocken</b>
       </div>
+      <button id="libraryBtn" hidden>Bibliothek</button>
       <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
     </header>
@@ -158,6 +160,14 @@
       </details>
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
+    <dialog id="library" aria-labelledby="libraryTitle">
+      <div class="libHead">
+        <h2 id="libraryTitle">Meine Bibliothek</h2>
+        <button id="libClose" aria-label="Schließen">✕</button>
+      </div>
+      <div id="libStatus" role="status"></div>
+      <div id="libContent"></div>
+    </dialog>
     <footer>
       <span>Wheel of Zocken · fun &amp; games</span
       ><button id="quit" hidden>Client beenden</button>

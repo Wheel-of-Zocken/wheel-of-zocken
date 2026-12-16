@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -193,6 +194,10 @@ type Status struct {
 	Error       string
 }
 type Client struct {
+	operation       atomic.Pointer[operationProgress]
+	disk            sync.Mutex
+	library         librarySettings
+	running         map[string]bool
 	internet        *preshare
 	mu              sync.RWMutex
 	link            Link
@@ -212,7 +217,7 @@ func layers(p Package) []Package {
 }
 func (c *Client) dir(v View, p Package) string {
 	b, _ := json.Marshal(p)
-	return filepath.Join(c.cache, "games", hash([]byte(v.ID+hash(b))))
+	return filepath.Join(c.gamesDir(), hash([]byte(v.ID+hash(b))))
 }
 func (c *Client) set(alias string, s Status) { c.mu.Lock(); defer c.mu.Unlock(); c.status[alias] = s }
 
@@ -230,7 +235,7 @@ func (c *Client) fetch(id string) error {
 	if verified {
 		return nil
 	}
-	path := filepath.Join(c.cache, "blocks", id)
+	path := filepath.Join(c.blocksDir(), id)
 	if b, e := os.ReadFile(path); e == nil && hash(b) == id {
 		c.blockMu.Lock()
 		c.verified[id] = true
@@ -269,8 +274,17 @@ func (c *Client) syncOnce() {
 	if l.ID == "" {
 		return
 	}
+	// A disconnected controller must not delay local library actions.
+	c.disk.Lock()
+	known := c.catalogRevision
+	c.disk.Unlock()
 	var v View
-	if call("GET", l.Host+"/event?platform="+runtime.GOOS+"&known="+c.catalogRevision, l.Credential, nil, &v) != nil || v.ID != l.Event {
+	if call("GET", l.Host+"/event?platform="+runtime.GOOS+"&known="+known, l.Credential, nil, &v) != nil || v.ID != l.Event {
+		return
+	}
+	c.disk.Lock()
+	defer c.disk.Unlock()
+	if l != c.connection() || known != c.catalogRevision {
 		return
 	}
 	syncErr := c.connectLAN(l, runtime.GOOS, v.Games)
@@ -321,7 +335,7 @@ func (c *Client) syncOnce() {
 					var size int64
 					if err == nil {
 						var st os.FileInfo
-						st, err = os.Stat(filepath.Join(c.cache, "blocks", id))
+						st, err = os.Stat(filepath.Join(c.blocksDir(), id))
 						if err == nil {
 							size = st.Size()
 						} else {
@@ -357,14 +371,18 @@ func (c *Client) syncOnce() {
 		}
 		if s.Have == s.Total && p.Entry != "" {
 			target := c.dir(v, p)
-			if _, e := os.Stat(filepath.Join(target, filepath.FromSlash(p.Entry))); os.IsNotExist(e) {
-				e = os.MkdirAll(filepath.Dir(target), 0700)
-				if e == nil {
-					e = install(p, filepath.Join(c.cache, "blocks"), target)
+			if err := c.remember(v.ID, g, p); err != nil {
+				s.Error = err.Error()
+			} else if _, err := os.Stat(target); os.IsNotExist(err) {
+				err = os.MkdirAll(filepath.Dir(target), 0700)
+				if err == nil {
+					err = install(p, c.blocksDir(), target)
 				}
-				if e != nil {
-					s.Error = e.Error()
+				if err != nil {
+					s.Error = err.Error()
 				}
+			} else if _, err := os.Stat(filepath.Join(target, filepath.FromSlash(p.Entry))); err != nil {
+				s.Error = "Startdatei fehlt · Bitte in der Bibliothek reparieren"
 			}
 			s.Ready = s.Error == ""
 		}

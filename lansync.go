@@ -169,7 +169,7 @@ func (c *Client) seedLocalBlocks(dir string, games []Card) error {
 				if _, err := os.Lstat(dst); err == nil {
 					continue
 				}
-				if _, err := copyVerifiedBlock(filepath.Join(c.cache, "blocks", id), dst, id, *buf); err != nil {
+				if _, err := copyVerifiedBlock(filepath.Join(c.blocksDir(), id), dst, id, *buf); err != nil {
 					return err
 				}
 			}

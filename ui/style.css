@@ -785,3 +785,137 @@ a {
     font-weight: 400;
   }
 }
+#libraryBtn {
+  margin-left: auto;
+  margin-right: 18px;
+}
+.manageGame {
+  margin-top: 16px;
+}
+#library {
+  width: min(780px, 94vw);
+  max-width: 94vw;
+  max-height: 90vh;
+  padding: 0;
+  overflow-wrap: anywhere;
+  border: 3px solid;
+}
+.libHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 24px;
+  background: var(--pink);
+  border-bottom: 3px solid;
+}
+.libHead h2 {
+  margin: 0;
+  font: clamp(20px, 3vw, 30px) Poster;
+  letter-spacing: -0.05em;
+  transform: skew(-7deg);
+}
+#libStatus:not(:empty) {
+  padding: 12px 24px;
+  background: var(--lime);
+  font-weight: 800;
+  border-bottom: 2px solid;
+}
+#libContent {
+  padding: 24px;
+}
+#libContent[inert] {
+  opacity: 0.6;
+}
+.libStorage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.libStorage section,
+.libBlock {
+  border: 2px solid;
+  background: #fffcf6;
+  border-radius: 6px;
+  padding: 16px;
+}
+.libStorage section {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+}
+.libStorage section span {
+  font-weight: 800;
+  font-size: 14px;
+}
+.libStorage p {
+  flex: 1;
+}
+#libContent p,
+#checkedFiles {
+  font-size: 14px;
+  margin: 6px 0 12px;
+}
+#checkedFiles:empty {
+  display: none;
+}
+.libBlock,
+.libGame {
+  margin-top: 12px;
+}
+.libGame {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 14px;
+}
+.libGame span:first-child {
+  font-size: 18px;
+}
+.libGame small {
+  display: block;
+  font: 500 14px DM;
+}
+.libFolders {
+  margin: 16px 0;
+  padding: 10px;
+  background: white;
+  border: 2px solid;
+  max-height: 30vh;
+  overflow: auto;
+}
+.libFolders button {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  background: white;
+}
+.libFolders button:hover {
+  background: var(--pink);
+}
+@media (max-width: 720px) {
+  header {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 6px;
+    padding: 10px;
+  }
+  #libraryBtn {
+    margin-right: 0;
+    padding: 7px;
+  }
+  .brand b {
+    display: none;
+  }
+  #libContent {
+    padding: 14px;
+  }
+}
+#libStatus progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--ink);
+}
