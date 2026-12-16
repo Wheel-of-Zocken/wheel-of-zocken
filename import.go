@@ -188,6 +188,7 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 			p.Runner = s.Runner
 			g.Packages[platform] = p
 		}
+		g.propRequirements()
 		games = append(games, g)
 	}
 	return games, nil

@@ -52,3 +52,43 @@ func TestNativeHardwareProbe(t *testing.T) {
 		t.Fatal("Neither memory nor CPU could be identified")
 	}
 }
+
+func TestPropRequirementsForExistingArchives(t *testing.T) {
+	dir := t.TempDir()
+	h, err := loadHost(dir, t.TempDir())
+	must(t, err)
+	game := Game{Alias: "fog", Name: "Hidden", Mods: &Package{}, Packages: map[string]Package{
+		"windows": {Entry: "cstrike_win64.exe"}, "linux": {Entry: "cstrike_win64.exe", Runner: "proton"}, "darwin": {Entry: "cstrike_win64.exe", Runner: "mac-wine"},
+	}}
+	h.E.Games = []Game{game}
+	must(t, h.persist())
+	game.Alias = "spare"
+	game.Minimum = map[string]Minimum{"windows": {RAMMiB: 4096}}
+	must(t, h.saveCatalog([]Game{game}))
+	h, err = loadHost(dir, h.storage)
+	must(t, err)
+	if h.catalog[0].Minimum["windows"].RAMMiB != 4096 || h.catalog[0].Minimum["linux"].RAMMiB != 512 {
+		t.Fatal("catalog defaults must preserve overrides")
+	}
+	for _, platform := range []string{"windows", "linux", "darwin"} {
+		c := h.view(platform, true).Games[0]
+		m := c.Minimum
+		if m == nil || m.RAMMiB != 512 || m.CPUMHz != 1700 || !strings.Contains(m.GPUReview, "DirectX 8.1") || c.Name != "" || c.SourceURL != "" {
+			t.Fatalf("bad public metadata for %s: %+v", platform, c)
+		}
+		if platform == "linux" && !strings.Contains(m.GPUReview, "Vulkan") {
+			t.Fatal("missing Proton driver check")
+		}
+		if platform == "darwin" && m.Arch != "" {
+			t.Fatal("Rosetta must not be excluded")
+		}
+		rig := Hardware{Arch: "amd64", RAMMiB: 8192, MHz: 2200}
+		if assess(c, rig).State != unknown {
+			t.Fatal("graphics needs verification")
+		}
+		rig.MHz = 1300
+		if assess(c, rig).State != fail {
+			t.Fatal("CPU below minimum")
+		}
+	}
+}

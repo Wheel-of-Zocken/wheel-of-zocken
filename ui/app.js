@@ -106,7 +106,7 @@ function formatBytes(n) {
 const fitLabels = {
   pass: "Erfüllt",
   fail: "Nicht erfüllt",
-  unknown: "Manuell prüfen",
+  unknown: "Prüfung offen",
 };
 function hardwareCard(result) {
   if (!result) return "";
@@ -122,9 +122,14 @@ function hardwareCard(result) {
         esc(c.Label) +
         "</b> · " +
         esc(c.Detail) +
-        " <small>(" +
-        fitLabels[c.State] +
-        ")</small></li>",
+        (c.State === "unknown" && result.Checks.length === 1
+          ? ""
+          : ' <small class="' +
+            esc(c.State) +
+            '">(' +
+            (c.State === "unknown" ? "Manuell prüfen" : fitLabels[c.State]) +
+            ")</small>") +
+        "</li>",
     ).join("") +
     "</ul></div>"
   );

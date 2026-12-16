@@ -76,7 +76,7 @@ func assess(card Card, h Hardware) Compatibility {
 	}
 	m := card.Minimum
 	if m == nil {
-		add("Hardware", unknown, "Nur Freitext oder keine strukturierten Angaben")
+		add("Hardware", unknown, "Kein automatischer Vergleich möglich. Bitte die Angaben oben mit deinem PC vergleichen.")
 		return r
 	}
 	if m.Arch != "" {
@@ -147,4 +147,36 @@ func assess(card Card, h Hardware) Compatibility {
 		add("Grafik", unknown, m.GPUReview)
 	}
 	return r
+}
+
+// These are the Windows game minima published by Valve, not a guarantee
+// that the compatibility runtime will work. The preset ships the same x64
+// game on all systems. x86-64 includes SSE. Apple Silicon uses Rosetta.
+func (g *Game) propRequirements() {
+	if g.Mods == nil || g.Packages["windows"].Entry != "cstrike_win64.exe" {
+		return
+	}
+	if g.SourceURL == "" {
+		g.SourceURL = "https://store.steampowered.com/app/240/CounterStrike_Source/"
+	}
+	if g.Minimum == nil {
+		g.Minimum = make(map[string]Minimum)
+	}
+	for platform, extra := range map[string]string{
+		"windows": "",
+		"linux":   " · Für Proton zusätzlich Vulkan-Treiber prüfen",
+		"darwin":  " · Kompatibilität mit Wine prüfen, auf Apple Silicon auch Rosetta",
+	} {
+		if _, custom := g.Minimum[platform]; custom {
+			continue
+		}
+		if _, exists := g.Packages[platform]; !exists {
+			continue
+		}
+		m := Minimum{CPUMHz: 1700, RAMMiB: 512, GPUReview: "Grafikkarte ab DirectX 8.1 (Windows-Spiel)" + extra}
+		if platform != "darwin" {
+			m.Arch = "amd64"
+		}
+		g.Minimum[platform] = m
+	}
 }

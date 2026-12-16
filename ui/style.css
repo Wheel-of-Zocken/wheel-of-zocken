@@ -1560,3 +1560,12 @@ select {
   color: var(--muted);
   margin-top: 4px;
 }
+.hardware small.pass {
+  color: var(--lime);
+}
+.hardware small.unknown {
+  color: #ffcf82;
+}
+.hardware small.fail {
+  color: #ff95ae;
+}

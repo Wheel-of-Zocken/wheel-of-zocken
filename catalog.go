@@ -32,6 +32,9 @@ func (h *Host) loadCatalog() error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	for i := range h.catalog {
+		h.catalog[i].propRequirements()
+	}
 	h.catalog = mergeGames(h.catalog, h.E.Games)
 	return nil
 }

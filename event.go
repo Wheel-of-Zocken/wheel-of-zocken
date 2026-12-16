@@ -112,6 +112,7 @@ func loadHost(dir, storage string) (*Host, error) {
 		}
 		for i := range h.E.Games {
 			g := &h.E.Games[i]
+			g.propRequirements()
 			if (g.Name == "Signaljagd" || g.Name == "Codeknacker") && g.Requirements == "Browser · Maus oder Touch · 128 MB freier RAM" && g.Packages["web"].Runner == "web" && g.Minimum == nil {
 				g.Requirements = demoRequirements
 				g.Minimum = demoMinimum()
