@@ -82,7 +82,8 @@ async function check(browser) {
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
   assert.equal(await page.locator("[data-tab=games]").count(), 0);
-  assert.match(await page.innerText("#libFit"), /1\/1 kompatibel/);
+  assert.equal(await page.locator("#libFit").count(), 0);
+  assert(await page.isVisible(".pending .tileFit.pass"));
   assert.match(await page.innerText("#library"), /Secret game/);
   await page.click(".pending");
   await page.waitForSelector("#library [data-free=server]");
@@ -123,24 +124,12 @@ async function check(browser) {
   await page.click(".pending");
   assert(await page.isVisible("#library"));
   assert(await page.isVisible("#libChecks"));
-  state.Compatibility[game.Alias].State = "unknown";
-  await page
-    .locator("#libFit")
-    .getByText(/1 offen/)
-    .waitFor();
-  state.Compatibility[game.Alias].State = "fail";
-  await page
-    .locator("#libFit")
-    .getByText(/1 inkompatibel/)
-    .waitFor();
   assert.match(await page.innerText("#cards"), /8 GB RAM/);
-  view.Games.push({ Alias: "other" });
-  await page
-    .locator("#libFit")
-    .getByText(/0\/2 kompatibel · 1 inkompatibel · 1 offen/)
-    .waitFor();
-  view.Games.pop();
   await page.click("[data-lib=reload]");
+  state.Compatibility[game.Alias].State = "unknown";
+  await page.waitForSelector(".pending .tileFit.unknown");
+  state.Compatibility[game.Alias].State = "fail";
+  await page.waitForSelector(".pending .tileFit.fail");
   status.Have = 100;
   await page.getByText("Vollständig · verschlüsselt").waitFor();
   game.Name = "Secret game";
@@ -153,6 +142,7 @@ async function check(browser) {
   });
   await page.waitForSelector(".libTile[data-lib=item]");
   assert.equal(await page.locator(".libTile").count(), 1);
+  assert(await page.isVisible(".libTile[data-lib=item] .tileFit.fail"));
   await page.goto("http://desktop.test/stage");
   await page.waitForSelector("#session");
   assert.match(await page.innerText("#pool"), /1 Punkt pro Sieg/);

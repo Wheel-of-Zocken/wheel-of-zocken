@@ -209,6 +209,7 @@ type Status struct {
 	Error       string
 }
 type Client struct {
+	hardware        atomic.Pointer[Hardware]
 	operation       atomic.Pointer[operationProgress]
 	disk            sync.Mutex
 	library         librarySettings

@@ -1595,14 +1595,6 @@ select {
 #trials h3 {
   color: var(--pink);
 }
-#compatSummary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  font-size: 16px;
-  color: var(--lime);
-}
 #rig {
   max-width: none;
   margin: 18px 0 24px;
@@ -1671,23 +1663,33 @@ select {
   overflow-wrap: anywhere;
   font: 13px/1.6 monospace;
 }
-#libFit {
-  margin-left: auto;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  color: var(--lime);
-  border: 1px solid currentColor;
-  background: var(--surface);
+#library .libTile {
+  position: relative;
 }
-#libFit[data-fit="unknown"] {
-  color: #ffcf82;
+.tileFit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  z-index: 1;
+  border-radius: 50%;
+  color: var(--ink);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 2px 6px #0005;
+  font: 800 17px/1 system-ui;
 }
-#libFit[data-fit="fail"] {
-  color: #ff95ae;
+.tileFit.pass {
+  background: var(--lime);
 }
-#libFit.current,
-#libFit:hover {
-  background: var(--field);
+.tileFit.unknown {
+  background: #ffcf82;
+}
+.tileFit.fail {
+  background: #ff95ae;
 }
 #libChecks {
   padding: clamp(18px, 3vw, 48px);

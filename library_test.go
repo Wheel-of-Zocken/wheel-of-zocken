@@ -205,3 +205,18 @@ func TestOfflineLaunch(t *testing.T) {
 		t.Fatal("wrong arguments")
 	}
 }
+
+func TestOfflineRequirementsReassessed(t *testing.T) {
+	c, _, p := installedFixture(t)
+	card := Card{Alias: "red-fox", Name: "Party", Requirements: "8 GiB", Minimum: &Minimum{RAMMiB: 8192, CPUAny: true, GPUAny: true}}
+	must(t, c.remember("event", card, p))
+	offline := libraryClient(t, c.cache)
+	for ram, want := range map[int64]string{4096: fail, 16384: pass} {
+		offline.hardware.Store(&Hardware{RAMMiB: ram})
+		info, err := offline.info(false)
+		must(t, err)
+		if len(info.Items) != 1 || info.Items[0].Requirements != "8 GiB" || info.Items[0].Compatibility == nil || info.Items[0].Compatibility.State != want {
+			t.Fatalf("incorrect offline compatibility for %d MiB", ram)
+		}
+	}
+}

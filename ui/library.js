@@ -89,6 +89,40 @@ if (!stage) {
     if (!g.Name) return "Vollständig · verschlüsselt";
     return s.Ready ? "Spielbereit" : "Wird entpackt";
   }
+  function checkFor(g) {
+    return (
+      (!g.ID || g.Current ? local.Compatibility?.[g.Alias] : null) ||
+      g.Compatibility
+    );
+  }
+  function fitIcon(g) {
+    const fit = checkFor(g);
+    const state = fit?.State || "unknown";
+    const label = "Hardware · " + fitLabels[state];
+    const hint = (fit?.Checks || [])
+      .filter((c) => c.State !== "pass")
+      .map((c) => c.Label + " · " + c.Detail)
+      .join("\n");
+    return (
+      '<i class="tileFit ' +
+      state +
+      '" role="img" aria-label="' +
+      esc(label) +
+      '" title="' +
+      esc(label + (hint ? "\n" + hint : "")) +
+      '">' +
+      { pass: "✓", fail: "×", unknown: "?" }[state] +
+      "</i>"
+    );
+  }
+  function gameHardware(g) {
+    return (
+      '<section class="libBlock"><h3>Systemanforderungen</h3>' +
+      (g.Requirements ? "<p>" + esc(g.Requirements) + "</p>" : "") +
+      hardwareCard(checkFor(g)) +
+      "</section>"
+    );
+  }
   function pendingTile(g) {
     const title = esc(g.Name || g.Alias);
     const index = sourceGames().indexOf(g);
@@ -103,6 +137,7 @@ if (!stage) {
           '"><b>?</b><small>NR. ' +
           String(index + 1).padStart(2, "0") +
           "</small></span>") +
+      fitIcon(g) +
       "<span>" +
       title +
       '</span><small></small><progress aria-label="Download ' +
@@ -125,6 +160,8 @@ if (!stage) {
   function eventState() {
     return JSON.stringify([
       local.View?.ID,
+      !!local.Hardware,
+      local.Compatibility,
       local.Desk?.Catalog,
       local.Host,
       local.Player,
@@ -146,8 +183,10 @@ if (!stage) {
   function show(title, html, where) {
     screen = where || "browse";
     content.hidden = screen === "checks";
-    $("libChecks").hidden = !content.hidden;
-    if (content.hidden) renderCompatibility(local.View?.Games || []);
+    $("libChecks").hidden = screen !== "checks" && screen !== "details";
+    $("cards").hidden = !content.hidden;
+    if (!content.hidden) delete $("libChecks").dataset.alias;
+    if (!$("libChecks").hidden) renderCompatibility(local.View?.Games || []);
     panel
       .querySelectorAll(".libHead [data-lib]")
       .forEach((b) =>
@@ -224,6 +263,7 @@ if (!stage) {
       g.ID +
       '" class="libTile">' +
       art(g) +
+      fitIcon(g) +
       "<span>" +
       (g.Favorite ? "★ " : "") +
       esc(g.Name) +
@@ -251,7 +291,9 @@ if (!stage) {
                 g.ID +
                 '"><img alt="" src="' +
                 esc(g.Cover || g.Custom || "/ui/mark.svg") +
-                '"><span>' +
+                '">' +
+                fitIcon(g) +
+                "<span>" +
                 esc(g.Name) +
                 "</span></button>",
             )
@@ -341,6 +383,7 @@ if (!stage) {
             playPanel(g, false) +
             "</section>"
           : "") +
+        gameHardware(g) +
         '<h3>Eigenschaften</h3><div class="libBlock"><h3>Installierte Dateien</h3><p>' +
         esc(g.Path) +
         '</p><div class="actions">' +
@@ -480,6 +523,7 @@ if (!stage) {
               (state.Editable ? "" : "disabled") +
               ">" +
               art(g) +
+              fitIcon(g) +
               "<span>" +
               esc(g.Name) +
               "</span><small>" +
@@ -833,7 +877,6 @@ if (!stage) {
     if (!b || busy) return;
     e.preventDefault();
     const op = b.dataset.lib;
-    if (op === "checks") return show("", "", "checks");
     if (op === "archive") {
       const item = sourceGames()[b.dataset.index];
       if (local.Host && item) {
@@ -850,16 +893,16 @@ if (!stage) {
               ? playPanel(item, true)
               : "<p>Kein natives Paket für diesen PC.</p>") +
             "</section>" +
-            (item.Selected
-              ? hardwareCard(local.Compatibility?.[item.Alias])
-              : ""),
+            gameHardware(item),
           "details",
         );
         game = null;
         return;
       }
+      if (!item) return;
+      $("libChecks").dataset.alias = item.Alias;
       show("", "", "checks");
-      const card = $("cards").children[b.dataset.index];
+      const card = $("cards").firstElementChild;
       if (card) {
         card.tabIndex = -1;
         card.focus({ preventScroll: true });

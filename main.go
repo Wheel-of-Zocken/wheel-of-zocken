@@ -17,7 +17,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 
 	"github.com/syncthing/syncthing/lib/locations"
@@ -35,12 +34,12 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
-	free         freeSession
-	overlay      overlay
-	desktop      context.Context
-	projector    projector
-	internet     *preshare
-	hardware     atomic.Pointer[Hardware]
+	free      freeSession
+	overlay   overlay
+	desktop   context.Context
+	projector projector
+	internet  *preshare
+
 	mu           sync.Mutex
 	host         *Host
 	stop         func()
@@ -148,13 +147,18 @@ func (a *App) local() http.Handler {
 			View                         *View
 			Status                       map[string]Status
 		}
-		out := local{Free: a.free.view(), Hardware: a.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
+		out := local{Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
 		if h != nil {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
 			e := h.advance()
 			desk := h.desk()
 			out.Desk = &desk
+			if out.Hardware != nil {
+				for _, g := range h.catalog {
+					out.Compatibility[g.Alias] = assess(g.requirementsCard(runtime.GOOS), *out.Hardware)
+				}
+			}
 			v := h.view(runtime.GOOS, false)
 			h.mu.Unlock()
 			if e != nil {
@@ -339,7 +343,7 @@ func run() error {
 			a.host.stopMatch()
 		}
 	}()
-	go func() { h := detectHardware(); a.hardware.Store(&h) }()
+	go func() { h := detectHardware(); c.hardware.Store(&h) }()
 	if *host {
 		if e = a.hostEvent(); e != nil {
 			return e

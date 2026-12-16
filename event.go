@@ -314,6 +314,21 @@ type View struct {
 	Games                            []Card
 }
 
+func (g Game) requirementsCard(platform string) Card {
+	c := Card{Alias: g.Alias, Requirements: g.Requirements}
+	if platform != "" {
+		key := platform
+		if _, ok := g.Packages[key]; !ok {
+			key = "web"
+		}
+		_, available := g.Packages[key]
+		c.Available = &available
+		if m, ok := g.Minimum[key]; ok {
+			c.Minimum = &m
+		}
+	}
+	return c
+}
 func (h *Host) view(platform string, member bool) View {
 	e := h.E
 	v := View{MatchStart: e.MatchStart,
@@ -324,18 +339,7 @@ func (h *Host) view(platform string, member bool) View {
 		v.ManagedServer = true
 	}
 	for _, g := range e.Games {
-		c := Card{Alias: g.Alias, Requirements: g.Requirements}
-		if platform != "" {
-			key := platform
-			if _, ok := g.Packages[key]; !ok {
-				key = "web"
-			}
-			_, available := g.Packages[key]
-			c.Available = &available
-			if m, ok := g.Minimum[key]; ok {
-				c.Minimum = &m
-			}
-		}
+		c := g.requirementsCard(platform)
 		seen := e.Seen[g.Alias]
 		if seen {
 			c.SourceURL = g.SourceURL

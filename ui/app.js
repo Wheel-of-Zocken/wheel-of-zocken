@@ -137,53 +137,8 @@ function hardwareCard(result) {
 function renderCompatibility(games) {
   const hw = local.Hardware,
     checks = local.Compatibility || {};
-  const passed = games.filter((g) => checks[g.Alias]?.State === "pass").length;
-  const failed = games.filter((g) => checks[g.Alias]?.State === "fail").length;
-  const open = games.length - passed - failed;
-  const badge = $("libFit");
-  badge.hidden = !games.length && $("libChecks").hidden;
-  badge.dataset.fit = failed ? "fail" : open || !hw ? "unknown" : "pass";
-  badge.textContent = !games.length
-    ? "Keine Eventspiele"
-    : !hw
-      ? "Hardware wird geprüft …"
-      : "Eventspiele · " +
-        passed +
-        "/" +
-        games.length +
-        " kompatibel" +
-        (failed ? " · " + failed + " inkompatibel" : "") +
-        (open ? " · " + open + " offen" : "");
-  badge.title = "Hardware-Check für alle Eventspiele";
-  if ($("libChecks").hidden) return;
-  const summary = !games.length
-    ? "Noch keine Spiele ausgewählt"
-    : !hw
-      ? "Hardware wird ermittelt …"
-      : open === 0 && failed === 0
-        ? games.length === 1
-          ? "Dein PC erfüllt die Mindestanforderungen."
-          : "Dein PC erfüllt die Mindestanforderungen aller " +
-            games.length +
-            " Spiele."
-        : [
-            [failed, "fail", "nicht kompatibel"],
-            [open, "unknown", "noch zu prüfen"],
-            [passed, "pass", "kompatibel"],
-          ]
-            .filter(([count]) => count)
-            .map(
-              ([count, state, label]) =>
-                '<span class="fit ' +
-                state +
-                '">' +
-                count +
-                (count === 1 ? " Spiel " : " Spiele ") +
-                label +
-                "</span>",
-            )
-            .join("");
-  changed("compatSummary", summary);
+  const panel = $("libChecks");
+  if (panel.hidden) return;
   $("rig").hidden = !hw;
   if (hw) {
     const memory = (n) =>
@@ -217,9 +172,11 @@ function renderCompatibility(games) {
         ).join("") || field("Grafikkarte", hw.VulkanGPU)),
     );
   }
+  if (!panel.dataset.alias) return;
   changed(
     "cards",
     games
+      .filter((g) => g.Alias === panel.dataset.alias)
       .map((card) => {
         const privateGame =
           local.Host &&

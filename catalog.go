@@ -15,10 +15,10 @@ import (
 // The host's catalog stays private. Only the event's chosen games ever enter
 // Host.view, the wheel, or a new Syncthing snapshot.
 type catalogItem struct {
-	Server                     *ServerProfile
-	Playable                   bool
-	Alias, Name, Cover, Poster string
-	Selected                   bool
+	Server                                   *ServerProfile
+	Playable                                 bool
+	Alias, Name, Cover, Poster, Requirements string
+	Selected                                 bool
 }
 type catalogView struct {
 	Items               []catalogItem
@@ -64,7 +64,7 @@ func (h *Host) catalogState() catalogView {
 	state := catalogView{Preparing: h.preparing, Editable: h.editable(), Error: h.preparationError}
 	for _, g := range h.catalog {
 		pkg, available := g.Packages[runtime.GOOS]
-		item := catalogItem{Server: pkg.server(), Playable: available && pkg.Entry != "" && pkg.Runner != "web", Alias: g.Alias, Name: g.Name, Cover: "/catalog/art/" + g.Alias + "/cover"}
+		item := catalogItem{Requirements: g.Requirements, Server: pkg.server(), Playable: available && pkg.Entry != "" && pkg.Runner != "web", Alias: g.Alias, Name: g.Name, Cover: "/catalog/art/" + g.Alias + "/cover"}
 		if g.Poster != "" {
 			item.Poster = "/catalog/art/" + g.Alias + "/poster"
 		}
