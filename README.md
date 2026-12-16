@@ -18,7 +18,9 @@ Das Hauptfenster verwendet WebView2 unter Windows, WebKit unter macOS und WebKit
 
 ### Bibliothek auf deinem PC
 
-Öffne **Bibliothek** oben im Fenster, auch ohne LAN-Verbindung. Nach der Enthüllung und dem Download findest du das Spiel dort und unter **Spielarchiv → Spiel verwalten**. Bereits installierte Spiele aus älteren Versionen werden beim nächsten Kontakt mit dem zugehörigen Event zugeordnet. Native Spiele kannst du anschließend auch offline starten. Die Browserdemos benötigen das laufende Event.
+Mit **Event** und **Bibliothek** in der Kopfzeile wechselst du zwischen der LAN-Party und deiner Spielesammlung. Unter **Bibliothek → Spiele → Alle Spiele** erscheinen auch die verdeckten Titel des aktuellen Events. Du siehst Alias und Downloadfortschritt. Ein Klick auf eine Fragezeichenkarte zeigt die Systemanforderungen im Spielarchiv. Titel und Cover werden erst bei der Enthüllung sichtbar.
+
+Die Bibliothek kannst du auch ohne LAN-Verbindung öffnen. Nach der Enthüllung und dem Download findest du das Spiel dort und unter **Spielarchiv → Spiel verwalten**. Bereits installierte Spiele aus älteren Versionen werden beim nächsten Kontakt mit dem zugehörigen Event zugeordnet. Native Spiele kannst du anschließend auch offline starten. Die Browserdemos benötigen das laufende Event.
 
 * Durchsuche die Bibliothek, markiere Favoriten oder filtere nach installierten Spielen. Cover und Poster bleiben nach der Enthüllung offline verfügbar. **Eigenes Poster** ändert das Bild nur auf diesem PC. Die Spielzeit entspricht der Laufzeit des gestarteten Prozesses. Bei separaten Launchern kann sie abweichen.
 * **Speicherort ändern** verschiebt alle Spiele oder den Download-Cache unabhängig voneinander. Wähle einen Zielordner oder gib seinen vollständigen Pfad ein. Der Client erstellt darin `WoZ-Spiele` bzw. `WoZ-Downloads`. Schließe vorher alle Spiele und lasse beide Laufwerke verbunden. Die Quelle bleibt erhalten, bis die Kopien geprüft und die neuen Einstellungen gespeichert sind. Der Cache enthält auch die Syncthing-Transferordner. Geräteidentität, private Bibliotheksdaten und das zentrale Archiv der Regie bleiben an ihrem bisherigen Ort.

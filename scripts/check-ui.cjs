@@ -1,0 +1,84 @@
+// Optional browser smoke test. Run with playwright-core available to Node:
+// CHROMIUM=/path/to/chromium node scripts/check-ui.cjs
+const { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+
+async function check(browser) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error));
+  const game = { Alias: "neon-fox", Requirements: "8 GB RAM" };
+  const status = { Have: 40, Total: 100 };
+  const view = {
+    ID: "party",
+    Phase: "lobby",
+    Round: 1,
+    Games: [game],
+    Players: [],
+  };
+  const state = {
+    Host: true,
+    Player: "p1",
+    Desk: { Games: [{ ...game, Name: "Secret game" }] },
+    View: view,
+    Status: { [game.Alias]: status },
+  };
+  const library = { Items: [] };
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== "http://desktop.test") return route.abort();
+    const p = url.pathname;
+    if (p === "/" || p === "/stage" || p.startsWith("/ui/")) {
+      const file = p.startsWith("/ui/") ? p.slice(4) : "index.html";
+      return route.fulfill({ path: path.join(__dirname, "..", "ui", file) });
+    }
+    view.Now = Date.now();
+    return route.fulfill({
+      json: { "/local": state, "/event": view, "/library": library }[p] || {},
+    });
+  });
+  await page.goto("http://desktop.test/?desktop=1");
+  await page.click("#deskTab");
+  await page.click("#libraryBtn");
+  await page.waitForSelector(".pending");
+  assert(!(await page.innerText("#library")).includes("Secret game"));
+  assert.equal(
+    await page.locator(".pending progress").evaluate((e) => e.value),
+    40,
+  );
+  await page.click("[data-lib=installed]");
+  assert.equal(await page.locator(".pending").count(), 0);
+  await page.click("[data-lib=all]");
+  await page.click("#eventBtn");
+  assert(await page.isVisible("#desk"));
+  await page.click("#libraryBtn");
+  await page.fill("#libSearch", "NEON");
+  await page.click(".pending");
+  assert(await page.isVisible("#games"));
+  assert.match(await page.innerText("#cards"), /8 GB RAM/);
+  await page.click("#libraryBtn");
+  status.Have = 100;
+  await page.getByText("Vollständig · verschlüsselt").waitFor();
+  game.Name = "Secret game";
+  status.Ready = true;
+  library.Items.push({ ...game, ID: "demo", Current: true, Installed: true });
+  await page.waitForSelector(".libTile[data-lib=item]");
+  assert.equal(await page.locator(".libTile").count(), 1);
+  await page.goto("http://desktop.test/stage");
+  await page.waitForSelector("#session");
+  assert(!(await page.isVisible("#workspace")));
+  assert(!(await page.isVisible("#desk")));
+  assert.deepEqual(errors, []);
+}
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+  });
+  try {
+    await check(browser);
+  } finally {
+    await browser.close();
+  }
+})();

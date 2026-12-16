@@ -149,7 +149,8 @@ function showDesk(view) {
     "libraryEditor",
     "<p>" +
       games.length +
-      " Spiele für dieses Event ausgewählt.</p>" +
+      (games.length === 1 ? " Spiel" : " Spiele") +
+      " für dieses Event ausgewählt.</p>" +
       '<button class="primary" data-lib="catalog">Event-Auswahl öffnen</button>' +
       (desk.Preparing
         ? '<p role="status">Die Regie bereitet Spiele vor …</p>'

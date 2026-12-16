@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#ff5539" />
+    <meta name="theme-color" content="#191225" />
     <title>Wheel of Zocken</title>
     <link rel="icon" href="/ui/mark.svg" />
     <link rel="stylesheet" href="/ui/style.css" />
@@ -18,8 +18,17 @@
       <div class="brand">
         <img src="/ui/mark.svg" alt="" /><b>Wheel of Zocken</b>
       </div>
+      <div
+        class="workspace"
+        role="group"
+        aria-label="Bereich"
+        hidden
+        id="workspace"
+      >
+        <button id="eventBtn" aria-pressed="true">Event</button>
+        <button id="libraryBtn" aria-pressed="false">Bibliothek</button>
+      </div>
       <button id="lanBtn" hidden>Virtuelles LAN</button>
-      <button id="libraryBtn" hidden>Bibliothek</button>
       <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
     </header>
@@ -37,7 +46,7 @@
         >
         <button id="lanAccept" class="primary">Event-LAN beitreten</button>
       </div>
-      <nav id="nav" hidden>
+      <nav id="nav" aria-label="Event" hidden>
         <button data-tab="live" class="selected">Live</button
         ><button data-tab="games">Spielarchiv</button
         ><button data-tab="players">Spieler & Punkte</button
@@ -348,15 +357,13 @@
         ><button id="lanStop" hidden>LAN verlassen</button>
       </div>
     </dialog>
-    <dialog id="library" aria-label="Bibliothek">
-      <div class="libHead">
-        <img src="/ui/mark.svg" alt="" width="34" />
-        <button data-lib="reload">Bibliothek</button>
+    <section id="library" aria-label="Bibliothek" hidden>
+      <nav class="libHead" aria-label="Bibliothek">
+        <button data-lib="reload">Spiele</button>
         <button data-lib="catalog" id="libCatalog">Event-Auswahl</button>
         <button data-lib="downloads">Downloads</button>
         <button data-lib="storage">Speicher</button>
-        <button id="libClose">Zurück zur LAN →</button>
-      </div>
+      </nav>
       <div class="libLayout">
         <div class="libRail">
           <input
@@ -378,7 +385,7 @@
           <div id="libContent"></div>
         </div>
       </div>
-    </dialog>
+    </section>
     <footer>
       <span>Wheel of Zocken · fun &amp; games</span
       ><button id="quit" hidden>Client beenden</button>

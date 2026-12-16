@@ -151,7 +151,7 @@ function render() {
   $("games").hidden = tab !== "games" || stage;
   $("players").hidden = (!stage && tab !== "players") || (stage && !v);
   document
-    .querySelectorAll("nav button")
+    .querySelectorAll("#nav button")
     .forEach((b) => b.classList.toggle("selected", b.dataset.tab === tab));
   $("mode").textContent = stage
     ? "BEAMER / LIVE"
@@ -279,7 +279,7 @@ function render() {
       players.length +
       ' SPIELER</span><span class="tag">' +
       (time === null
-        ? games.length + " SPIELE"
+        ? games.length + (games.length === 1 ? " SPIEL" : " SPIELE")
         : Math.floor(time / 60) +
           ":" +
           String(time % 60).padStart(2, "0") +
@@ -519,12 +519,12 @@ function wheel() {
       ctx.stroke();
     }
     ring(283, "#231634", 36);
-    ring(283, "#fff5e3", 23);
+    ring(283, "#473457", 23);
     for (let j = 0; j < 32; j++) {
       ctx.rotate(tau / 32);
       ctx.beginPath();
       ctx.arc(283, 0, 5, 0, tau);
-      ctx.fillStyle = j % 2 ? "#ff5539" : "#231634";
+      ctx.fillStyle = j % 2 ? "#ffa9d5" : "#e5ff66";
       ctx.fill();
     }
     ctx.rotate(wheelAngle);
@@ -532,10 +532,10 @@ function wheel() {
       const a = (j * tau) / n,
         b = ((j + 1) * tau) / n;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
+      if (n > 1) ctx.moveTo(0, 0);
       ctx.arc(0, 0, 269, a, b);
       ctx.closePath();
-      ctx.fillStyle = ["#e5ff66", "#ffa9d5", "#ff9055", "#fff5e3"][j % 4];
+      ctx.fillStyle = ["#e5ff66", "#ffa9d5", "#bba5ff", "#fff5e3"][j % 4];
       ctx.fill();
       ctx.strokeStyle = "#231634";
       ctx.lineWidth = 4;
@@ -544,11 +544,13 @@ function wheel() {
       const mid = (a + b) / 2;
       ctx.rotate(mid);
       ctx.translate(176, 0);
-      if (Math.sin(mid + wheelAngle) < 0) ctx.rotate(Math.PI);
+      if (n === 1) ctx.rotate(Math.PI / 2);
+      else if (Math.sin(mid + wheelAngle) < 0) ctx.rotate(Math.PI);
       ctx.fillStyle = "#231634";
-      ctx.font = "800 22px DM, sans-serif";
+      ctx.font =
+        n === 1 ? "800 32px DM, sans-serif" : "800 22px DM, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(names[j], 0, 7, 159);
+      ctx.fillText(names[j], 0, 7, n === 1 ? 290 : 159);
       ctx.restore();
     }
     ctx.restore();
