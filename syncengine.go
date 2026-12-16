@@ -71,6 +71,10 @@ func (p *preshare) configuration() (config.Configuration, error) {
 	wan := p.settings.Enabled
 	opt.GlobalAnnEnabled = wan
 	opt.LocalAnnEnabled = false
+	// Retry LAN peers promptly when the other machine is still binding its listener.
+	if !wan {
+		opt.ReconnectIntervalS = 5
+	}
 	opt.RelaysEnabled = wan
 	opt.NATEnabled = wan
 	// Syncthing 2.2.0 races on err when runStunForServer is cancelled
@@ -191,6 +195,9 @@ func (p *preshare) configuration() (config.Configuration, error) {
 			}
 			slices.Sort(d.Addresses)
 			d.Addresses = slices.Compact(d.Addresses)
+			if p.overlay.IsValid() {
+				d.AllowedNetworks = []string{"!" + p.overlay.String(), "0.0.0.0/0", "::/0"}
+			}
 			cfg.SetDevice(d)
 			f.Devices = append(f.Devices, config.FolderDeviceConfiguration{DeviceID: remote})
 		}

@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/syncthing/syncthing/lib/protocol"
 )
@@ -15,7 +16,24 @@ func TestNASPairing(t *testing.T) {
 	p, err := openPreshare(cache)
 	must(t, err)
 	must(t, p.identity())
-	t.Cleanup(p.stopLocked)
+	t.Cleanup(func() {
+		p.stopLocked()
+		if runtime.GOOS == "windows" {
+			// Windows may keep the scan directory open briefly after Stop.
+			// Limit retries to this test's own temporary cache.
+			until := time.Now().Add(5 * time.Second)
+			for {
+				err := os.RemoveAll(cache)
+				if err == nil {
+					return
+				}
+				if time.Now().After(until) {
+					t.Fatal(err)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+	})
 	data := []byte("event block")
 	id := hash(data)
 	h := &Host{storage: t.TempDir(), E: Event{ID: "event", Games: []Game{{Packages: map[string]Package{runtime.GOOS: {Chunks: []string{id}}}}}}}
@@ -32,6 +50,19 @@ func TestNASPairing(t *testing.T) {
 	d, _, ok := cfg.Device(device)
 	if !ok || strings.Join(d.Addresses, ",") != "tcp://192.168.10.11:22000" || cfg.Options.GlobalAnnEnabled || cfg.Options.RelaysEnabled {
 		t.Fatal("expected LAN only", d.Addresses)
+	}
+	// Do not reconfigure and tear down the folder while its first scan
+	// still holds a directory handle on Windows. Verify the actual block.
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		f, ok, e := p.engine.app.Internals.GlobalFileInfo(p.settings.NAS[0].Share.ID, id)
+		if e == nil && ok && f.Size == int64(len(data)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("NAS block not indexed: %v", e)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	req.Internet = true
 	must(t, p.configureNAS(h, req))

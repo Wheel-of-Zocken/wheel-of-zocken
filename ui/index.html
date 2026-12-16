@@ -11,12 +11,14 @@
     <script defer src="/ui/app.js"></script>
     <script defer src="/ui/preshare.js"></script>
     <script defer src="/ui/library.js"></script>
+    <script defer src="/ui/overlay.js"></script>
   </head>
   <body class="welcome">
     <header>
       <div class="brand">
         <img src="/ui/mark.svg" alt="" /><b>Wheel of Zocken</b>
       </div>
+      <button id="lanBtn" hidden>Virtuelles LAN</button>
       <button id="libraryBtn" hidden>Bibliothek</button>
       <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
@@ -27,6 +29,14 @@
       </div>
     </aside>
     <main>
+      <div class="lanJoin" id="lanOffer" hidden>
+        <span
+          >Die Regie lädt dich ins virtuelle LAN ein. Der Netzwerkhelfer
+          benötigt Administratorrechte. Nur in vertrauenswürdigen Gruppen
+          verbinden.</span
+        >
+        <button id="lanAccept" class="primary">Event-LAN beitreten</button>
+      </div>
       <nav id="nav" hidden>
         <button data-tab="live" class="selected">Live</button
         ><button data-tab="games">Spielarchiv</button
@@ -221,6 +231,121 @@
       </details>
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
+    <dialog id="lanPanel" aria-labelledby="lanTitle">
+      <div class="lanTop">
+        <span class="sectionLabel">EASYTIER / PRIVAT</span
+        ><button id="lanClose" aria-label="Schließen">✕</button>
+      </div>
+      <h2 id="lanTitle">Virtuelles LAN</h2>
+      <p id="lanNote" role="status"></p>
+      <div id="lanSetup">
+        <p>
+          Für Mitspieler außerhalb der Party. Spiele vorab über Syncthing laden.
+          Das virtuelle LAN ist nur für die Verbindung zum Event und zum Spielen
+          gedacht.
+        </p>
+        <p>
+          Der Netzwerkhelfer benötigt Administratorrechte, solange das LAN aktiv
+          ist. Verbinde dich nur mit vertrauenswürdigen Personen. Im virtuellen
+          LAN können auch andere freigegebene Dienste erreichbar sein.
+        </p>
+        <label id="lanCodeLabel"
+          >Persönlicher Einladungscode<input
+            autocomplete="off"
+            id="lanCode"
+            placeholder="woz-lan1.…"
+            spellcheck="false"
+        /></label>
+        <label id="lanInternetLabel"
+          ><input type="checkbox" id="lanInternet" checked /> Automatische
+          UDP-Portfreigabe für Internet-Gäste am Router anfragen</label
+        >
+      </div>
+      <div id="lanSession" hidden>
+        <div id="lanSummary"></div>
+        <div class="actions">
+          <button id="lanCopyIP">Meine IP kopieren</button
+          ><button id="lanUse" class="primary">Zum Event →</button>
+        </div>
+        <div id="lanGuests" hidden>
+          <h3>Person einladen</h3>
+          <p id="lanMap"></p>
+          <div id="lanPeople" class="actions"></div>
+          <form id="lanGrant">
+            <div class="lanPair">
+              <label
+                >Gerät oder Name<input
+                  required
+                  id="lanName"
+                  maxlength="40"
+                  placeholder="z. B. Mias PC" /></label
+              ><label
+                >Gültig für<select id="lanHours">
+                  <option value="4">4 Stunden</option>
+                  <option selected value="12">12 Stunden</option>
+                  <option value="24">24 Stunden</option>
+                </select></label
+              >
+            </div>
+            <details>
+              <summary>Eigene Internetadresse der Regie</summary>
+              <label
+                >Optional · öffentlicher Hostname oder IP mit Port<input
+                  id="lanEndpoint"
+                  placeholder="party.example.org:11010"
+                  spellcheck="false"
+              /></label>
+            </details>
+            <button id="lanInvite" class="primary">Einladung erstellen</button>
+          </form>
+          <div id="lanOutput" hidden>
+            <label
+              >Nur an diese Person senden<input readonly id="lanShare" /></label
+            ><button id="lanCopy">Code kopieren</button>
+          </div>
+        </div>
+        <h3>Verbindungen</h3>
+        <div id="lanStats"></div>
+      </div>
+      <details id="lanOptions">
+        <summary>Netzwerkeinstellungen</summary>
+        <label
+          ><input id="lanAuto" type="checkbox" checked /> LAN-Suche automatisch
+          über den virtuellen Adapter leiten</label
+        >
+        <p>
+          Während der Sitzung können auch andere UDP-Broadcasts im virtuellen
+          LAN ankommen. Der Standardweg ins Internet bleibt unverändert.
+        </p>
+        <label
+          ><input id="lanFast" type="checkbox" checked /> Route mit geringer
+          Latenz bevorzugen</label
+        >
+        <div class="lanPair">
+          <label
+            >MTU in Bytes<input
+              type="number"
+              id="lanMTU"
+              min="1280"
+              max="1400"
+              value="1360"
+          /></label>
+          <label
+            >Lokaler Port · UDP &amp; TCP<input
+              type="number"
+              id="lanPort"
+              min="1024"
+              max="65535"
+              value="11010"
+          /></label>
+        </div>
+        <button id="lanReinstall" hidden>Adapter neu einrichten</button>
+      </details>
+      <div class="actions">
+        <button id="lanStart" class="primary">Virtuelles LAN starten</button
+        ><button id="lanStop" hidden>LAN verlassen</button>
+      </div>
+    </dialog>
     <dialog id="library" aria-label="Bibliothek">
       <div class="libHead">
         <img src="/ui/mark.svg" alt="" width="34" />

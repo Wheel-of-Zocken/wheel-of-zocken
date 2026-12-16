@@ -107,17 +107,24 @@ func (h *Host) handler() http.Handler {
 			respond(w, View{ID: h.E.ID}, e)
 			return
 		}
-		respond(w, h.view(r.URL.Query().Get("platform"), h.E.Credentials[auth] != ""), e)
+		v := h.view(r.URL.Query().Get("platform"), h.E.Credentials[auth] != "")
+		if id := r.URL.Query().Get("lan"); id != "" && h.overlay != nil {
+			v.LANOffer = h.overlay.offer(id)
+		}
+		respond(w, v, e)
 	})
 	mux.HandleFunc("POST /join", func(w http.ResponseWriter, r *http.Request) {
-		var a struct{ Name, Credential string }
+		var a struct {
+			Name, Credential string
+			LANKey           []byte
+		}
 		if e := readBody(w, r, &a); e != nil {
 			respond(w, nil, e)
 			return
 		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		id, e := h.join(a.Name, a.Credential)
+		id, e := h.joinDevice(a.Name, a.Credential, a.LANKey)
 		respond(w, id, e)
 	})
 	mux.HandleFunc("/arcade", h.arcadeHTTP)
@@ -192,7 +199,10 @@ func normalizeHost(s string) (string, error) {
 	return "http://" + u.Host, nil
 }
 
-type Link struct{ Host, Name, Credential, ID, Event string }
+type Link struct {
+	Host, Name, Credential, ID, Event string
+	LANSecret                         [32]byte
+}
 type Status struct {
 	Have, Total int64
 	Ready       bool

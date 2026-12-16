@@ -35,6 +35,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	overlay      overlay
 	desktop      context.Context
 	projector    projector
 	internet     *preshare
@@ -60,6 +61,7 @@ func (a *App) hostEvent() error {
 		return e
 	}
 	h.transfer = a.internet
+	h.overlay = &a.overlay
 	a.host = h
 	go http.Serve(ln, h.handler())
 	go announce(context.Background())
@@ -70,6 +72,7 @@ func (a *App) local() http.Handler {
 	a.desktopRoutes(mux)
 	a.catalogRoutes(mux)
 	mux.HandleFunc("POST /nas", a.nasHandler)
+	mux.HandleFunc("POST /overlay", a.overlayHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)
 	mux.HandleFunc("POST /library/art/{id}", a.client.uploadArt)
 	mux.HandleFunc("GET /library/art/{id}/{kind}", a.client.serveArt)
@@ -106,8 +109,14 @@ func (a *App) local() http.Handler {
 		l := Link{Host: host, Name: in.Name, Credential: token(), Event: v.ID}
 		if old.Event == v.ID {
 			l.Credential = old.Credential
+			l.LANSecret = old.LANSecret
 		}
-		e = call("POST", host+"/join", "", map[string]string{"Name": in.Name, "Credential": l.Credential}, &l.ID)
+		pub, e := l.publicKey()
+		if e != nil {
+			respond(w, nil, e)
+			return
+		}
+		e = call("POST", host+"/join", "", map[string]any{"Name": in.Name, "Credential": l.Credential, "LANKey": pub}, &l.ID)
 		if e == nil {
 			e = saveJSON(filepath.Join(a.client.cache, "identity.json"), l)
 		}
@@ -129,7 +138,7 @@ func (a *App) local() http.Handler {
 			Desk                         *Desk
 			Hardware                     *Hardware
 			Compatibility                map[string]Compatibility
-			Host                         bool
+			Host, LANOffered             bool
 			LAN, Player, Platform, Error string
 			View                         *View
 			Status                       map[string]Status
@@ -151,13 +160,15 @@ func (a *App) local() http.Handler {
 		}
 		if l.ID != "" && (h == nil || out.View.ID == l.Event) {
 			var v View
-			e := call("GET", l.Host+"/event?platform="+runtime.GOOS, "", nil, &v)
+			e := call("GET", l.Host+"/event?platform="+runtime.GOOS+"&lan="+l.ID, "", nil, &v)
 			if e != nil {
 				out.Error = "Verbindung unterbrochen · " + e.Error()
 			} else if v.ID != l.Event {
 				out.Error = "Neues Event · bitte erneut beitreten"
 			} else {
 				out.Player = l.ID
+				out.LANOffered = len(v.LANOffer) > 0
+				v.LANOffer = nil
 				out.View = &v
 				c.mu.RLock()
 				out.Status = map[string]Status{}
@@ -326,6 +337,8 @@ func run() error {
 	a.stop = sync.OnceFunc(func() { defer close(stopped); _ = server.Shutdown(context.Background()) })
 	ctx, cleanup := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cleanup()
+	go a.overlay.watch(ctx.Done(), internet)
+	defer func() { a.overlay.mu.Lock(); defer a.overlay.mu.Unlock(); a.overlay.close() }()
 	go func() {
 		select {
 		case <-ctx.Done():

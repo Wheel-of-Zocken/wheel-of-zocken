@@ -3,3 +3,4 @@
 /event/
 /cache/
 *.test
+/overlay/target/

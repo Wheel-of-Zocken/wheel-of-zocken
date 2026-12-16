@@ -1,0 +1,21 @@
+[package]
+name = "woz-lan"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+easytier = { git = "https://github.com/EasyTier/EasyTier.git", rev = "8428a89d2dabc94c97d370ec607c6ca142473626", default-features = false, features = ["tun", "smoltcp", "wireguard", "websocket"] }
+serde_json = "1"
+serde = {version = "1", features = ["derive"]}
+tokio = { version = "1", features = ["rt-multi-thread"] }
+uuid = "1"
+anyhow = "1"
+rand = "0.8"
+base64 = "0.22"
+
+[profile.release]
+opt-level = 2
+strip = true
+[profile.dev]
+debug = 0
