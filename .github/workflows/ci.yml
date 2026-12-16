@@ -26,7 +26,7 @@ jobs:
       - run: go build .
   portable:
     needs: native
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os == 'darwin' && (matrix.arch == 'arm64' && 'macos-latest' || 'macos-26-intel') || 'ubuntu-latest' }}
     strategy:
       matrix:
         os: [windows, darwin, linux]

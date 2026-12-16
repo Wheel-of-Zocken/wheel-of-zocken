@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#141713" />
+    <meta name="theme-color" content="#ff5539" />
     <title>Wheel of Zocken</title>
     <link rel="icon" href="/ui/mark.svg" />
     <link rel="stylesheet" href="/ui/style.css" />
@@ -11,11 +11,12 @@
     <script defer src="/ui/app.js"></script>
     <script defer src="/ui/preshare.js"></script>
   </head>
-  <body>
+  <body class="welcome">
     <header>
       <div class="brand">
-        <img src="/ui/mark.svg" alt="" /><b>WHEEL OF ZOCKEN</b>
+        <img src="/ui/mark.svg" alt="" /><b>Wheel of Zocken</b>
       </div>
+      <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
     </header>
     <aside id="announcement" role="status" hidden>
@@ -34,18 +35,18 @@
         <div class="hero">
           <div class="heroText">
             <div class="kicker">
-              <b class="slash">//</b>
-              <span id="eyebrow">LAN PARTY CONTROLLER</span>
+              <b class="motto">fun &amp; games</b>
+              <span id="eyebrow"></span>
             </div>
-            <h1 id="title">WHEEL OF<br /><em>ZOCKEN.</em></h1>
+            <h1 id="title">WHEEL OF<br /><em>ZOCKEN</em></h1>
             <p id="subtitle">
               Ein Rad. Verdeckte Spiele. Jede Runde neue Teams.
             </p>
             <div id="heroInfo"></div>
           </div>
           <div class="instrument">
-            <div class="cross tl">+</div>
-            <div class="cross br">+</div>
+            <div class="cross tl">✦</div>
+            <div class="cross br">✷</div>
             <canvas
               id="wheel"
               width="640"
@@ -58,15 +59,14 @@
         </div>
         <div class="below" id="below">
           <article>
-            <div class="sectionLabel">VERBINDUNG</div>
-            <h2>LAN beitreten</h2>
+            <h2>LAN-Party beitreten</h2>
             <form id="joinForm">
               <label
                 >Spielername<input
                   id="name"
                   maxlength="32"
                   required
-                  placeholder="Dein Callsign"
+                  placeholder="Dein Spielername"
                   autocomplete="nickname" /></label
               ><label id="discovered" hidden
                 >LAN-Event<select id="events"></select
@@ -79,19 +79,10 @@
               /></label>
               <datalist id="addresses"></datalist>
               <div class="actions">
-                <button class="primary">Beitreten ↗</button
+                <button class="primary">Beitreten →</button
                 ><button type="button" id="find">LAN durchsuchen</button>
               </div>
             </form>
-          </article>
-          <article id="hostBox">
-            <div class="sectionLabel">MODERATION</div>
-            <h2>Event ausrichten</h2>
-            <p>
-              Öffne die Regie und bereite deine portablen PC-Spiele für die
-              LAN-Party vor.
-            </p>
-            <button id="hostBtn">Controller starten ↗</button>
           </article>
         </div>
         <div id="session" hidden>
@@ -141,13 +132,24 @@
         <div id="scores"></div>
       </section>
       <details id="internet" hidden>
-        <summary>Internet-Vorabladen</summary>
+        <summary>↓　Spiele vorab laden</summary>
         <article>
-          <p>Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Beide Geräte müssen dafür gleichzeitig online sein.</p>
+          <p>
+            Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Beide
+            Geräte müssen dafür gleichzeitig online sein.
+          </p>
           <button id="deviceCode">Eigenen Gerätecode anzeigen</button>
-          <div id="codeLabel" hidden><label>Zum Weitergeben <input id="shareCode" readonly /></label><button id="copyShare">Code kopieren</button></div>
-          <label>Code der Gegenstelle <input id="remoteCode" autocomplete="off" spellcheck="false" /></label>
-          <button id="makeOffer" hidden>Einladung für diesen Gerätecode erstellen</button>
+          <div id="codeLabel" hidden>
+            <label>Zum Weitergeben <input id="shareCode" readonly /></label
+            ><button id="copyShare">Code kopieren</button>
+          </div>
+          <label
+            >Code der Gegenstelle
+            <input id="remoteCode" autocomplete="off" spellcheck="false"
+          /></label>
+          <button id="makeOffer" hidden>
+            Einladung für diesen Gerätecode erstellen
+          </button>
           <button id="takeOffer">Einladung annehmen</button>
           <p id="shareFeedback" role="status"></p>
           <div id="shareStatus"></div>
@@ -157,7 +159,7 @@
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
     <footer>
-      <span>WHEEL OF ZOCKEN</span
+      <span>Wheel of Zocken · fun &amp; games</span
       ><button id="quit" hidden>Client beenden</button>
     </footer>
   </body>

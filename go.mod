@@ -3,8 +3,11 @@ module github.com/Wheel-of-Zocken/wheel-of-zocken
 go 1.26.2
 
 require (
+	github.com/ebitengine/purego v0.11.3
+	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 	github.com/libp2p/zeroconf/v2 v2.2.0
 	github.com/syncthing/syncthing v1.30.0-rc.1.0.20261208095134-4c7658921531
+	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
 )
 
 require (
@@ -20,7 +23,6 @@ require (
 	github.com/ccding/go-stun v0.1.6 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/ebitengine/purego v0.11.2 // indirect
 	github.com/go-asn1-ber/asn1-ber v1.5.8 // indirect
 	github.com/go-ldap/ldap/v3 v3.4.15 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
@@ -30,6 +32,7 @@ require (
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
 	github.com/jackpal/gateway v1.2.0 // indirect
 	github.com/jackpal/go-nat-pmp v1.1.0 // indirect
+	github.com/jchv/go-winloader v0.0.0-20250406163304-c1995be93bd1 // indirect
 	github.com/jmoiron/sqlx v1.4.0 // indirect
 	github.com/julienschmidt/httprouter v1.3.0 // indirect
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51 // indirect
