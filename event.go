@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -39,7 +38,7 @@ type Player struct {
 }
 type Event struct {
 	LANKeys                map[string][]byte `json:",omitempty"`
-	Prize, DemoSeconds     int
+	Prize                  int
 	MatchStart             int64
 	Revision               int64
 	Server                 string
@@ -59,6 +58,7 @@ type Event struct {
 type Host struct {
 	match            *matchServer
 	matchError       string
+	matchTrace       *launchTrace
 	overlay          *overlay
 	catalog          []Game
 	preparing        bool
@@ -68,7 +68,6 @@ type Host struct {
 	dir, storage     string
 	transfer         *preshare
 	archives         map[string]*lanArchive
-	arcade           Arena
 }
 type Action struct {
 	Op, Name, ID, Scheme                                string
@@ -110,19 +109,12 @@ func loadHost(dir, storage string) (*Host, error) {
 				}
 			}
 		}
-		for i := range h.E.Games {
-			g := &h.E.Games[i]
-			if (g.Name == "Signaljagd" || g.Name == "Codeknacker") && g.Requirements == "Browser · Maus oder Touch · 128 MB freier RAM" && g.Packages["web"].Runner == "web" && g.Minimum == nil {
-				g.Requirements = demoRequirements
-				g.Minimum = demoMinimum()
-			}
-		}
 		return h, h.loadCatalog()
 	}
 	if !os.IsNotExist(e) {
 		return nil, e
 	}
-	h.E = Event{ID: token(), Phase: "lobby", Scheme: "flat", Round: 1, Seen: map[string]bool{}, Credentials: map[string]string{}}
+	h.E = Event{ID: token(), Phase: "lobby", Scheme: "rising", Round: 1, Seen: map[string]bool{}, Credentials: map[string]string{}}
 	if err := h.loadCatalog(); err != nil {
 		return nil, err
 	}
@@ -200,7 +192,7 @@ func (h *Host) joinDevice(name, credential string, pub []byte) (string, error) {
 }
 func (h *Host) act(a Action) error {
 	if h.preparing {
-		return errors.New("Spielarchiv wird vorbereitet")
+		return errors.New("Eventspiele werden vorbereitet")
 	}
 	if a.Revision != nil && *a.Revision != h.E.Revision {
 		return errors.New("Event hat sich geändert. Bitte erneut prüfen.")
@@ -291,13 +283,11 @@ func (h *Host) act(a Action) error {
 		}
 		return h.moderate(a)
 	})
-	if err == nil && (a.Op == "match" || a.Op == "restartMatch" || a.Op == "abortMatch" || a.Op == "cancelRound") {
-		h.arcade = Arena{Turn: h.arcade.Turn + 1}
-	}
 	return err
 }
 
 type Card struct {
+	Mods                          *Package `json:",omitempty"`
 	Minimum                       *Minimum `json:",omitempty"`
 	Available                     *bool    `json:",omitempty"`
 	SourceURL                     string   `json:",omitempty"`
@@ -307,43 +297,49 @@ type Card struct {
 	Packages                      map[string]Package `json:",omitempty"`
 }
 type View struct {
-	PropServer                  bool   `json:",omitempty"`
-	LANOffer                    []byte `json:",omitempty"`
-	MatchStart                  int64
-	Prize, DemoSeconds          int
-	Revision                    int64
-	Server                      string
-	LateJoin                    bool
-	PausedMS                    int64
-	PracticeSeconds, Award      int
-	ID, Phase, Scheme, Selected string
-	Round, Winner               int
-	Start, Until, Now           int64
-	Players                     []Player
-	Games                       []Card
+	RemainingRounds, RemainingPoints int
+	ManagedServer                    bool   `json:",omitempty"`
+	LANOffer                         []byte `json:",omitempty"`
+	MatchStart                       int64
+	Prize                            int
+	Revision                         int64
+	Server                           string
+	LateJoin                         bool
+	PausedMS                         int64
+	PracticeSeconds, Award           int
+	ID, Phase, Scheme, Selected      string
+	Round, Winner                    int
+	Start, Until, Now                int64
+	Players                          []Player
+	Games                            []Card
 }
 
+func (g Game) requirementsCard(platform string) Card {
+	c := Card{Alias: g.Alias, Requirements: g.Requirements}
+	if platform != "" {
+		key := platform
+		if _, ok := g.Packages[key]; !ok {
+			key = "web"
+		}
+		_, available := g.Packages[key]
+		c.Available = &available
+		if m, ok := g.Minimum[key]; ok {
+			c.Minimum = &m
+		}
+	}
+	return c
+}
 func (h *Host) view(platform string, member bool) View {
 	e := h.E
 	v := View{MatchStart: e.MatchStart,
-		Prize: e.Prize, DemoSeconds: e.DemoSeconds, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
+		Prize: e.Prize, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
+	v.RemainingRounds, v.RemainingPoints = e.remainingPool()
 	if h.match != nil && h.match.ready && h.match.alias == e.Selected {
-		v.Server = net.JoinHostPort(lanAddress(), "27015")
-		v.PropServer = true
+		v.Server = h.match.address
+		v.ManagedServer = true
 	}
 	for _, g := range e.Games {
-		c := Card{Alias: g.Alias, Requirements: g.Requirements}
-		if platform != "" {
-			key := platform
-			if _, ok := g.Packages[key]; !ok {
-				key = "web"
-			}
-			_, available := g.Packages[key]
-			c.Available = &available
-			if m, ok := g.Minimum[key]; ok {
-				c.Minimum = &m
-			}
-		}
+		c := g.requirementsCard(platform)
 		seen := e.Seen[g.Alias]
 		if seen {
 			c.SourceURL = g.SourceURL
@@ -358,12 +354,17 @@ func (h *Host) view(platform string, member bool) View {
 			c.MaxPerTeam = g.MaxPerTeam
 		}
 		if member {
+			if seen {
+				c.Mods = g.Mods
+			}
 			p, ok := g.Packages[platform]
 			if !ok {
 				p, ok = g.Packages["web"]
 			}
 			if ok {
 				if !seen {
+					p.Mode = ""
+					p.Profile = nil
 					p.Entry = ""
 					p.Runner = ""
 					p.Key = nil

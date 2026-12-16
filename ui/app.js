@@ -106,7 +106,7 @@ function formatBytes(n) {
 const fitLabels = {
   pass: "Erfüllt",
   fail: "Nicht erfüllt",
-  unknown: "Manuell prüfen",
+  unknown: "Prüfung offen",
 };
 function hardwareCard(result) {
   if (!result) return "";
@@ -122,11 +122,143 @@ function hardwareCard(result) {
         esc(c.Label) +
         "</b> · " +
         esc(c.Detail) +
-        " <small>(" +
-        fitLabels[c.State] +
-        ")</small></li>",
+        (c.State === "unknown" && result.Checks.length === 1
+          ? ""
+          : ' <small class="' +
+            esc(c.State) +
+            '">(' +
+            (c.State === "unknown" ? "Manuell prüfen" : fitLabels[c.State]) +
+            ")</small>") +
+        "</li>",
     ).join("") +
     "</ul></div>"
+  );
+}
+function renderCompatibility(games) {
+  const hw = local.Hardware,
+    checks = local.Compatibility || {};
+  const panel = $("libChecks");
+  if (panel.hidden) return;
+  $("rig").hidden = !hw;
+  if (hw) {
+    const memory = (n) =>
+      n
+        ? (n / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 }) +
+          " GB"
+        : "";
+    const field = (title, value) =>
+      "<div><dt>" +
+      esc(title) +
+      "</dt><dd>" +
+      esc(value || "Nicht erkannt") +
+      "</dd></div>";
+    const system =
+      { linux: "Linux", darwin: "macOS", windows: "Windows" }[local.Platform] ||
+      local.Platform;
+    const arch = { amd64: "x64", arm64: "ARM64" }[hw.Arch] || hw.Arch;
+    changed(
+      "rigSpecs",
+      field("System", [system, arch].filter(Boolean).join(" ")) +
+        field("Prozessor", hw.CPU?.replace(/\s+\d+-Core Processor$/, "")) +
+        field(
+          hw.RAMLowerBound ? "Nutzbarer RAM" : "Arbeitsspeicher",
+          memory(hw.RAMMiB),
+        ) +
+        (hw.GPUs?.map((g) =>
+          field(
+            "Grafikkarte",
+            g.Name + (g.VRAMMiB ? " · " + memory(g.VRAMMiB) + " VRAM" : ""),
+          ),
+        ).join("") || field("Grafikkarte", hw.VulkanGPU)),
+    );
+  }
+  if (!panel.dataset.alias) return;
+  changed(
+    "cards",
+    games
+      .filter((g) => g.Alias === panel.dataset.alias)
+      .map((card) => {
+        const privateGame =
+          local.Host &&
+          local.Desk?.Catalog?.find((g) => g.Alias === card.Alias);
+        const x = privateGame
+          ? {
+              ...card,
+              ...local.Desk.Games.find((g) => g.Alias === card.Alias),
+              ...privateGame,
+            }
+          : card;
+        const s = local.Status?.[x.Alias];
+        return (
+          '<article class="card"><div class="checkHeading">' +
+          (x.Cover
+            ? '<img alt="Spielcover" src="' + esc(x.Cover) + '">'
+            : '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>') +
+          "<div><h2>" +
+          esc(x.Name || x.Alias) +
+          "</h2>" +
+          (privateGame
+            ? '<div class="meta">' +
+              esc(card.Alias) +
+              (card.Name ? " · Enthüllt" : " · Nur für die Regie") +
+              "</div>"
+            : "") +
+          "</div></div><p>" +
+          esc(x.Requirements) +
+          "</p>" +
+          hardwareCard(checks[x.Alias]) +
+          (x.Name && /^https:\/\//i.test(x.SourceURL || "")
+            ? '<a rel="noopener noreferrer" target="_blank" href="' +
+              esc(x.SourceURL) +
+              '">Herstellerangaben ↗</a>'
+            : "") +
+          (x.Name
+            ? "<p>" +
+              esc(x.Rules) +
+              '</p><div class="meta">' +
+              x.Teams +
+              " Teams · " +
+              x.MinPerTeam +
+              "–" +
+              x.MaxPerTeam +
+              " Spieler je Team</div>"
+            : "") +
+          (s
+            ? '<progress max="' +
+              (s.Total || 1) +
+              '" value="' +
+              s.Have +
+              '"></progress><div class="meta">' +
+              esc(
+                s.Error ||
+                  (s.Ready
+                    ? "STARTBEREIT"
+                    : s.Have === s.Total
+                      ? card.Name
+                        ? "WIRD ENTPACKT"
+                        : "VERSCHLÜSSELT IM CACHE"
+                      : "LÄDT"),
+              ) +
+              (s.Total
+                ? " · " +
+                  Math.floor((100 * s.Have) / s.Total) +
+                  " % · " +
+                  formatBytes(s.Have) +
+                  " / " +
+                  formatBytes(s.Total)
+                : "") +
+              "</div>"
+            : "") +
+          (privateGame?.Playable ? playPanel(privateGame, true) : "") +
+          (card.Name && s
+            ? '<button class="manageGame" data-library="' +
+              esc(x.Alias) +
+              '">Spiel verwalten</button>'
+            : "") +
+          "</article>"
+        );
+      })
+      .join(""),
   );
 }
 function render() {
@@ -148,10 +280,10 @@ function render() {
   $("makeOffer").hidden = !local.Host;
   $("nav").hidden = !v || stage;
   $("live").hidden = tab !== "live" && !stage;
-  $("games").hidden = tab !== "games" || stage;
+  if (!stage) renderCompatibility(games);
   $("players").hidden = (!stage && tab !== "players") || (stage && !v);
   document
-    .querySelectorAll("nav button")
+    .querySelectorAll("#nav button")
     .forEach((b) => b.classList.toggle("selected", b.dataset.tab === tab));
   $("mode").textContent = stage
     ? "BEAMER / LIVE"
@@ -279,7 +411,7 @@ function render() {
       players.length +
       ' SPIELER</span><span class="tag">' +
       (time === null
-        ? games.length + " SPIELE"
+        ? games.length + (games.length === 1 ? " SPIEL" : " SPIELE")
         : Math.floor(time / 60) +
           ":" +
           String(time % 60).padStart(2, "0") +
@@ -299,7 +431,7 @@ function render() {
           (s?.Ready ? "" : "disabled") +
           ">" +
           (s?.Ready
-            ? v.PropServer
+            ? v.ManagedServer
               ? "Server beitreten ↗"
               : "Spiel starten ↗"
             : esc(s?.Error || "Spiel wird vorbereitet …")) +
@@ -365,111 +497,21 @@ function render() {
         .join("") ||
         "<p>Die Spieler können jetzt über die LAN-Adresse beitreten.</p>"),
   );
-  const hw = local.Hardware,
-    checks = local.Compatibility || {};
-  const passed = games.filter((g) => checks[g.Alias]?.State === "pass").length;
-  const failed = games.filter((g) => checks[g.Alias]?.State === "fail").length;
-  const summary =
-    passed +
-    " von " +
-    games.length +
-    " passend · " +
-    failed +
-    " zu niedrig / inkompatibel · " +
-    (games.length - passed - failed) +
-    " offen";
-  $("rig").textContent = hw
-    ? [
-        summary,
-        local.Platform + " / " + hw.Arch,
-        hw.CPU || "CPU unbekannt",
-        hw.MHz ? hw.MHz + " MHz" : null,
-        hw.RAMMiB
-          ? hw.RAMMiB + " MiB " + (hw.RAMLowerBound ? "nutzbarer RAM" : "RAM")
-          : "RAM unbekannt",
-        ...(hw.GPUs?.length
-          ? hw.GPUs.map(
-              (g) =>
-                g.Name + (g.VRAMMiB ? " · " + g.VRAMMiB + " MiB VRAM" : ""),
-            )
-          : ["GPU unbekannt"]),
-      ]
-        .filter(Boolean)
-        .join("  |  ")
-    : "Hardware wird ermittelt …";
-  if (!stage)
-    document.querySelector('[data-tab="games"]').textContent = hw
-      ? "Spielarchiv · " + passed + "/" + games.length + " passend"
-      : "Spielarchiv";
-  changed(
-    "cards",
-    games
-      .map((x) => {
-        const s = local.Status?.[x.Alias];
-        return (
-          '<article class="card">' +
-          (x.Cover
-            ? '<img alt="Spielcover" src="' + esc(x.Cover) + '">'
-            : '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>') +
-          "<h2>" +
-          esc(x.Name || x.Alias) +
-          "</h2><p>" +
-          esc(x.Requirements) +
-          "</p>" +
-          hardwareCard(checks[x.Alias]) +
-          (x.Name && /^https:\/\//i.test(x.SourceURL || "")
-            ? '<a rel="noopener noreferrer" target="_blank" href="' +
-              esc(x.SourceURL) +
-              '">Herstellerangaben ↗</a>'
-            : "") +
-          (x.Name
-            ? "<p>" +
-              esc(x.Rules) +
-              '</p><div class="meta">' +
-              x.Teams +
-              " Teams · " +
-              x.MinPerTeam +
-              "–" +
-              x.MaxPerTeam +
-              " Spieler je Team</div>"
-            : "") +
-          (s
-            ? '<progress max="' +
-              (s.Total || 1) +
-              '" value="' +
-              s.Have +
-              '"></progress><div class="meta">' +
-              esc(
-                s.Error ||
-                  (s.Ready
-                    ? "STARTBEREIT"
-                    : s.Have === s.Total
-                      ? x.Name
-                        ? "WIRD ENTPACKT"
-                        : "VERSCHLÜSSELT IM CACHE"
-                      : "LÄDT"),
-              ) +
-              (s.Total
-                ? " · " +
-                  Math.floor((100 * s.Have) / s.Total) +
-                  " % · " +
-                  formatBytes(s.Have) +
-                  " / " +
-                  formatBytes(s.Total)
-                : "") +
-              "</div>"
-            : "") +
-          (x.Name && s
-            ? '<button class="manageGame" data-library="' +
-              esc(x.Alias) +
-              '">Spiel verwalten</button>'
-            : "") +
-          "</article>"
-        );
-      })
-      .join(""),
-  );
   if (phase === "winner" && !win) return;
+  changed(
+    "pool",
+    v.RemainingPoints == null
+      ? ""
+      : "<strong>" +
+          v.RemainingPoints +
+          (v.RemainingPoints === 1 ? " Punkt" : " Punkte") +
+          "</strong> noch pro Spieler zu gewinnen<small>" +
+          scoringNames[v.Scheme] +
+          " · " +
+          v.RemainingRounds +
+          (v.RemainingRounds === 1 ? " offene Runde" : " offene Runden") +
+          "</small>",
+  );
   changed(
     "scores",
     [...players]
@@ -504,7 +546,14 @@ function wheel() {
       Math.max(0, (Date.now() + offset - v.Start) / (v.Until - v.Start)),
     );
   wheelAngle = end * (1 - Math.pow(1 - progress, 3));
-  const key = names.join("|") + ":" + wheelAngle.toFixed(5);
+  const labels = names.map(
+    (name) =>
+      (!stage &&
+        local.Host &&
+        local.Desk?.Catalog?.find((g) => g.Alias === name)?.Name) ||
+      name,
+  );
+  const key = labels.join("|") + ":" + wheelAngle.toFixed(5);
   if (wheelFrame !== key) {
     wheelFrame = key;
     ctx.clearRect(0, 0, 640, 640);
@@ -519,12 +568,12 @@ function wheel() {
       ctx.stroke();
     }
     ring(283, "#231634", 36);
-    ring(283, "#fff5e3", 23);
+    ring(283, "#473457", 23);
     for (let j = 0; j < 32; j++) {
       ctx.rotate(tau / 32);
       ctx.beginPath();
       ctx.arc(283, 0, 5, 0, tau);
-      ctx.fillStyle = j % 2 ? "#ff5539" : "#231634";
+      ctx.fillStyle = j % 2 ? "#ffa9d5" : "#e5ff66";
       ctx.fill();
     }
     ctx.rotate(wheelAngle);
@@ -532,10 +581,10 @@ function wheel() {
       const a = (j * tau) / n,
         b = ((j + 1) * tau) / n;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
+      if (n > 1) ctx.moveTo(0, 0);
       ctx.arc(0, 0, 269, a, b);
       ctx.closePath();
-      ctx.fillStyle = ["#e5ff66", "#ffa9d5", "#ff9055", "#fff5e3"][j % 4];
+      ctx.fillStyle = ["#e5ff66", "#ffa9d5", "#bba5ff", "#fff5e3"][j % 4];
       ctx.fill();
       ctx.strokeStyle = "#231634";
       ctx.lineWidth = 4;
@@ -544,11 +593,13 @@ function wheel() {
       const mid = (a + b) / 2;
       ctx.rotate(mid);
       ctx.translate(176, 0);
-      if (Math.sin(mid + wheelAngle) < 0) ctx.rotate(Math.PI);
+      if (n === 1) ctx.rotate(Math.PI / 2);
+      else if (Math.sin(mid + wheelAngle) < 0) ctx.rotate(Math.PI);
       ctx.fillStyle = "#231634";
-      ctx.font = "800 22px DM, sans-serif";
+      ctx.font =
+        n === 1 ? "800 32px DM, sans-serif" : "800 22px DM, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(names[j], 0, 7, 159);
+      ctx.fillText(labels[j], 0, 7, n === 1 ? 290 : 159);
       ctx.restore();
     }
     ctx.restore();
@@ -582,6 +633,7 @@ async function refresh() {
     local = stage ? { View: await request("/event") } : await request("/local");
     if (local.View) offset = local.View.Now - (before + Date.now()) / 2;
     render();
+    updateFreePlay();
     if (local.Error) note(local.Error);
     else if (Date.now() - notified > 6500) note("");
   } catch (e) {
@@ -686,6 +738,7 @@ document.addEventListener("click", async (e) => {
   if (d.tab) {
     tab = d.tab;
     render();
+    updateFreePlay();
   }
   if (d.ask && !(await ask(d.ask))) return;
   if (d.op)
@@ -706,23 +759,6 @@ document.addEventListener("click", async (e) => {
     if (name) safe(() => act("rename", { ID: d.rename, Name: name }));
   }
 });
-$("quit").hidden = stage;
-$("quit").onclick = async () => {
-  if (
-    !(await ask(
-      local.Host
-        ? "Controller beenden? Der Eventstand wird beim nächsten Start fortgesetzt."
-        : "Client beenden?",
-    ))
-  )
-    return;
-  await request("/quit", {});
-  document.body.replaceChildren(
-    Object.assign(document.createElement("h2"), {
-      textContent: "Client beendet. Dieses Fenster kann geschlossen werden.",
-    }),
-  );
-};
 // WKWebView does not supply JavaScript prompt panels by default.
 function ask(message, value) {
   return new Promise((resolve) => {

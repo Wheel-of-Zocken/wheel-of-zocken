@@ -2,7 +2,7 @@ package main
 
 import (
 	"archive/zip"
-
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -15,11 +15,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 const chunkSize = 2 << 20
 
 type Package struct {
+	Profile *LaunchProfile `json:",omitempty"`
+	// Mode separates local launch settings, saves and statistics for variants
+	// that reference exactly the same encrypted archives.
+	Mode          string   `json:",omitempty"`
 	Runtime       *Package `json:",omitempty"`
 	Chunks        []string
 	Bytes         int64
@@ -35,9 +41,13 @@ type Game struct {
 	Teams, MinPerTeam, MaxPerTeam                   int
 	Packages                                        map[string]Package
 }
-type Source struct{ Directory, Entry, Runner string }
+type Source struct {
+	Directory, Entry, Runner string
+	Profile                  *LaunchProfile
+}
 type Recipe struct {
-	PropHunt                                        bool
+	Base, ServerDirectory                           string
+	Profile                                         *LaunchProfile
 	Minimum                                         map[string]Minimum
 	SourceURL                                       string
 	Alias, Name, Requirements, Rules, Cover, Poster string
@@ -86,18 +96,39 @@ func gcm(key []byte) (cipher.AEAD, error) {
 	}
 	return cipher.NewGCM(b)
 }
+
+// Retain ZIP's per-file index for random access during verify and repair.
+// Register codecs on each archive, never on the process-wide ZIP registry.
+var encodeGameFile = zstd.ZipCompressor(zstd.WithEncoderLevel(zstd.SpeedBetterCompression), zstd.WithEncoderConcurrency(1), zstd.WithZeroFrames(true))
+var decodeGameFile = zstd.ZipDecompressor(zstd.WithDecoderMaxMemory(128 << 20))
+
+func gameArchive(reader io.ReaderAt, size int64) (*zip.Reader, error) {
+	z, err := zip.NewReader(reader, size)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range z.File {
+		if f.Method != zstd.ZipMethodWinZip {
+			return nil, fmt.Errorf("Nur Zstandard-Spielpakete werden unterstützt. Bitte die Sammlung neu packen.")
+		}
+	}
+	z.RegisterDecompressor(zstd.ZipMethodWinZip, decodeGameFile)
+	return z, nil
+}
+
 func pack(src fs.FS, entry, storage string) (Package, error) {
 	p := Package{Key: randomBytes(32), Entry: entry}
 	if st, e := fs.Stat(src, entry); entry != "" && (e != nil || !st.Mode().IsRegular()) {
 		return p, fmt.Errorf("Startdatei fehlt: %s", entry)
 	}
-	tmp, e := os.CreateTemp("", "woz-*.zip")
+	tmp, e := os.CreateTemp("", "zockrad-*.zip")
 	if e != nil {
 		return p, e
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	z := zip.NewWriter(tmp)
+	z.RegisterCompressor(zstd.ZipMethodWinZip, encodeGameFile)
 	e = fs.WalkDir(src, ".", func(path string, d fs.DirEntry, e error) error {
 		if e != nil || d.IsDir() {
 			return e
@@ -114,10 +145,7 @@ func pack(src fs.FS, entry, storage string) (Package, error) {
 			return e
 		}
 		h.Name = path
-		h.Method = zip.Deflate
-		if strings.HasPrefix(path, ".woz-runtime/") {
-			h.Method = zip.Store
-		}
+		h.Method = zstd.ZipMethodWinZip
 		w, e := z.CreateHeader(h)
 		if e != nil {
 			return e
@@ -162,6 +190,9 @@ func pack(src fs.FS, entry, storage string) (Package, error) {
 }
 func validID(s string) bool { _, e := hex.DecodeString(s); return len(s) == 64 && e == nil }
 func install(p Package, cache, target string) error {
+	return installWithExtra(context.Background(), nil, p, cache, target, nil)
+}
+func installWithExtra(ctx context.Context, trace *launchTrace, p Package, cache, target string, extra *Package) error {
 	if !fs.ValidPath(p.Entry) || !filepath.IsLocal(filepath.FromSlash(p.Entry)) {
 		return fmt.Errorf("Ungültige Startdatei")
 	}
@@ -171,21 +202,26 @@ func install(p Package, cache, target string) error {
 	}
 	defer os.RemoveAll(dir)
 	if p.Shared != nil {
-		if e = extract(*p.Shared, cache, dir); e != nil {
+		if e = extract(ctx, trace, "Basisdateien", *p.Shared, cache, dir); e != nil {
 			return e
 		}
 	}
 	if len(p.Chunks) > 0 {
-		if e = extract(p, cache, dir); e != nil {
+		if e = extract(ctx, trace, "Plattformdateien", p, cache, dir); e != nil {
 			return e
 		}
 	}
 	if p.Runtime != nil {
-		if e = extract(*p.Runtime, cache, dir); e != nil {
+		if e = extract(ctx, trace, "Laufzeitarchiv", *p.Runtime, cache, dir); e != nil {
 			return e
 		}
-		if e = expandRuntime(dir, p.Runner); e != nil {
+		if e = expandRuntimeContext(ctx, trace, dir, p.Runner); e != nil {
 			return e
+		}
+	}
+	if extra != nil {
+		if err := extract(ctx, trace, "Serverzusätze", *extra, cache, dir); err != nil {
+			return err
 		}
 	}
 	path := filepath.Join(dir, filepath.FromSlash(p.Entry))
@@ -194,16 +230,24 @@ func install(p Package, cache, target string) error {
 	}
 	return os.Rename(dir, target)
 }
-func extract(p Package, cache, dir string) error {
+func extract(ctx context.Context, trace *launchTrace, label string, p Package, cache, dir string) error {
 	reader, e := newBlockReader(p, cache)
 	if e != nil {
 		return e
 	}
-	z, e := zip.NewReader(reader, reader.size)
+	z, e := gameArchive(reader, reader.size)
 	if e != nil {
 		return e
 	}
+	trace.step(label + " entschlüsseln und entpacken")
+	meter := unpackProgress{ctx: ctx, trace: trace}
 	for _, f := range z.File {
+		meter.total += int64(f.UncompressedSize64)
+	}
+	for _, f := range z.File {
+		if err := meter.advance(0, f.Name); err != nil {
+			return err
+		}
 		rel := filepath.FromSlash(f.Name)
 		if !fs.ValidPath(f.Name) || !filepath.IsLocal(rel) || strings.Contains(f.Name, "\\") || !f.Mode().IsRegular() {
 			return fmt.Errorf("Ungültiger Archivpfad")
@@ -222,7 +266,11 @@ func extract(p Package, cache, dir string) error {
 			if e != nil {
 				return e
 			}
-			_, e = io.Copy(w, r)
+			var dst io.Writer = w
+			if trace != nil {
+				dst = io.MultiWriter(w, &meter)
+			}
+			_, e = io.Copy(dst, r)
 			ce := w.Close()
 			if e != nil {
 				return e
@@ -241,34 +289,4 @@ func extract(p Package, cache, dir string) error {
 		}
 	}
 	return nil
-}
-
-const demoRequirements = "Aktueller Browser · 128 MiB RAM"
-
-func demoMinimum() map[string]Minimum {
-	return map[string]Minimum{"web": {CPUAny: true, GPUAny: true, RAMMiB: 128}}
-}
-func demoGames(storage string) ([]Game, error) {
-	games := []Game{
-		{Alias: "vicious-rabbit", Name: "Signaljagd", Requirements: demoRequirements, Rules: "Öffnet die Arena. Klickt das aktive Radarfeld vor dem anderen Team an. Vergleicht nach Ablauf der Spielzeit eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32},
-		{Alias: "velvet-viper", Name: "Codeknacker", Requirements: demoRequirements, Rules: "Löst die angezeigte Zahlenfolge. Das erste Team mit der richtigen Antwort knackt den Code. Vergleicht nach Ablauf der Spielzeit eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32}}
-	for i, slug := range []string{"signal", "code"} {
-		cover, e := assets.ReadFile("demo/" + slug + "/cover.svg")
-		if e != nil {
-			return nil, e
-		}
-		games[i].Minimum = demoMinimum()
-		games[i].Cover = imageURI(cover, "image/svg+xml")
-		src, _ := fs.Sub(assets, "demo/"+slug)
-		p, e := pack(src, "index.html", storage)
-		if e != nil {
-			return nil, e
-		}
-		p.Runner = "web"
-		games[i].Packages = map[string]Package{"web": p}
-	}
-	if pick(2) == 1 {
-		games[0].Alias, games[1].Alias = games[1].Alias, games[0].Alias
-	}
-	return games, nil
 }

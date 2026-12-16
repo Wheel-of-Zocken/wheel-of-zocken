@@ -27,17 +27,33 @@ function numberInput(id, label, value, min, max) {
     '" required></label>'
   );
 }
+const scoringNames = { rising: "Steigende Punkte", flat: "1 Punkt pro Sieg" };
+function scoringSelect(id, scheme) {
+  return (
+    '<label>Punktesystem<select id="' +
+    id +
+    '">' +
+    Object.entries(scoringNames)
+      .map(
+        ([key, label]) =>
+          '<option value="' +
+          key +
+          '"' +
+          (key === scheme ? " selected" : "") +
+          ">" +
+          label +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
 function liveControls(phase, g, games, win) {
   let html = "";
   if (phase === "lobby") {
     if (!games.length)
-      return '<p>Wähle eine Spielsammlung in der Regie.</p><button data-tab="desk">Spielarchiv vorbereiten</button>';
-    html +=
-      '<label>Punktesystem<select id="scheme"><option value="flat" ' +
-      (v.Scheme === "flat" ? "selected" : "") +
-      '>1 Sieg · 1 Punkt</option><option value="rising" ' +
-      (v.Scheme === "rising" ? "selected" : "") +
-      ">Schlag den Star · steigende Punkte</option></select></label>";
+      return '<p>Wähle eine Spielsammlung in der Regie.</p><button data-tab="desk">Eventspiele vorbereiten</button>';
+    html += scoringSelect("scheme", v.Scheme);
     html += '<button class="primary" data-op="spin">Rad drehen ↗</button>';
   }
   if (phase === "spin") html += opButton("cancelRound", "Auslosung abbrechen");
@@ -73,11 +89,7 @@ function liveControls(phase, g, games, win) {
       ).join("");
     html +=
       '<div class="actions">' +
-      opButton(
-        "restartMatch",
-        "Match neu starten",
-        "Match neu starten und das laufende Demo-Ergebnis verwerfen?",
-      ) +
+      opButton("restartMatch", "Match neu starten", "Match neu starten?") +
       opButton(
         "abortMatch",
         "Match abbrechen",
@@ -142,6 +154,7 @@ function showDesk(view) {
   }
   $("desk").hidden = !host || tab !== "desk";
   if (!host || tab !== "desk") return;
+  showTrials(local.Desk);
   const desk = local.Desk,
     games = desk.Games || [],
     phase = view.Phase;
@@ -149,7 +162,8 @@ function showDesk(view) {
     "libraryEditor",
     "<p>" +
       games.length +
-      " Spiele für dieses Event ausgewählt.</p>" +
+      (games.length === 1 ? " Spiel" : " Spiele") +
+      " für dieses Event ausgewählt.</p>" +
       '<button class="primary" data-lib="catalog">Event-Auswahl öffnen</button>' +
       (desk.Preparing
         ? '<p role="status">Die Regie bereitet Spiele vor …</p>'
@@ -172,11 +186,7 @@ function showDesk(view) {
     (phase === "winner"
       ? ""
       : '<button data-edit="round">Rundennummer setzen</button>') +
-    '<label>Wertung<select id="deskScheme"><option value="flat" ' +
-    (view.Scheme === "flat" ? "selected" : "") +
-    '>1 Punkt pro Sieg</option><option value="rising" ' +
-    (view.Scheme === "rising" ? "selected" : "") +
-    ">Punkte nach Rundennummer</option></select></label>" +
+    scoringSelect("deskScheme", view.Scheme) +
     '<label><input class="inlineCheck" type="checkbox" id="lateJoin" ' +
     (view.LateJoin ? "checked" : "") +
     "> Beitritt während der Runde auf die Ersatzbank erlauben</label>";
@@ -189,18 +199,6 @@ function showDesk(view) {
         0,
         10000,
       ) + '<button data-edit="prize">Rundenwert setzen</button>';
-  if (
-    games.some((x) => x.Name === "Signaljagd" || x.Name === "Codeknacker") &&
-    phase !== "match"
-  )
-    html +=
-      numberInput(
-        "demoSeconds",
-        "Spielzeit der Browser-Demo in Sekunden",
-        view.DemoSeconds || 60,
-        1,
-        3600,
-      ) + '<button data-edit="demoSeconds">Demo-Spielzeit setzen</button>';
   if (phase === "lobby" && choice)
     html +=
       '<label>Spiel gezielt auswählen oder wiederholen<select id="pickAlias">' +
@@ -255,17 +253,18 @@ function showDesk(view) {
         '<button data-edit="settings">Spielregeln speichern</button>',
     );
   } else changed("gameEditor", "<p>Bereite zuerst eine Sammlung vor.</p>");
-  $("propStatus").textContent = desk.MatchStatus || "";
+  $("hostStatus").innerHTML = launchStatus(
+    desk.MatchProgress,
+    desk.MatchStatus,
+  );
+  $("hostLog").hidden = !desk.MatchStatus;
   changed(
-    "propEditor",
+    "hostEditor",
     desk.Managed
-      ? '<button data-edit="propStop">Server beenden</button>'
-      : desk.PropHunt
-        ? '<h3>Prop Hunt · CS:S</h3><label>Karte<select id="propMap">' +
-          ["de_dust2", "cs_office", "cs_italy", "de_inferno", "de_nuke"]
-            .map((s) => "<option>" + s + "</option>")
-            .join("") +
-          '</select></label><button class="primary" data-edit="propStart">Prop Hunt starten</button><p>UDP 27015 · Das erste Entpacken kann einige Minuten dauern. Das Spiel verbindet sich beim Start automatisch.</p>'
+      ? '<button data-edit="hostStop">Server beenden</button>'
+      : desk.Server
+        ? serverControls(desk.Server, true) +
+          '<button class="primary" data-edit="hostStart">Matchserver starten</button>'
         : "",
   );
   $("serverEditor").hidden = !!desk.Managed;
@@ -304,17 +303,22 @@ document.addEventListener("click", async (e) => {
     }
     safe(() => act("points", { ID: p.ID, Value: Number(value) }));
   }
-  if (["prize", "demoSeconds"].includes(b.dataset.edit))
+  if (b.dataset.edit === "prize")
     safe(() => act(b.dataset.edit, { Value: Number($(b.dataset.edit).value) }));
   if (b.dataset.edit === "round")
     safe(() => act("round", { Value: Number($("roundValue").value) }));
-  if (b.dataset.edit === "propStart")
-    safe(() => request("/prop", { Op: "start", Map: $("propMap").value }));
+  if (b.dataset.edit === "hostStart")
+    safe(() =>
+      request("/matchserver", {
+        Op: "start",
+        Choice: $("hostChoice")?.value || "",
+      }),
+    );
   if (
-    b.dataset.edit === "propStop" &&
-    (await ask("Prop-Hunt-Server für alle beenden?"))
+    b.dataset.edit === "hostStop" &&
+    (await ask("Matchserver für alle beenden?"))
   )
-    safe(() => request("/prop", { Op: "stop" }));
+    safe(() => request("/matchserver", { Op: "stop" }));
   if (b.dataset.edit === "server")
     safe(() => act("server", { Text: $("serverText").value }));
   if (b.dataset.edit === "settings")
@@ -328,3 +332,233 @@ document.addEventListener("click", async (e) => {
       }),
     );
 });
+
+// Free play is local to this desktop. The public wheel, countdown and
+// stage always use the event view, never the controller catalog.
+function playPanel(g, fromCatalog) {
+  const key = fromCatalog ? "catalog:" + g.Alias : g.ID;
+  return (
+    '<div class="freePlay" data-session="' +
+    esc(key) +
+    '" data-server="' +
+    esc(JSON.stringify(g.Server || null)) +
+    '"></div>'
+  );
+}
+function serverControls(server, match = false) {
+  const select = server.Choices?.length
+    ? "<label>" +
+      esc(server.OptionLabel || "Auswahl") +
+      "<select " +
+      (match ? 'id="hostChoice"' : "") +
+      ">" +
+      server.Choices.map((s) => "<option>" + esc(s) + "</option>").join("") +
+      "</select></label>"
+    : "";
+  return (
+    select +
+    "<p>" +
+    esc((server.Protocol || "udp").toUpperCase()) +
+    " · Port " +
+    esc(server.Port) +
+    "</p>"
+  );
+}
+function updateFreePlay() {
+  if (stage) return;
+  const state = local.Free || {},
+    busy = state.Server || state.Client;
+  document.querySelectorAll(".freePlay").forEach((panel) => {
+    const key = panel.dataset.session,
+      catalog = key.startsWith("catalog:"),
+      same = state.Key === key;
+    const pause = busy && !same;
+    const button = (op, label, primary = false) =>
+      '<button data-free="' +
+      op +
+      '" class="' +
+      (primary ? "primary" : "") +
+      '">' +
+      label +
+      "</button>";
+    let html = "";
+    if (pause) html = "<p>Aktiv · " + esc(state.Name) + "</p>";
+    if (!busy) {
+      if (catalog) html += button("play", "Spiel starten ↗", true);
+      const server = JSON.parse(panel.dataset.server);
+      if (server) {
+        html +=
+          serverControls(server) +
+          button("server", "LAN-Server starten", !catalog);
+        if (catalog)
+          html +=
+            "<p>Auch bei der Generalprobe ist der Server im LAN sichtbar.</p>";
+      }
+    }
+    if (same || pause) {
+      html += '<div class="sessionStatus"></div>';
+      if (state.ServerStatus)
+        html += '<button data-log="server">Serverprotokoll</button>';
+      if (state.ClientStatus)
+        html += '<button data-log="client">Spielprotokoll</button>';
+      if (same && state.Ready && !state.Client)
+        html += button("join", "Server beitreten ↗", true);
+      if (busy)
+        html += button(
+          "stop",
+          state.Client ? "Sitzung beenden" : "Server beenden",
+        );
+    }
+    if (panel.dataset.html !== html) {
+      panel.innerHTML = html;
+      panel.dataset.html = html;
+    }
+    const status = panel.querySelector(".sessionStatus");
+    if (status) {
+      const current =
+        launchStatus(state.ServerProgress, state.ServerStatus) +
+        launchStatus(state.ClientProgress, state.ClientStatus);
+      if (status.dataset.value !== current) {
+        status.innerHTML = current;
+        status.dataset.value = current;
+      }
+    }
+  });
+}
+let trialAlias = "";
+function showTrials(desk) {
+  const games = (desk.Catalog || []).filter((g) => g.Playable);
+  $("trials").hidden = !games.length;
+  if (!games.length) return;
+  const selected = games.find((g) => g.Alias === trialAlias) || games[0];
+  changed(
+    "trialPicker",
+    '<label>Spiel<select id="trialGame">' +
+      games
+        .map(
+          (g) =>
+            '<option value="' +
+            esc(g.Alias) +
+            '" ' +
+            (g === selected ? "selected" : "") +
+            ">" +
+            esc(g.Name) +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>" +
+      playPanel(selected, true),
+  );
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "trialGame") return;
+  trialAlias = e.target.value;
+  showTrials(local.Desk);
+  updateFreePlay();
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-free]");
+  if (!b) return;
+  const area = b.closest(".freePlay"),
+    key = area.dataset.session,
+    Op = b.dataset.free;
+  const body = { Op, Choice: area.querySelector("select")?.value };
+  if (key.startsWith("catalog:")) body.Alias = key.slice(8);
+  else body.ID = key;
+  b.disabled = true;
+  try {
+    await request("/freeplay", body);
+    await refresh();
+  } catch (err) {
+    const msg = document.createElement("p");
+    msg.role = "alert";
+    msg.textContent = err.message;
+    area.append(msg);
+  } finally {
+    b.disabled = false;
+  }
+});
+
+function launchStatus(progress, status) {
+  if (
+    !progress ||
+    progress.Step === "Spiel läuft" ||
+    status?.includes("wird beendet")
+  )
+    return status ? "<p>" + esc(status) + "</p>" : "";
+  const { Step, Seconds, File, Done, Total } = progress;
+  const time =
+    Math.floor(Seconds / 60) + ":" + String(Seconds % 60).padStart(2, "0");
+  return (
+    '<div class="launchStatus"><strong>' +
+    esc(Step) +
+    "</strong> · " +
+    time +
+    (Total
+      ? '<progress max="' +
+        Total +
+        '" value="' +
+        Done +
+        '"></progress>' +
+        Math.floor((100 * Done) / Total) +
+        " % · " +
+        formatBytes(Done) +
+        " / " +
+        formatBytes(Total)
+      : "<progress></progress>") +
+    (File ? "<small>" + esc(File) + "</small>" : "") +
+    "</div>"
+  );
+}
+
+let logKind = "",
+  logTimer;
+async function readLaunchLog() {
+  const panel = $("launchLog"),
+    kind = logKind,
+    output = $("logOutput");
+  if (!panel.open) return;
+  try {
+    const text = await request("/launchlog", { Kind: kind });
+    if (!panel.open || logKind !== kind) return;
+    const follow =
+      output.scrollHeight - output.scrollTop - output.clientHeight < 24;
+    if (output.textContent !== text) {
+      output.textContent = text;
+      if (follow) output.scrollTop = output.scrollHeight;
+    }
+    const progress =
+      kind === "match"
+        ? local.Desk?.MatchProgress
+        : kind === "server"
+          ? local.Free?.ServerProgress
+          : local.Free?.ClientProgress;
+    $("logStep").innerHTML = launchStatus(progress, "");
+    $("logFolder").hidden =
+      kind === "client" ||
+      !(kind === "server"
+        ? local.Free?.ServerLog
+        : local.Desk?.Server?.ReadyLog);
+  } catch (err) {
+    output.textContent = err.message;
+  }
+  if (panel.open && logKind === kind)
+    logTimer = setTimeout(readLaunchLog, 1000);
+}
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-log]");
+  if (!button || stage) return;
+  logKind = button.dataset.log;
+  $("logTitle").textContent = button.textContent;
+  $("logStep").textContent = "";
+  $("logOutput").textContent = "Protokoll wird geladen …";
+  $("logFolder").hidden = true;
+  $("launchLog").showModal();
+  readLaunchLog();
+});
+document.getElementById("launchLog").addEventListener("close", () => {
+  clearTimeout(logTimer);
+  logKind = "";
+});
+document.getElementById("logFolder").onclick = () =>
+  safe(() => request("/launchlog", { Kind: logKind, Folder: true }));

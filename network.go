@@ -127,7 +127,7 @@ func (h *Host) handler() http.Handler {
 		id, e := h.joinDevice(a.Name, a.Credential, a.LANKey)
 		respond(w, id, e)
 	})
-	mux.HandleFunc("/arcade", h.arcadeHTTP)
+
 	return mux
 }
 func announceBroadcast(ctx context.Context) {
@@ -209,6 +209,7 @@ type Status struct {
 	Error       string
 }
 type Client struct {
+	hardware        atomic.Pointer[Hardware]
 	operation       atomic.Pointer[operationProgress]
 	disk            sync.Mutex
 	library         librarySettings
@@ -329,7 +330,11 @@ func (c *Client) syncOnce() {
 		}
 		var ids []string
 		s := Status{}
-		for _, part := range layers(p) {
+		parts := layers(p)
+		if g.Mods != nil {
+			parts = append(parts, *g.Mods)
+		}
+		for _, part := range parts {
 			ids = append(ids, part.Chunks...)
 			s.Total += part.Bytes
 		}

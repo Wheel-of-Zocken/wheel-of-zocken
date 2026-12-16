@@ -13,22 +13,28 @@ type GameSettings struct {
 	Teams, MinPerTeam, MaxPerTeam int
 }
 type Desk struct {
-	PropHunt, Managed bool
-	MatchStatus       string
-	Games             []GameSettings
-	Preparing         bool
-	Error             string
+	Catalog       []catalogItem
+	Managed       bool
+	Server        *ServerProfile
+	MatchStatus   string
+	MatchProgress *launchProgress
+	Games         []GameSettings
+	Preparing     bool
+	Error         string
 }
 
 func (h *Host) desk() Desk {
-	d := Desk{Preparing: h.preparing, Error: h.preparationError}
-	if g := h.current(); g != nil && g.Mods != nil && h.E.Seen[g.Alias] && h.E.Phase != "spin" {
-		d.PropHunt = true
+	d := Desk{Catalog: h.catalogState().Items, Preparing: h.preparing, Error: h.preparationError}
+	if g := h.current(); g != nil && g.localPackage().server() != nil && h.E.Seen[g.Alias] && h.E.Phase != "spin" {
+		d.Server = g.localPackage().server()
 		d.MatchStatus = h.matchError
 	}
 	if h.match != nil {
 		d.MatchStatus = h.match.status
 		d.Managed = true
+		if !h.match.ready {
+			d.MatchProgress = h.matchTrace.snapshot()
+		}
 	}
 	for _, g := range h.E.Games {
 		d.Games = append(d.Games, GameSettings{g.Alias, g.Name, g.Rules, g.Teams, g.MinPerTeam, g.MaxPerTeam})
@@ -83,6 +89,33 @@ func (e *Event) roundValue() int {
 	}
 	return 1
 }
+
+// remainingPool counts each round once per potential winner. A game leaves
+// the draw on reveal, but remains winnable until the result is recorded.
+// Simulate future rounds on a copy so a custom prize only applies once.
+func (e Event) remainingPool() (rounds, points int) {
+	if e.Phase == "finished" {
+		return 0, 0
+	}
+	for _, g := range e.Games {
+		if !e.Seen[g.Alias] {
+			rounds++
+		}
+	}
+	if e.Phase == "winner" {
+		e.Round++
+		e.Prize = 0
+	} else if e.Selected != "" && e.Seen[e.Selected] {
+		rounds++ // includes a manually selected replay
+	}
+	for range rounds {
+		points += e.roundValue()
+		e.Round++
+		e.Prize = 0
+	}
+	return rounds, points
+}
+
 func (e *Event) validTeams(g *Game) error {
 	counts := make([]int, g.Teams)
 	for _, p := range e.Players {
@@ -127,11 +160,6 @@ func (h *Host) moderate(a Action) error {
 	case "prize":
 		if phase != "winner" && a.Value >= 0 && a.Value <= 10000 {
 			e.Prize = a.Value
-			return nil
-		}
-	case "demoSeconds":
-		if a.Value >= 1 && a.Value <= 3600 && phase != "match" {
-			e.DemoSeconds = a.Value
 			return nil
 		}
 	case "points":

@@ -8,6 +8,7 @@ import (
 )
 
 type Minimum struct {
+	Vulkan                  bool `json:",omitempty"`
 	RAMMiB, CPUMHz, VRAMMiB int64
 	CPUModels, GPUModels    []string
 	CPUAny, GPUAny          bool
@@ -26,7 +27,7 @@ const (
 )
 
 func (m Minimum) validate() error {
-	if m.RAMMiB < 0 || m.CPUMHz < 0 || m.VRAMMiB < 0 || m.CPUAny && (m.CPUMHz > 0 || len(m.CPUModels) > 0) || m.GPUAny && (m.VRAMMiB > 0 || len(m.GPUModels) > 0 || m.GPUReview != "") {
+	if m.RAMMiB < 0 || m.CPUMHz < 0 || m.VRAMMiB < 0 || m.CPUAny && (m.CPUMHz > 0 || len(m.CPUModels) > 0) || m.GPUAny && (m.Vulkan || m.VRAMMiB > 0 || len(m.GPUModels) > 0 || m.GPUReview != "") {
 		return fmt.Errorf("Widersprüchliche Mindestanforderungen")
 	}
 	for _, list := range [][]string{m.CPUModels, m.GPUModels} {
@@ -76,7 +77,7 @@ func assess(card Card, h Hardware) Compatibility {
 	}
 	m := card.Minimum
 	if m == nil {
-		add("Hardware", unknown, "Nur Freitext oder keine strukturierten Angaben")
+		add("Hardware", unknown, "Kein automatischer Vergleich möglich. Bitte die Angaben oben mit deinem PC vergleichen.")
 		return r
 	}
 	if m.Arch != "" {
@@ -140,8 +141,20 @@ func assess(card Card, h Hardware) Compatibility {
 			detail = strings.TrimPrefix(detail, "· ")
 		}
 		add("GPU", state, detail)
-	} else if m.GPUReview == "" {
+	} else if m.GPUReview == "" && !m.Vulkan {
 		add("GPU", unknown, "Kein Minimum angegeben")
+	}
+	if m.Vulkan {
+		if h.VulkanGPU == "" {
+			add("Vulkan", unknown, "Kein Hardwaretreiber erkannt. Grafiktreiber prüfen.")
+		} else {
+			state := unknown
+			var major, minor int
+			if n, _ := fmt.Sscanf(h.VulkanVersion, "%d.%d", &major, &minor); n == 2 && (major > 1 || major == 1 && minor >= 4) {
+				state = pass
+			}
+			add("Vulkan", state, h.VulkanVersion+" · "+h.VulkanGPU+" · Ziel für Proton: 1.4")
+		}
 	}
 	if m.GPUReview != "" {
 		add("Grafik", unknown, m.GPUReview)

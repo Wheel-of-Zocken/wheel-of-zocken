@@ -1,13 +1,16 @@
-module github.com/Wheel-of-Zocken/wheel-of-zocken
+module github.com/Zockrad/Zockrad
 
 go 1.26.2
 
 toolchain go1.26.12
 
 require (
+	fyne.io/systray v1.12.2
 	github.com/ebitengine/purego v0.11.3
+	github.com/godbus/dbus/v5 v5.1.0
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
+	github.com/klauspost/compress v1.20.1
 	github.com/libp2p/zeroconf/v2 v2.2.0
 	github.com/syncthing/syncthing v1.30.0-rc.1.0.20261208095134-4c7658921531
 	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6

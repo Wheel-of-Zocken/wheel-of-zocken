@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#ff5539" />
-    <title>Wheel of Zocken</title>
+    <meta name="theme-color" content="#191225" />
+    <title>Zockrad</title>
     <link rel="icon" href="/ui/mark.svg" />
     <link rel="stylesheet" href="/ui/style.css" />
     <script defer src="/ui/moderator.js"></script>
@@ -15,11 +15,18 @@
   </head>
   <body class="welcome">
     <header>
-      <div class="brand">
-        <img src="/ui/mark.svg" alt="" /><b>Wheel of Zocken</b>
+      <div class="brand"><img src="/ui/mark.svg" alt="" /><b>Zockrad</b></div>
+      <div
+        class="workspace"
+        role="group"
+        aria-label="Bereich"
+        hidden
+        id="workspace"
+      >
+        <button id="eventBtn" aria-pressed="true">Event</button>
+        <button id="libraryBtn" aria-pressed="false">Bibliothek</button>
       </div>
       <button id="lanBtn" hidden>Virtuelles LAN</button>
-      <button id="libraryBtn" hidden>Bibliothek</button>
       <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
     </header>
@@ -37,9 +44,8 @@
         >
         <button id="lanAccept" class="primary">Event-LAN beitreten</button>
       </div>
-      <nav id="nav" hidden>
+      <nav id="nav" aria-label="Event" hidden>
         <button data-tab="live" class="selected">Live</button
-        ><button data-tab="games">Spielarchiv</button
         ><button data-tab="players">Spieler & Punkte</button
         ><button id="deskTab" data-tab="desk" hidden>Regie</button>
       </nav>
@@ -117,6 +123,14 @@
           <article>
             <h2>Event-Auswahl</h2>
             <div id="libraryEditor"></div>
+            <section id="trials" hidden>
+              <h3>Generalprobe &amp; freies Spiel</h3>
+              <p>
+                Ohne Auslosung oder Punkte. Die Spiele bleiben für die
+                Teilnehmer verdeckt.
+              </p>
+              <div id="trialPicker"></div>
+            </section>
           </article>
           <article>
             <h2>Event steuern</h2>
@@ -127,47 +141,53 @@
             <div id="gameEditor"></div>
           </article>
           <article>
-            <h2>NAS als Verteiler</h2>
-            <details id="nasPanel">
+            <h2>Syncthing-Verteiler</h2>
+            <details id="nodePanel">
               <summary>Syncthing verbinden</summary>
               <p>
-                1. Auf dem NAS unter „Aktionen → Eigene ID“ die Geräte-ID
-                kopieren. Pro Plattform einen Ordner anlegen.
+                Jeder Rechner mit Syncthing kann verschlüsselte Dateien
+                verteilen. Er braucht weder Zockrad noch einen Spielerplatz.
               </p>
-              <form id="nasForm">
+              <p>
+                1. In Syncthing auf dem Verteiler unter „Aktionen → Eigene ID“
+                die Geräte-ID kopieren. Pro Spielerplattform eine Freigabe
+                erstellen.
+              </p>
+              <form id="nodeForm">
                 <label
-                  >Geräte-ID des NAS<input
+                  >Geräte-ID des Verteilers<input
                     required
-                    id="nasID"
+                    id="nodeID"
                     autocomplete="off"
                     spellcheck="false"
                 /></label>
                 <label
-                  >Plattform der Spieler<select id="nasPlatform">
+                  >Plattform der Spieler<select id="nodePlatform">
                     <option value="windows">Windows</option>
                     <option value="linux">Linux</option>
                     <option value="darwin">macOS</option>
                   </select></label
                 >
                 <label
-                  >LAN-Adresse des NAS (optional mit Port)<input
-                    id="nasAddress"
+                  >LAN-Adresse des Verteilers (optional mit Port)<input
+                    id="nodeAddress"
                     placeholder="192.168.1.12:22000"
                 /></label>
                 <label
-                  ><input type="checkbox" id="nasInternet" /> Internet über
+                  ><input type="checkbox" id="nodeInternet" /> Internet über
                   globale Suche und Relays aktivieren (auch ohne
                   LAN-Adresse)</label
                 >
                 <details>
                   <summary>Erweitert</summary>
                   <label
-                    >Aktuelles öffentliches Relay des NAS (optional)<input
-                      id="nasRelay"
+                    >Aktuelles öffentliches Relay des Verteilers
+                    (optional)<input
+                      id="nodeRelay"
                       placeholder="relay://…/?id=…"
                   /></label>
                 </details>
-                <button class="primary">NAS verbinden</button>
+                <button class="primary">Verteiler verbinden</button>
               </form>
               <p>
                 2. In Syncthing diese Regie als Gerät hinzufügen und den
@@ -175,35 +195,35 @@
                 Verzeichnis annehmen.
               </p>
               <label
-                >Geräte-ID der Regie<input readonly id="nasController"
+                >Geräte-ID der Regie<input readonly id="nodeController"
               /></label>
               <p>
                 3. Spieler unter „Spiele vorab laden“ ihren Gerätecode anzeigen
-                lassen. Die letzte Zeichenfolge nach / als Gerät auf dem NAS
-                hinzufügen und den passenden Ordner freigeben. Für
-                Internet-Downloads die NAS-Einladung senden.
+                lassen. Die letzte Zeichenfolge nach / als Gerät auf dem
+                Verteiler hinzufügen und den passenden Ordner freigeben. Für
+                Internet-Downloads die Verteiler-Einladung senden.
               </p>
-              <div id="nasRows"></div>
-              <p role="status" id="nasFeedback"></p>
+              <div id="nodeRows"></div>
+              <p role="status" id="nodeFeedback"></p>
             </details>
           </article>
           <article>
             <h2>Matchserver</h2>
-            <div id="propEditor"></div>
-            <p id="propStatus" role="status"></p>
+            <div id="hostEditor"></div>
+            <div id="hostStatus" role="status"></div>
+            <button id="hostLog" data-log="match" hidden>
+              Serverprotokoll
+            </button>
             <div id="serverEditor"></div>
           </article>
         </div>
       </section>
-      <section id="games" hidden>
-        <div class="sectionLabel">EVENT / SAMMLUNG</div>
-        <h1>Spielarchiv<span>.</span></h1>
-        <p id="rig"></p>
-        <div id="cards"></div>
-      </section>
       <section id="players" hidden>
         <div class="sectionLabel">EVENT / RANGLISTE</div>
-        <h1>Scoreboard<span>.</span></h1>
+        <div class="scoreHeading">
+          <h1>Scoreboard<span>.</span></h1>
+          <div id="pool" aria-live="polite"></div>
+        </div>
         <div id="scores"></div>
       </section>
       <details id="internet" hidden>
@@ -211,7 +231,8 @@
         <article>
           <p>
             Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Dein PC
-            und die Quelle (Regie oder NAS) müssen gleichzeitig online sein.
+            und die Quelle (Regie oder Verteiler) müssen gleichzeitig online
+            sein.
           </p>
           <button id="deviceCode">Eigenen Gerätecode anzeigen</button>
           <div id="codeLabel" hidden>
@@ -233,6 +254,15 @@
       </details>
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
+    <dialog id="launchLog" aria-labelledby="logTitle">
+      <form method="dialog">
+        <h2 id="logTitle">Startprotokoll</h2>
+        <button>Schließen</button>
+      </form>
+      <div id="logStep"></div>
+      <pre id="logOutput" tabindex="0"></pre>
+      <button id="logFolder" hidden>Logordner öffnen ↗</button>
+    </dialog>
     <dialog id="lanPanel" aria-labelledby="lanTitle">
       <div class="lanTop">
         <span class="sectionLabel">EASYTIER / PRIVAT</span
@@ -348,15 +378,13 @@
         ><button id="lanStop" hidden>LAN verlassen</button>
       </div>
     </dialog>
-    <dialog id="library" aria-label="Bibliothek">
-      <div class="libHead">
-        <img src="/ui/mark.svg" alt="" width="34" />
-        <button data-lib="reload">Bibliothek</button>
+    <section id="library" aria-label="Bibliothek" hidden>
+      <nav class="libHead" aria-label="Bibliothek">
+        <button data-lib="reload">Spiele</button>
         <button data-lib="catalog" id="libCatalog">Event-Auswahl</button>
         <button data-lib="downloads">Downloads</button>
         <button data-lib="storage">Speicher</button>
-        <button id="libClose">Zurück zur LAN →</button>
-      </div>
+      </nav>
       <div class="libLayout">
         <div class="libRail">
           <input
@@ -376,12 +404,16 @@
         <div class="libMain">
           <div id="libStatus" role="status"></div>
           <div id="libContent"></div>
+          <section id="libChecks" hidden>
+            <details id="rig">
+              <summary>Mein PC</summary>
+              <dl id="rigSpecs"></dl>
+            </details>
+            <div id="cards"></div>
+          </section>
         </div>
       </div>
-    </dialog>
-    <footer>
-      <span>Wheel of Zocken · fun &amp; games</span
-      ><button id="quit" hidden>Client beenden</button>
-    </footer>
+    </section>
+    <footer>Zockrad · fun &amp; games</footer>
   </body>
 </html>

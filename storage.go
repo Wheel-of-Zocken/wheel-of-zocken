@@ -232,7 +232,7 @@ func (c *Client) move(kind, parent string) (err error) {
 	if err != nil {
 		return err
 	}
-	name := map[string]string{"games": "WoZ-Spiele", "downloads": "WoZ-Downloads"}[kind]
+	name := map[string]string{"games": "Zockrad-Spiele", "downloads": "Zockrad-Downloads"}[kind]
 	if name == "" {
 		return errors.New("Unbekannter Speicherbereich")
 	}

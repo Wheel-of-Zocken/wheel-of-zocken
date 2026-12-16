@@ -1,1 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="rotate(-12 32 32)" stroke="#231634" stroke-width="5"><circle cx="32" cy="32" r="29" fill="#e5ff66"/><path d="M22 18v12m20-12v12M16 37q16 24 32 0" fill="none" stroke-linecap="round"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Zockrad</title>
+  <g transform="translate(64 67)">
+    <circle r="60" fill="#231634"/>
+    <circle r="55" fill="none" stroke="#fff5e3" stroke-width="4" stroke-linecap="round" stroke-dasharray=".1 14.3"/>
+    <g stroke="#231634" stroke-width="3.5" stroke-linejoin="round">
+      <path d="M0 0L-19-46A50 50 0 0 1 19-46Z" fill="#ffa9d5"/>
+      <path d="M0 0L19-46A50 50 0 0 1 46-19Z" fill="#bba5ff"/>
+      <path d="M0 0L46-19A50 50 0 0 1 46 19Z" fill="#e5ff66"/>
+      <path d="M0 0L46 19A50 50 0 0 1 19 46Z" fill="#ffa9d5"/>
+      <path d="M0 0L19 46A50 50 0 0 1-19 46Z" fill="#fff5e3"/>
+      <path d="M0 0L-19 46A50 50 0 0 1-46 19Z" fill="#bba5ff"/>
+      <path d="M0 0L-46 19A50 50 0 0 1-46-19Z" fill="#ffa9d5"/>
+      <path d="M0 0L-46-19A50 50 0 0 1-19-46Z" fill="#e5ff66"/>
+      <path d="M-16-64H16L0-28Z" fill="#e5ff66" stroke-width="5"/>
+    </g>
+    <circle r="17" fill="#231634"/>
+    <path d="M0-13Q2-2 13 0Q2 2 0 13Q-2 2-13 0Q-2-2 0-13" fill="#fff5e3"/>
+  </g>
+</svg>

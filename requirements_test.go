@@ -36,6 +36,7 @@ func TestSealedRequirements(t *testing.T) {
 	h, e := preparedHost(t.TempDir(), t.TempDir())
 	must(t, e)
 	g := &h.E.Games[0]
+	g.Minimum = map[string]Minimum{"web": {RAMMiB: 4096}}
 	g.SourceURL = "https://example.com/secret-title"
 	b, _ := json.Marshal(h.view("windows", false))
 	if strings.Contains(string(b), "secret-title") || !strings.Contains(string(b), "RAMMiB") {

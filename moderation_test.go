@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -97,24 +95,50 @@ func TestNewArchiveIsEmpty(t *testing.T) {
 		t.Fatal("joined unprepared archive")
 	}
 }
-func TestOfficialPCArchive(t *testing.T) {
-	if os.Getenv("WOZ_VERIFY_UPSTREAM") != "1" {
-		t.Skip("Optional upstream download check")
-	}
-	store := t.TempDir()
-	games, err := preparePCGames(store)
+func TestRemainingPool(t *testing.T) {
+	dir, storage := t.TempDir(), t.TempDir()
+	h, err := loadHost(dir, storage)
 	must(t, err)
-	if len(games) != 2 {
-		t.Fatal("missing native games")
+	if h.E.Scheme != "rising" {
+		t.Fatal("new events must use increasing points")
 	}
-	for _, g := range games {
-		p := g.Packages["windows"]
-		dir := filepath.Join(t.TempDir(), "pc")
-		must(t, install(p, store, dir))
-		b, err := os.ReadFile(filepath.Join(dir, p.Entry))
-		must(t, err)
-		if len(b) < 2 || string(b[:2]) != "MZ" || p.Runner != "native" || g.Packages["linux"].Runner != "proton" {
-			t.Fatal("expected portable Windows binary", g.Name)
+	must(t, h.act(Action{Op: "scheme", Scheme: "flat"}))
+	h, err = loadHost(dir, storage)
+	must(t, err)
+	if h.E.Scheme != "flat" {
+		t.Fatal("existing scheme was overwritten")
+	}
+	h.E.Games = []Game{{Alias: "a"}, {Alias: "b"}, {Alias: "c"}}
+	check := func(rounds, points int) {
+		t.Helper()
+		for _, member := range []bool{false, true} {
+			v := h.view("linux", member)
+			if v.RemainingRounds != rounds || v.RemainingPoints != points {
+				t.Fatalf("%s %s: got %d rounds, %d points, want %d, %d", v.Scheme, v.Phase, v.RemainingRounds, v.RemainingPoints, rounds, points)
+			}
 		}
 	}
+	check(3, 3)
+	h.E.Scheme = "rising"
+	check(3, 6)
+	h.E.Phase, h.E.Selected = "spin", "a"
+	check(3, 6)
+	h.E.Phase, h.E.Seen["a"] = "match", true
+	check(3, 6)
+	h.E.Prize = 10
+	check(3, 15)
+	h.E.Phase = "winner"
+	check(2, 5)
+	h.E.Scheme = "flat"
+	check(2, 2)
+	must(t, h.act(Action{Op: "undoWin"}))
+	check(3, 12)
+	must(t, h.act(Action{Op: "cancelRound"}))
+	check(2, 2)
+	h.E.Round, h.E.Scheme = 5, "rising"
+	check(2, 11)
+	h.E.Selected, h.E.Phase = "a", "spin"
+	check(3, 18)
+	h.E.Phase = "finished"
+	check(0, 0)
 }

@@ -68,7 +68,7 @@ fn config(r: &Request) -> Result<TomlConfigLoader> {
         local_private_key: (!r.host).then(|| r.key.clone()),
         local_public_key: None,
     })?));
-    cfg.set_hostname(Some(format!("WoZ-{}", addr.octets()[3])));
+    cfg.set_hostname(Some(format!("Zockrad-{}", addr.octets()[3])));
     cfg.set_ipv4(Some(format!("{addr}/24").parse()?));
     cfg.set_routes(Some(vec![]));
     cfg.set_listeners(vec![
@@ -260,7 +260,7 @@ impl Session {
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let port: u16 = args.next().context("Start from Wheel of Zocken")?.parse()?;
+    let port: u16 = args.next().context("Start from Zockrad")?.parse()?;
     let nonce = args.next().context("Missing handshake")?;
     ensure!(
         nonce.len() == 64 && nonce.bytes().all(|c| c.is_ascii_hexdigit()),

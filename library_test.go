@@ -107,7 +107,7 @@ func TestLibraryStorage(t *testing.T) {
 	_, e = os.Stat(filepath.Join(old, "unrelated"))
 	must(t, e)
 	c = libraryClient(t, c.cache)
-	if c.gamesDir() != filepath.Join(home, "WoZ-Spiele") || c.blocksDir() != filepath.Join(home, "WoZ-Downloads", "blocks") {
+	if c.gamesDir() != filepath.Join(home, "Zockrad-Spiele") || c.blocksDir() != filepath.Join(home, "Zockrad-Downloads", "blocks") {
 		t.Fatal("storage preference lost")
 	}
 	a, e := os.Stat(filepath.Join(c.internet.folder(share), chunk))
@@ -123,7 +123,7 @@ func TestLibraryStorage(t *testing.T) {
 		t.Fatal(r)
 	}
 	next := t.TempDir()
-	must(t, os.Mkdir(filepath.Join(next, "WoZ-Spiele"), 0700))
+	must(t, os.Mkdir(filepath.Join(next, "Zockrad-Spiele"), 0700))
 	if e := c.move("games", next); e == nil {
 		t.Fatal("overwriting existing target")
 	}
@@ -203,5 +203,20 @@ func TestOfflineLaunch(t *testing.T) {
 	must(t, e)
 	if string(b) != "test argument" {
 		t.Fatal("wrong arguments")
+	}
+}
+
+func TestOfflineRequirementsReassessed(t *testing.T) {
+	c, _, p := installedFixture(t)
+	card := Card{Alias: "red-fox", Name: "Party", Requirements: "8 GiB", Minimum: &Minimum{RAMMiB: 8192, CPUAny: true, GPUAny: true}}
+	must(t, c.remember("event", card, p))
+	offline := libraryClient(t, c.cache)
+	for ram, want := range map[int64]string{4096: fail, 16384: pass} {
+		offline.hardware.Store(&Hardware{RAMMiB: ram})
+		info, err := offline.info(false)
+		must(t, err)
+		if len(info.Items) != 1 || info.Items[0].Requirements != "8 GiB" || info.Items[0].Compatibility == nil || info.Items[0].Compatibility.State != want {
+			t.Fatalf("incorrect offline compatibility for %d MiB", ram)
+		}
 	}
 }

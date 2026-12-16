@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -14,8 +15,10 @@ import (
 // The host's catalog stays private. Only the event's chosen games ever enter
 // Host.view, the wheel, or a new Syncthing snapshot.
 type catalogItem struct {
-	Alias, Name, Cover, Poster string
-	Selected                   bool
+	Server                                   *ServerProfile
+	Playable                                 bool
+	Alias, Name, Cover, Poster, Requirements string
+	Selected                                 bool
 }
 type catalogView struct {
 	Items               []catalogItem
@@ -60,7 +63,8 @@ func (h *Host) editable() bool {
 func (h *Host) catalogState() catalogView {
 	state := catalogView{Preparing: h.preparing, Editable: h.editable(), Error: h.preparationError}
 	for _, g := range h.catalog {
-		item := catalogItem{Alias: g.Alias, Name: g.Name, Cover: "/catalog/art/" + g.Alias + "/cover"}
+		pkg, available := g.Packages[runtime.GOOS]
+		item := catalogItem{Requirements: g.Requirements, Server: pkg.server(), Playable: available && pkg.Entry != "" && pkg.Runner != "web", Alias: g.Alias, Name: g.Name, Cover: "/catalog/art/" + g.Alias + "/cover"}
 		if g.Poster != "" {
 			item.Poster = "/catalog/art/" + g.Alias + "/poster"
 		}
@@ -86,6 +90,7 @@ func (h *Host) selectGame(alias string, selected bool) error {
 		return nil
 	})
 }
+
 func (a *App) catalogRoutes(mux *http.ServeMux) {
 	host := func() *Host { a.mu.Lock(); defer a.mu.Unlock(); return a.host }
 	mux.HandleFunc("POST /catalog", func(w http.ResponseWriter, r *http.Request) {

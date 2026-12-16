@@ -4,7 +4,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      stable:
+        description: Publish VERSION as the stable release from main
+        type: boolean
+        default: false
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
+  RELEASE_CHANNEL: ${{ inputs.stable && 'stable' || 'alpha' }}
   GOFLAGS: -tags=noassets
 permissions:
   contents: read
@@ -21,6 +30,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Fetch Go modules with retries for transient proxy errors
+        shell: bash
+        run: go mod download || (sleep 5 && go mod download) || (sleep 15 && go mod download)
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build .
@@ -43,18 +55,18 @@ jobs:
         run: |
           scripts/package.sh darwin amd64
           scripts/package.sh darwin arm64
-          echo "revision=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "revision=$(scripts/ci-version.sh)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: runner.os == 'macOS'
         with:
-          name: wheel-of-zocken-darwin-amd64-${{ steps.mac.outputs.revision }}
-          path: 'dist/*-darwin-amd64-*.zip'
+          name: zockrad-darwin-amd64-${{ steps.mac.outputs.revision }}
+          path: 'dist/*-darwin-amd64-*'
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: runner.os == 'macOS'
         with:
-          name: wheel-of-zocken-darwin-arm64-${{ steps.mac.outputs.revision }}
-          path: 'dist/*-darwin-arm64-*.zip'
+          name: zockrad-darwin-arm64-${{ steps.mac.outputs.revision }}
+          path: 'dist/*-darwin-arm64-*'
           if-no-files-found: error
   portable:
     runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || (matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest') }}
@@ -69,6 +81,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Fetch Go modules with retries for transient proxy errors
+        shell: bash
+        run: go mod download || (sleep 5 && go mod download) || (sleep 15 && go mod download)
       - uses: arduino/setup-protoc@v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
@@ -82,15 +97,98 @@ jobs:
         id: package
         run: |
           scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
-          echo "revision=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "revision=$(scripts/ci-version.sh)" >> "$GITHUB_OUTPUT"
       - name: Verify the portable executable
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
         run: |
           unzip -q dist/*.zip -d "$RUNNER_TEMP/portable"
-          test "$("$RUNNER_TEMP/portable/wheel-of-zocken" -version)" = "$(git rev-parse --short HEAD)"
+          test "$("$RUNNER_TEMP/portable/zockrad" -version)" = "$(scripts/ci-version.sh)"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: wheel-of-zocken-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.package.outputs.revision }}
+          name: zockrad-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.package.outputs.revision }}
           path: 'dist/*.zip'
           if-no-files-found: error
+  packages:
+    runs-on: ubuntu-latest
+    needs: [native, portable]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zockrad-*
+          merge-multiple: true
+          path: dist
+      - run: sudo apt-get update -qq && sudo apt-get install -y rpm nsis
+      - run: scripts/installers.sh amd64 arm64
+      - run: python3 scripts/verify-packages.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-packages
+          path: dist/
+          compression-level: 0
+          retention-days: 3
+  publish:
+    needs: packages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository_id == '1495987786'
+    runs-on: ubuntu-latest
+    concurrency: zockrad-publish
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GNUPGHOME: ${{ github.workspace }}/.signing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-packages
+          path: dist
+      - run: sudo apt-get update -qq && sudo apt-get install -y apt-utils createrepo-c
+      - name: Load and check repository signing key
+        env:
+          SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}
+        run: |
+          install -d -m700 "$GNUPGHOME"
+          printf '%s' "$SIGNING_KEY" | gpg --batch --import
+          gpg --export > actual.gpg
+          gpg --dearmor < packaging/zockrad.asc | cmp - actual.gpg
+      - run: scripts/publish.sh
+      - run: scripts/channels.sh
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deploy
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Verify the public channel before promoting a stable release
+        env:
+          SITE: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          for channel in stable alpha; do
+            file=$channel/latest.json
+            [[ -f site/$file ]] || continue
+            for _ in {1..30}; do
+              if curl -fsSL "${SITE%/}/$file?run=$GITHUB_RUN_ID" | cmp - "site/$file"; then break; fi
+              sleep 5
+            done
+            curl -fsSL "${SITE%/}/$file?run=$GITHUB_RUN_ID" | cmp - "site/$file"
+          done
+          if [[ $RELEASE_CHANNEL == stable ]]; then
+            test "$(jq -r .version site/stable/latest.json)" = "$(scripts/ci-version.sh)"
+            gh release edit "v$(scripts/ci-version.sh)" --latest
+          fi
+      - name: Keep the newest ten numbered previews
+        if: env.RELEASE_CHANNEL == 'alpha'
+        run: |
+          gh release list --limit 200 --exclude-drafts --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease and (.tagName | test("^v[0-9.]+-alpha\\.[0-9]+$")))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+          while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done

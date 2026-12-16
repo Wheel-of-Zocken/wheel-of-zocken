@@ -118,9 +118,9 @@ func (h *Host) registerLAN(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err = p.setLAN(archive.share, reply.Peers)
-	// NAS membership on the controller is managed separately so removing a
+	// Distribution node membership on the controller is managed separately so removing a
 	// pairing takes effect immediately, even when no player is polling.
-	for _, n := range p.settings.NAS {
+	for _, n := range p.settings.Nodes {
 		if n.Share.ID == reply.Folder && n.Address != "" {
 			reply.Peers = append(reply.Peers, lanMember{n.Device, n.Address})
 		}
@@ -172,7 +172,11 @@ func (c *Client) seedLocalBlocks(dir string, games []Card) error {
 	buf := downloadBuffers.Get().(*[]byte)
 	defer downloadBuffers.Put(buf)
 	for _, game := range games {
-		for _, part := range layers(game.Packages["local"]) {
+		parts := layers(game.Packages["local"])
+		if game.Mods != nil {
+			parts = append(parts, *game.Mods)
+		}
+		for _, part := range parts {
 			for _, id := range part.Chunks {
 				if !validID(id) {
 					return errors.New("Ungültige Block-ID")

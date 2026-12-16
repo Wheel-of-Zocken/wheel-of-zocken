@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Proton starts wineserver and srcds in their own sessions. A process group
+// Proton starts wineserver and child processes in their own sessions. A process group
 // alone only stops the wrapper. Tag each launch separately so simultaneous
 // games and other Proton prefixes on the controller stay untouched.
 func configureServer(cmd *exec.Cmd) {

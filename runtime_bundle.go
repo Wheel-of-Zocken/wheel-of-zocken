@@ -26,11 +26,6 @@ var protonParts = []component{
 var macParts = []component{
 	{"mac.tar.xz", "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-macos-x64.tar.xz", "b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388"},
 }
-var propParts = []component{
-	{"mmsource-1.12.0-git1231-windows.zip", "https://mms.alliedmods.net/mmsdrop/1.12/mmsource-1.12.0-git1231-windows.zip", "9ea0df1022e49af680a0abfd037f91ffc331f6bda113e161d2c460e3a76fce32"},
-	{"sourcemod-1.12.0-git7265-windows.zip", "https://sm.alliedmods.net/smdrop/1.12/sourcemod-1.12.0-git7265-windows.zip", "63dbf5da2557c10b3986791fd29e5b95e9282777837769ef29378bb0e1fc7784"},
-	{"css_hide_and_seek_1.6.0.zip", "https://github.com/blackdevil72/SM-Hide-and-Seek/releases/download/1.6.0/css_hide_and_seek_1.6.0.zip", "aead97053860e4c76266997555108fde2f732b08983a8e41f73ec3052311f1b0"},
-}
 
 func (c component) verify(path string) error {
 	f, e := os.Open(path)
@@ -52,7 +47,7 @@ func (c component) download() (string, error) {
 	if e != nil {
 		return "", e
 	}
-	file := filepath.Join(cache, "wheel-of-zocken", "components", c.sum, c.file)
+	file := filepath.Join(profileDir(cache), "components", c.sum, c.file)
 	if c.verify(file) == nil {
 		return file, nil
 	}
@@ -122,6 +117,9 @@ func runtimeFiles(runner string) ([]component, string) {
 	return nil, ""
 }
 func expandRuntime(dir, runner string) error {
+	return expandRuntimeContext(context.Background(), nil, dir, runner)
+}
+func expandRuntimeContext(ctx context.Context, trace *launchTrace, dir, runner string) error {
 	parts, entry := runtimeFiles(runner)
 	if parts == nil {
 		return nil
@@ -140,10 +138,12 @@ func expandRuntime(dir, runner string) error {
 	defer os.RemoveAll(temp)
 	for _, part := range parts {
 		file := filepath.Join(base, part.file)
+		trace.step(runner + " · " + part.file + " prüfen")
 		if e = part.verify(file); e != nil {
 			return e
 		}
-		if out, err := exec.Command("tar", "-xf", file, "-C", temp).CombinedOutput(); err != nil {
+		trace.step(runner + " · " + part.file + " entpacken")
+		if out, err := exec.CommandContext(ctx, "tar", "-xf", file, "-C", temp).CombinedOutput(); err != nil {
 			return fmt.Errorf("Laufzeit entpacken: %w %.250s", err, out)
 		}
 	}

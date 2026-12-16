@@ -17,13 +17,12 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 
 	"github.com/syncthing/syncthing/lib/locations"
 )
 
-//go:embed ui demo
+//go:embed ui
 var assets embed.FS
 var uiFiles, _ = fs.Sub(assets, "ui")
 var static = http.StripPrefix("/ui/", http.FileServer(http.FS(uiFiles))).ServeHTTP
@@ -35,11 +34,12 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
-	overlay      overlay
-	desktop      context.Context
-	projector    projector
-	internet     *preshare
-	hardware     atomic.Pointer[Hardware]
+	free      freeSession
+	overlay   overlay
+	desktop   context.Context
+	projector projector
+	internet  *preshare
+
 	mu           sync.Mutex
 	host         *Host
 	stop         func()
@@ -71,8 +71,10 @@ func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
 	a.catalogRoutes(mux)
-	mux.HandleFunc("POST /nas", a.nasHandler)
-	mux.HandleFunc("POST /prop", a.propHandler)
+	mux.HandleFunc("POST /distribution", a.nodeHandler)
+	mux.HandleFunc("POST /matchserver", a.matchHandler)
+	mux.HandleFunc("POST /freeplay", a.freeHandler)
+	mux.HandleFunc("POST /launchlog", a.launchLog)
 	mux.HandleFunc("POST /overlay", a.overlayHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)
 	mux.HandleFunc("POST /library/art/{id}", a.client.uploadArt)
@@ -136,6 +138,7 @@ func (a *App) local() http.Handler {
 		c := a.client
 		l := c.connection()
 		type local struct {
+			Free                         freeView
 			Desk                         *Desk
 			Hardware                     *Hardware
 			Compatibility                map[string]Compatibility
@@ -144,13 +147,18 @@ func (a *App) local() http.Handler {
 			View                         *View
 			Status                       map[string]Status
 		}
-		out := local{Hardware: a.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
+		out := local{Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
 		if h != nil {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
 			e := h.advance()
 			desk := h.desk()
 			out.Desk = &desk
+			if out.Hardware != nil {
+				for _, g := range h.catalog {
+					out.Compatibility[g.Alias] = assess(g.requirementsCard(runtime.GOOS), *out.Hardware)
+				}
+			}
 			v := h.view(runtime.GOOS, false)
 			h.mu.Unlock()
 			if e != nil {
@@ -250,13 +258,26 @@ func main() {
 
 var version = "dev"
 
+// Keep existing profiles in place. Their library and Syncthing settings can
+// contain absolute paths, and an event may reference an external archive.
+func profileDir(root string) string {
+	dir := filepath.Join(root, "zockrad")
+	legacy := filepath.Join(root, "wheel-of-zocken")
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		if st, err := os.Stat(legacy); err == nil && st.IsDir() {
+			return legacy
+		}
+	}
+	return dir
+}
+
 func run() error {
 	showVersion := flag.Bool("version", false, "Build-Version ausgeben")
 	base, e := os.UserConfigDir()
 	if e != nil {
 		return e
 	}
-	base = filepath.Join(base, "wheel-of-zocken")
+	base = profileDir(base)
 	dir := flag.String("event", filepath.Join(base, "event"), "Private Eventdaten")
 	cache := flag.String("cache", filepath.Join(base, "client"), "Lokaler Spielcache")
 	storage := flag.String("storage", "", "Verzeichnis für verschlüsselte Blöcke")
@@ -316,12 +337,13 @@ func run() error {
 	}
 	defer func() { internet.mu.Lock(); internet.stopLocked(); internet.mu.Unlock() }()
 	a := App{internet: internet, client: c, dir: *dir, storage: *storage}
+	defer a.free.shutdown()
 	defer func() {
 		if a.host != nil {
 			a.host.stopMatch()
 		}
 	}()
-	go func() { h := detectHardware(); a.hardware.Store(&h) }()
+	go func() { h := detectHardware(); c.hardware.Store(&h) }()
 	if *host {
 		if e = a.hostEvent(); e != nil {
 			return e
@@ -332,7 +354,7 @@ func run() error {
 		return e
 	}
 	address := "http://" + ln.Addr().String()
-	fmt.Println("Wheel of Zocken ·", address)
+	fmt.Println("Zockrad ·", address)
 
 	syncCtx, cancelSync := context.WithCancel(context.Background())
 	var syncing sync.WaitGroup
