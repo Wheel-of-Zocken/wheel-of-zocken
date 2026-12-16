@@ -21,15 +21,18 @@ import (
 )
 
 type syncEngine struct {
-	lastErr error
-	app     *st.App
-	cfg     config.Wrapper
-	cert    tls.Certificate
-	port    int
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
-	relayMu sync.Mutex
-	relay   string
+	// Allow integration tests to isolate transport after building and checking
+	// the same Syncthing configuration used by the desktop.
+	configureTransport func(*config.Configuration)
+	lastErr            error
+	app                *st.App
+	cfg                config.Wrapper
+	cert               tls.Certificate
+	port               int
+	cancel             context.CancelFunc
+	wg                 sync.WaitGroup
+	relayMu            sync.Mutex
+	relay              string
 }
 
 func (p *preshare) identity() error {
@@ -244,6 +247,9 @@ func (p *preshare) apply() (err error) {
 		return err
 	}
 	e := &p.engine
+	if e.configureTransport != nil {
+		e.configureTransport(&cfg)
+	}
 	if e.app != nil {
 		wait, err := e.cfg.Modify(func(c *config.Configuration) { *c = cfg })
 		if err == nil {

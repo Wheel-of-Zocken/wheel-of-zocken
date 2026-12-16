@@ -16,6 +16,7 @@ func TestNASPairing(t *testing.T) {
 	p, err := openPreshare(cache)
 	must(t, err)
 	must(t, p.identity())
+	loopbackTransport(p)
 	t.Cleanup(func() {
 		p.stopLocked()
 		if runtime.GOOS == "windows" {
@@ -44,12 +45,12 @@ func TestNASPairing(t *testing.T) {
 	if p.configureNAS(h, req) == nil {
 		t.Fatal("missing LAN address")
 	}
-	req.Address = "192.168.10.11"
+	req.Address = "127.0.0.1"
 	must(t, p.configureNAS(h, req))
 	cfg, err := p.configuration()
 	must(t, err)
 	d, _, ok := cfg.Device(device)
-	if !ok || strings.Join(d.Addresses, ",") != "tcp://192.168.10.11:22000" || cfg.Options.GlobalAnnEnabled || cfg.Options.RelaysEnabled {
+	if !ok || strings.Join(d.Addresses, ",") != "tcp://127.0.0.1:22000" || cfg.Options.GlobalAnnEnabled || cfg.Options.RelaysEnabled {
 		t.Fatal("expected LAN only", d.Addresses)
 	}
 	// Do not reconfigure and tear down the folder while its first scan

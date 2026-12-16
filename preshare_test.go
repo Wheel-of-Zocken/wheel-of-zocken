@@ -8,7 +8,25 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/syncthing/syncthing/lib/config"
 )
+
+// Hermetic tests still negotiate TLS, send indexes and transfer blocks over
+// real TCP connections. External discovery is an explicit integration run.
+func loopbackTransport(p *preshare) {
+	p.engine.configureTransport = func(cfg *config.Configuration) {
+		o := &cfg.Options
+		o.RawListenAddresses = []string{fmt.Sprintf("tcp://127.0.0.1:%d", p.engine.port)}
+		o.NATEnabled = false
+		o.GlobalAnnEnabled = false
+		o.RelaysEnabled = false
+		o.ReconnectIntervalS = 5
+		for i := range cfg.Devices {
+			cfg.Devices[i].AllowedNetworks = []string{"127.0.0.0/8"}
+		}
+	}
+}
 
 func TestInternetPreload(t *testing.T) {
 	senderCache, receiverCache := t.TempDir(), t.TempDir()
@@ -20,6 +38,12 @@ func TestInternetPreload(t *testing.T) {
 		if err := p.identity(); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if os.Getenv("WOZ_TEST_DISCOVERY") == "" {
+		loopbackTransport(sender)
+		loopbackTransport(receiver)
+		receiver.addresses = map[string]string{sender.id: fmt.Sprintf("tcp://127.0.0.1:%d", sender.engine.port)}
+		sender.addresses = map[string]string{receiver.id: fmt.Sprintf("tcp://127.0.0.1:%d", receiver.engine.port)}
 	}
 	storage := t.TempDir()
 	data := []byte("synthetic encrypted chunk")
@@ -38,16 +62,13 @@ func TestInternetPreload(t *testing.T) {
 	if e = receiver.accept(invitation); e != nil {
 		t.Fatal(e)
 	}
-	opts := receiver.engine.cfg.Options()
+	cfg, err := receiver.configuration()
+	must(t, err)
+	opts := cfg.Options
 	if !opts.IsStunDisabled() || !opts.NATEnabled || !opts.RelaysEnabled || !opts.GlobalAnnEnabled {
 		t.Fatal("expected WAN discovery, mapping and relays with STUN disabled")
 	}
 	c := Client{cache: receiverCache, internet: receiver, verified: map[string]bool{}}
-	// Explicitly route this test on loopback. CI hosts need no multicast or external relay.
-	if os.Getenv("WOZ_TEST_DISCOVERY") == "" {
-		receiver.addresses = map[string]string{sender.id: fmt.Sprintf("tcp://127.0.0.1:%d", sender.engine.port)}
-		must(t, receiver.apply())
-	}
 	deadline := time.Now().Add(4 * time.Minute)
 	for c.fetch(id) != nil {
 		if time.Now().After(deadline) {
