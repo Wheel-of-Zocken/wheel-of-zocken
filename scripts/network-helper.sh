@@ -40,6 +40,22 @@ if [[ $platform == windows ]];then
   trap 'rm -r "$tmp"' EXIT
   curl --retry 3 -fsSL https://www.wintun.net/builds/wintun-0.14.1.zip -o "$tmp/tun.zip"
   echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  $tmp/tun.zip" | sha256sum --check
-  unzip -p "$tmp/tun.zip" "wintun/bin/$arch/wintun.dll" >"$dest/wintun.dll"
-  unzip -p "$tmp/tun.zip" wintun/LICENSE.txt >"$root/licenses/Wintun.txt"
+  python3 - "$tmp/tun.zip" "$arch" "$dest" "$root" <<'PYTHON'
+from pathlib import Path
+import sys
+import zipfile
+
+archive, arch, dest, root = sys.argv[1:]
+with zipfile.ZipFile(archive) as z:
+    (Path(dest) / "wintun.dll").write_bytes(z.read(f"wintun/bin/{arch}/wintun.dll"))
+    (Path(root) / "licenses/Wintun.txt").write_bytes(z.read("wintun/LICENSE.txt"))
+PYTHON
+  if [[ $arch == amd64 ]]; then
+    # Start without privileges or adapter creation to catch missing DLLs.
+    output=$("$dest/woz-lan.exe" 2>&1 || true)
+    if [[ $output != *"Start from Wheel of Zocken"* ]];then
+      echo "Windows helper failed its startup check: $output" >&2
+      exit 1
+    fi
+  fi
 fi
