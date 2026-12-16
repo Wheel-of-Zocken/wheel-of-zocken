@@ -42,11 +42,18 @@ var pcGames = []preset{
 
 func preparePCGames(storage string) ([]Game, error) {
 	games := make([]Game, 0, len(pcGames))
+	layer, err := runtimeLayer(protonParts, storage)
+	if err != nil {
+		return nil, err
+	}
 	for _, preset := range pcGames {
 		game, e := preparePCGame(preset, storage)
 		if e != nil {
 			return nil, fmt.Errorf("%s: %w", preset.Game.Name, e)
 		}
+		linux := game.Packages["linux"]
+		linux.Runtime = &layer
+		game.Packages["linux"] = linux
 		games = append(games, game)
 	}
 	if pick(2) == 1 {
@@ -98,7 +105,7 @@ func preparePCGame(p preset, storage string) (Game, error) {
 	}
 	shared.Entry = ""
 	g.Packages = map[string]Package{"windows": {Shared: &shared, Entry: p.Entry, Runner: "native"}, "linux": {Shared: &shared, Entry: p.Entry, Runner: "proton"}}
-	g.Requirements = "x86-64 · Windows oder Linux mit vorhandenem Steam-Proton"
+	g.Requirements = "x86-64 · Windows oder Linux mit enthaltenem Proton"
 	g.Minimum = map[string]Minimum{"windows": p.Minimum, "linux": p.Minimum}
 	return g, nil
 }

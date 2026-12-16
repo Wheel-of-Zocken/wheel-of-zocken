@@ -239,7 +239,13 @@ if (!stage) {
         (g.Runner === "web"
           ? ""
           : '<div class="libBlock"><h3>Startoptionen</h3><p>Standard: ' +
-            esc((g.Runner === "proton" ? "Proton · " : "") + g.Entry) +
+            esc(
+              (g.Runner === "proton"
+                ? "Proton · "
+                : g.Runner === "mac-wine"
+                  ? "Wine · "
+                  : "") + g.Entry,
+            ) +
             '</p><label>Startbefehl auf diesem PC<input id="libCommand" spellcheck="false" maxlength="2048" placeholder="%command%"></label><p><code>%command% -windowed</code> ergänzt den Standardstart. Alternativ einen Programmpfad mit Argumenten eingeben. Pfade mit Leerzeichen in Anführungszeichen setzen. Keine Shell.</p><div class="actions">' +
             btn("Speichern", "save", true) +
             btn("Zurücksetzen", "reset") +
@@ -378,7 +384,7 @@ if (!stage) {
     show(
       "Spiel hinzufügen",
       btn("← Event-Auswahl", "catalog") +
-        '<form class="libBlock" id="addGameForm"><label>Quelle<select id="gameSource"><option value="game">Portables PC-Spiel</option><option value="file">Sammlungs-JSON</option><option value="native">Teeworlds &amp; Lix · PC-Beispiele</option><option value="demo">Signaljagd &amp; Codeknacker · Browserdemos</option></select></label><div id="recipe"></div><button class="primary">Zur Bibliothek hinzufügen</button></form>',
+        '<form class="libBlock" id="addGameForm"><label>Quelle<select id="gameSource"><option value="game">Portables PC-Spiel</option><option value="prop">Counter-Strike: Source · Prop Hunt</option><option value="file">Sammlungs-JSON</option><option value="native">Teeworlds &amp; Lix · PC-Beispiele</option><option value="demo">Signaljagd &amp; Codeknacker · Browserdemos</option></select></label><div id="recipe"></div><button class="primary">Zur Bibliothek hinzufügen</button></form>',
       "add",
     );
     function fields() {
@@ -413,7 +419,7 @@ if (!stage) {
           ) +
           field("Directory", "Spielordner · vollständiger Pfad") +
           field("Entry", "Startdatei relativ zum Spielordner", "bin/game.exe") +
-          '<label>Plattform<select name="Platform"><option value="windows">Windows</option><option value="proton">Windows + Linux über Proton</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></label>' +
+          '<label>Plattform<select name="Platform"><option value="windows">Windows</option><option value="proton">Windows + Linux mit Proton</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></label>' +
           field("Requirements", "Hardwareanforderungen", "CPU, GPU, RAM") +
           field("Cover", "Cover · Bildpfad, Querformat") +
           field(
@@ -427,10 +433,20 @@ if (!stage) {
           num("MinPerTeam", "Mindestens je Team", 1, 256) +
           num("MaxPerTeam", "Höchstens je Team", 8, 256) +
           "</div><p>Der gesamte Spielordner wird gepackt. Verwende einen eigenen Ordner ohne persönliche Dateien. Für mehrere native Pakete und detaillierte Hardwarechecks nutze den JSON-Import.</p>",
+        prop:
+          "<p>Windows x64 · Linux x64 mit GE-Proton · macOS mit Wine (experimentell). Die Regie lädt beim Import die Laufzeitpakete und Server-Plugins. Verwende nur vertrauenswürdige Spiele, die du weitergeben darfst.</p>" +
+          field(
+            "Directory",
+            "Ordner mit cstrike_win64.exe und srcds_win64.exe",
+          ) +
+          field("Alias", "Alias", "plastic-pigeon") +
+          field("Cover", "Cover · Bildpfad, Querformat") +
+          num("MaxPerTeam", "Höchstens je Team", 12, 16) +
+          "<p>Team 1 versteckt sich als Requisiten, Team 2 sucht. Die Karte wählst du nach der Enthüllung unter Regie → Matchserver.</p>",
         file: field("Path", "Vollständiger Pfad zur Sammlungs-JSON"),
         demo: "<p>Enthält zwei Offline-Testspiele.</p>",
         native:
-          "<p>Lädt die offiziellen Archive für Windows x64 und Linux mit vorhandenem Proton herunter.</p>",
+          "<p>Lädt die offiziellen Archive für Windows x64 und Linux inklusive Proton herunter.</p>",
       }[$("gameSource").value];
     }
     fields();
@@ -440,6 +456,24 @@ if (!stage) {
       const data = Object.fromEntries(new FormData(e.target)),
         Mode = $("gameSource").value;
       const body = { Mode, CatalogOnly: true, Path: data.Path };
+      if (Mode === "prop") {
+        body.Mode = "game";
+        body.Game = {
+          Common: data.Directory,
+          PropHunt: true,
+          Alias: data.Alias,
+          Cover: data.Cover,
+          MaxPerTeam: Number(data.MaxPerTeam),
+          MinPerTeam: 1,
+          Name: "Counter-Strike: Source · Prop Hunt",
+          SourceURL:
+            "https://store.steampowered.com/app/240/CounterStrike_Source/",
+          Requirements:
+            "Windows x64, Linux x64 mit Vulkan oder macOS mit Rosetta auf Apple Silicon · 12 GB frei",
+          Rules:
+            "Team 1 versteckt sich als Requisiten (T), Team 2 sucht (CT). Mit /hide ein Modell wählen, /tp schaltet die Ansicht um. Die Sucher warten zunächst 25 Sekunden.",
+        };
+      }
       if (Mode === "game") {
         const { Directory, Entry, Platform, ...recipe } = data;
         for (const key of ["Teams", "MinPerTeam", "MaxPerTeam"])

@@ -255,12 +255,26 @@ function showDesk(view) {
         '<button data-edit="settings">Spielregeln speichern</button>',
     );
   } else changed("gameEditor", "<p>Bereite zuerst eine Sammlung vor.</p>");
+  $("propStatus").textContent = desk.MatchStatus || "";
+  changed(
+    "propEditor",
+    desk.Managed
+      ? '<button data-edit="propStop">Server beenden</button>'
+      : desk.PropHunt
+        ? '<h3>Prop Hunt · CS:S</h3><label>Karte<select id="propMap">' +
+          ["de_dust2", "cs_office", "cs_italy", "de_inferno", "de_nuke"]
+            .map((s) => "<option>" + s + "</option>")
+            .join("") +
+          '</select></label><button class="primary" data-edit="propStart">Prop Hunt starten</button><p>UDP 27015 · Das erste Entpacken kann einige Minuten dauern. Das Spiel verbindet sich beim Start automatisch.</p>'
+        : "",
+  );
+  $("serverEditor").hidden = !!desk.Managed;
   changed(
     "serverEditor",
     view.Selected && phase !== "spin"
       ? '<label>Adresse oder Verbindungsanleitung<input id="serverText" maxlength="500" value="' +
           esc(view.Server) +
-          '"></label><button data-edit="server">Für alle anzeigen</button><p>Native Spielserver werden im Spiel oder auf dem externen Host gestartet und zurückgesetzt.</p>'
+          '"></label><button data-edit="server">Für alle anzeigen</button><p>Für externe Server kannst du hier die Adresse eintragen.</p>'
       : "<p>Nach der Enthüllung kannst du die Serveradresse an alle Spieler senden.</p>",
   );
 }
@@ -294,6 +308,13 @@ document.addEventListener("click", async (e) => {
     safe(() => act(b.dataset.edit, { Value: Number($(b.dataset.edit).value) }));
   if (b.dataset.edit === "round")
     safe(() => act("round", { Value: Number($("roundValue").value) }));
+  if (b.dataset.edit === "propStart")
+    safe(() => request("/prop", { Op: "start", Map: $("propMap").value }));
+  if (
+    b.dataset.edit === "propStop" &&
+    (await ask("Prop-Hunt-Server für alle beenden?"))
+  )
+    safe(() => request("/prop", { Op: "stop" }));
   if (b.dataset.edit === "server")
     safe(() => act("server", { Text: $("serverText").value }));
   if (b.dataset.edit === "settings")

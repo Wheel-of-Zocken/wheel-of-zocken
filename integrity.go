@@ -179,6 +179,28 @@ func (c *Client) check(id string, p Package, repair bool) (checkResult, error) {
 			}
 		}
 	}
+	if p.Runtime != nil {
+		_, exe := runtimeFiles(p.Runner)
+		rel := filepath.Join(".woz-runtime", "runtime", exe)
+		result.Checked++
+		missing := true
+		if root != nil {
+			st, e := root.Stat(rel)
+			missing = e != nil || !st.Mode().IsRegular()
+		}
+		if missing {
+			result.Damaged++
+			result.Files = append(result.Files, rel)
+		}
+		if repair {
+			if err := expandRuntime(dir, p.Runner); err != nil {
+				return result, err
+			}
+			if missing {
+				result.Repaired++
+			}
+		}
+	}
 	if repair {
 		c.catalogRevision = ""
 	}
