@@ -9,7 +9,7 @@
 1. Start the controller. In **Bibliothek → Spiel hinzufügen**, add portable games you have permission to share. Zockrad ships without games. [Configure launch commands, servers and shared game files](docs/profiles.md).
 2. Pick the rounds in **Event-Auswahl** before anyone joins. Rehearse launches and hosting privately from the library.
 3. Players select the controller and enter a name. Zockrad discovers it via DNS-SD over mDNS (`_zockrad._tcp.local.`) and UDP broadcast. If discovery fails, enter the controller address manually (port 47831).
-4. Players see aliases, hardware requirements and download progress. Encrypted files sync ahead of the reveal. Spin the wheel to unlock a game, start practice and record the winning team. Players can later launch or host unlocked games from their library.
+4. In **Bibliothek**, select **Eventspiele** to check this PC against the whole schedule, including hidden games. Encrypted files sync ahead of the reveal. Spin the wheel to unlock a game, start practice and record the winning team. Players can later launch or host unlocked games from their library.
 
 Only join trusted events. Games and scripts run with your account's permissions. The optional EasyTier virtual LAN needs elevated setup. File sharing works independently over LAN or the internet.
 

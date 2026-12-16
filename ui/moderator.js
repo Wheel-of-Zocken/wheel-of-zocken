@@ -52,7 +52,7 @@ function liveControls(phase, g, games, win) {
   let html = "";
   if (phase === "lobby") {
     if (!games.length)
-      return '<p>Wähle eine Spielsammlung in der Regie.</p><button data-tab="desk">Spielarchiv vorbereiten</button>';
+      return '<p>Wähle eine Spielsammlung in der Regie.</p><button data-tab="desk">Eventspiele vorbereiten</button>';
     html += scoringSelect("scheme", v.Scheme);
     html += '<button class="primary" data-op="spin">Rad drehen ↗</button>';
   }

@@ -23,6 +23,13 @@ async function check(browser) {
   };
   const state = {
     Host: true,
+    Hardware: { RAMMiB: 8192 },
+    Compatibility: {
+      "neon-fox": {
+        State: "pass",
+        Checks: [{ Label: "RAM", Detail: "8 GB", State: "pass" }],
+      },
+    },
     Player: "p1",
     Desk: {
       Catalog: [
@@ -74,6 +81,8 @@ async function check(browser) {
   await page.click("#deskTab");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
+  assert.equal(await page.locator("[data-tab=games]").count(), 0);
+  assert.match(await page.innerText("#libFit"), /1\/1 kompatibel/);
   assert.match(await page.innerText("#library"), /Secret game/);
   await page.click(".pending");
   await page.waitForSelector("#library [data-free=server]");
@@ -112,9 +121,26 @@ async function check(browser) {
   await page.click("[data-lib=all]");
   await page.fill("#libSearch", "NEON");
   await page.click(".pending");
-  assert(await page.isVisible("#games"));
+  assert(await page.isVisible("#library"));
+  assert(await page.isVisible("#libChecks"));
+  state.Compatibility[game.Alias].State = "unknown";
+  await page
+    .locator("#libFit")
+    .getByText(/1 offen/)
+    .waitFor();
+  state.Compatibility[game.Alias].State = "fail";
+  await page
+    .locator("#libFit")
+    .getByText(/1 inkompatibel/)
+    .waitFor();
   assert.match(await page.innerText("#cards"), /8 GB RAM/);
-  await page.click("#libraryBtn");
+  view.Games.push({ Alias: "other" });
+  await page
+    .locator("#libFit")
+    .getByText(/0\/2 kompatibel · 1 inkompatibel · 1 offen/)
+    .waitFor();
+  view.Games.pop();
+  await page.click("[data-lib=reload]");
   status.Have = 100;
   await page.getByText("Vollständig · verschlüsselt").waitFor();
   game.Name = "Secret game";

@@ -145,6 +145,9 @@ if (!stage) {
     );
   function show(title, html, where) {
     screen = where || "browse";
+    content.hidden = screen === "checks";
+    $("libChecks").hidden = !content.hidden;
+    if (content.hidden) renderCompatibility(local.View?.Games || []);
     panel
       .querySelectorAll(".libHead [data-lib]")
       .forEach((b) =>
@@ -694,7 +697,10 @@ if (!stage) {
       return "Nach dem vollständigen Download kannst du dieses Spiel verwalten.";
   }
   function openLibrary(alias, section) {
-    if (!panel.hidden) return;
+    if (!panel.hidden) {
+      if (alias && !busy) perform(() => load(alias));
+      return;
+    }
     switchArea(true);
     if (busy) return;
     if (
@@ -747,6 +753,14 @@ if (!stage) {
       const top = content.parentElement.scrollTop;
       downloads();
       content.parentElement.scrollTop = top;
+    }
+    if (screen === "checks" && lastEvent !== eventState()) {
+      const snapshot = eventState();
+      return perform(async () => {
+        info = await api("list");
+        lastEvent = snapshot;
+        rail();
+      });
     }
     if (screen === "details" && game?.Running) {
       try {
@@ -819,6 +833,7 @@ if (!stage) {
     if (!b || busy) return;
     e.preventDefault();
     const op = b.dataset.lib;
+    if (op === "checks") return show("", "", "checks");
     if (op === "archive") {
       const item = sourceGames()[b.dataset.index];
       if (local.Host && item) {
@@ -834,15 +849,16 @@ if (!stage) {
             (item.Playable
               ? playPanel(item, true)
               : "<p>Kein natives Paket für diesen PC.</p>") +
-            "</section>",
+            "</section>" +
+            (item.Selected
+              ? hardwareCard(local.Compatibility?.[item.Alias])
+              : ""),
           "details",
         );
         game = null;
         return;
       }
-      switchArea(false);
-      tab = "games";
-      render();
+      show("", "", "checks");
       const card = $("cards").children[b.dataset.index];
       if (card) {
         card.tabIndex = -1;

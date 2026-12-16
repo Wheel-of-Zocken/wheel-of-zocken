@@ -46,7 +46,6 @@
       </div>
       <nav id="nav" aria-label="Event" hidden>
         <button data-tab="live" class="selected">Live</button
-        ><button data-tab="games">Spielarchiv</button
         ><button data-tab="players">Spieler & Punkte</button
         ><button id="deskTab" data-tab="desk" hidden>Regie</button>
       </nav>
@@ -219,16 +218,6 @@
           </article>
         </div>
       </section>
-      <section id="games" hidden>
-        <div class="sectionLabel">EVENT / SAMMLUNG</div>
-        <h1>Spielarchiv<span>.</span></h1>
-        <div id="compatSummary" role="status"></div>
-        <details id="rig">
-          <summary>Mein PC</summary>
-          <dl id="rigSpecs"></dl>
-        </details>
-        <div id="cards"></div>
-      </section>
       <section id="players" hidden>
         <div class="sectionLabel">EVENT / RANGLISTE</div>
         <div class="scoreHeading">
@@ -395,6 +384,7 @@
         <button data-lib="catalog" id="libCatalog">Event-Auswahl</button>
         <button data-lib="downloads">Downloads</button>
         <button data-lib="storage">Speicher</button>
+        <button id="libFit" data-lib="checks" hidden></button>
       </nav>
       <div class="libLayout">
         <div class="libRail">
@@ -415,6 +405,16 @@
         <div class="libMain">
           <div id="libStatus" role="status"></div>
           <div id="libContent"></div>
+          <section id="libChecks" hidden>
+            <div class="sectionLabel">EVENTSPIELE</div>
+            <h2>Hardware-Check</h2>
+            <div id="compatSummary" role="status"></div>
+            <details id="rig">
+              <summary>Mein PC</summary>
+              <dl id="rigSpecs"></dl>
+            </details>
+            <div id="cards"></div>
+          </section>
         </div>
       </div>
     </section>

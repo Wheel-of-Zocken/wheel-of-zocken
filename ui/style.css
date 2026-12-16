@@ -1671,3 +1671,49 @@ select {
   overflow-wrap: anywhere;
   font: 13px/1.6 monospace;
 }
+#libFit {
+  margin-left: auto;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+  border: 1px solid currentColor;
+  background: var(--surface);
+}
+#libFit[data-fit="unknown"] {
+  color: #ffcf82;
+}
+#libFit[data-fit="fail"] {
+  color: #ff95ae;
+}
+#libFit.current,
+#libFit:hover {
+  background: var(--field);
+}
+#libChecks {
+  padding: clamp(18px, 3vw, 48px);
+  overflow-wrap: anywhere;
+  max-width: 1600px;
+  margin: auto;
+}
+#libChecks #cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+}
+#libChecks .card {
+  min-width: 0;
+}
+#libChecks .checkHeading {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.checkHeading h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+#libChecks .checkHeading :is(img, .sealedArt) {
+  width: min(30%, 120px);
+  flex-shrink: 0;
+  margin: 0;
+  font-size: 30px;
+  object-fit: contain;
+}

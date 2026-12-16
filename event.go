@@ -192,7 +192,7 @@ func (h *Host) joinDevice(name, credential string, pub []byte) (string, error) {
 }
 func (h *Host) act(a Action) error {
 	if h.preparing {
-		return errors.New("Spielarchiv wird vorbereitet")
+		return errors.New("Eventspiele werden vorbereitet")
 	}
 	if a.Revision != nil && *a.Revision != h.E.Revision {
 		return errors.New("Event hat sich geändert. Bitte erneut prüfen.")

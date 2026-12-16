@@ -134,6 +134,176 @@ function hardwareCard(result) {
     "</ul></div>"
   );
 }
+function renderCompatibility(games) {
+  const hw = local.Hardware,
+    checks = local.Compatibility || {};
+  const passed = games.filter((g) => checks[g.Alias]?.State === "pass").length;
+  const failed = games.filter((g) => checks[g.Alias]?.State === "fail").length;
+  const open = games.length - passed - failed;
+  const badge = $("libFit");
+  badge.hidden = !games.length && $("libChecks").hidden;
+  badge.dataset.fit = failed ? "fail" : open || !hw ? "unknown" : "pass";
+  badge.textContent = !games.length
+    ? "Keine Eventspiele"
+    : !hw
+      ? "Hardware wird geprüft …"
+      : "Eventspiele · " +
+        passed +
+        "/" +
+        games.length +
+        " kompatibel" +
+        (failed ? " · " + failed + " inkompatibel" : "") +
+        (open ? " · " + open + " offen" : "");
+  badge.title = "Hardware-Check für alle Eventspiele";
+  if ($("libChecks").hidden) return;
+  const summary = !games.length
+    ? "Noch keine Spiele ausgewählt"
+    : !hw
+      ? "Hardware wird ermittelt …"
+      : open === 0 && failed === 0
+        ? games.length === 1
+          ? "Dein PC erfüllt die Mindestanforderungen."
+          : "Dein PC erfüllt die Mindestanforderungen aller " +
+            games.length +
+            " Spiele."
+        : [
+            [failed, "fail", "nicht kompatibel"],
+            [open, "unknown", "noch zu prüfen"],
+            [passed, "pass", "kompatibel"],
+          ]
+            .filter(([count]) => count)
+            .map(
+              ([count, state, label]) =>
+                '<span class="fit ' +
+                state +
+                '">' +
+                count +
+                (count === 1 ? " Spiel " : " Spiele ") +
+                label +
+                "</span>",
+            )
+            .join("");
+  changed("compatSummary", summary);
+  $("rig").hidden = !hw;
+  if (hw) {
+    const memory = (n) =>
+      n
+        ? (n / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 }) +
+          " GB"
+        : "";
+    const field = (title, value) =>
+      "<div><dt>" +
+      esc(title) +
+      "</dt><dd>" +
+      esc(value || "Nicht erkannt") +
+      "</dd></div>";
+    const system =
+      { linux: "Linux", darwin: "macOS", windows: "Windows" }[local.Platform] ||
+      local.Platform;
+    const arch = { amd64: "x64", arm64: "ARM64" }[hw.Arch] || hw.Arch;
+    changed(
+      "rigSpecs",
+      field("System", [system, arch].filter(Boolean).join(" ")) +
+        field("Prozessor", hw.CPU?.replace(/\s+\d+-Core Processor$/, "")) +
+        field(
+          hw.RAMLowerBound ? "Nutzbarer RAM" : "Arbeitsspeicher",
+          memory(hw.RAMMiB),
+        ) +
+        (hw.GPUs?.map((g) =>
+          field(
+            "Grafikkarte",
+            g.Name + (g.VRAMMiB ? " · " + memory(g.VRAMMiB) + " VRAM" : ""),
+          ),
+        ).join("") || field("Grafikkarte", hw.VulkanGPU)),
+    );
+  }
+  changed(
+    "cards",
+    games
+      .map((card) => {
+        const privateGame =
+          local.Host &&
+          local.Desk?.Catalog?.find((g) => g.Alias === card.Alias);
+        const x = privateGame
+          ? {
+              ...card,
+              ...local.Desk.Games.find((g) => g.Alias === card.Alias),
+              ...privateGame,
+            }
+          : card;
+        const s = local.Status?.[x.Alias];
+        return (
+          '<article class="card"><div class="checkHeading">' +
+          (x.Cover
+            ? '<img alt="Spielcover" src="' + esc(x.Cover) + '">'
+            : '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>') +
+          "<div><h2>" +
+          esc(x.Name || x.Alias) +
+          "</h2>" +
+          (privateGame
+            ? '<div class="meta">' +
+              esc(card.Alias) +
+              (card.Name ? " · Enthüllt" : " · Nur für die Regie") +
+              "</div>"
+            : "") +
+          "</div></div><p>" +
+          esc(x.Requirements) +
+          "</p>" +
+          hardwareCard(checks[x.Alias]) +
+          (x.Name && /^https:\/\//i.test(x.SourceURL || "")
+            ? '<a rel="noopener noreferrer" target="_blank" href="' +
+              esc(x.SourceURL) +
+              '">Herstellerangaben ↗</a>'
+            : "") +
+          (x.Name
+            ? "<p>" +
+              esc(x.Rules) +
+              '</p><div class="meta">' +
+              x.Teams +
+              " Teams · " +
+              x.MinPerTeam +
+              "–" +
+              x.MaxPerTeam +
+              " Spieler je Team</div>"
+            : "") +
+          (s
+            ? '<progress max="' +
+              (s.Total || 1) +
+              '" value="' +
+              s.Have +
+              '"></progress><div class="meta">' +
+              esc(
+                s.Error ||
+                  (s.Ready
+                    ? "STARTBEREIT"
+                    : s.Have === s.Total
+                      ? card.Name
+                        ? "WIRD ENTPACKT"
+                        : "VERSCHLÜSSELT IM CACHE"
+                      : "LÄDT"),
+              ) +
+              (s.Total
+                ? " · " +
+                  Math.floor((100 * s.Have) / s.Total) +
+                  " % · " +
+                  formatBytes(s.Have) +
+                  " / " +
+                  formatBytes(s.Total)
+                : "") +
+              "</div>"
+            : "") +
+          (privateGame?.Playable ? playPanel(privateGame, true) : "") +
+          (card.Name && s
+            ? '<button class="manageGame" data-library="' +
+              esc(x.Alias) +
+              '">Spiel verwalten</button>'
+            : "") +
+          "</article>"
+        );
+      })
+      .join(""),
+  );
+}
 function render() {
   v = local.View;
   const players = v?.Players || [],
@@ -153,7 +323,7 @@ function render() {
   $("makeOffer").hidden = !local.Host;
   $("nav").hidden = !v || stage;
   $("live").hidden = tab !== "live" && !stage;
-  $("games").hidden = tab !== "games" || stage;
+  if (!stage) renderCompatibility(games);
   $("players").hidden = (!stage && tab !== "players") || (stage && !v);
   document
     .querySelectorAll("#nav button")
@@ -369,163 +539,6 @@ function render() {
         )
         .join("") ||
         "<p>Die Spieler können jetzt über die LAN-Adresse beitreten.</p>"),
-  );
-  const hw = local.Hardware,
-    checks = local.Compatibility || {};
-  const passed = games.filter((g) => checks[g.Alias]?.State === "pass").length;
-  const failed = games.filter((g) => checks[g.Alias]?.State === "fail").length;
-  const open = games.length - passed - failed;
-  const summary = !games.length
-    ? "Noch keine Spiele ausgewählt"
-    : !hw
-      ? "Hardware wird ermittelt …"
-      : open === 0 && failed === 0
-        ? games.length === 1
-          ? "Dein PC erfüllt die Mindestanforderungen."
-          : "Dein PC erfüllt die Mindestanforderungen aller " +
-            games.length +
-            " Spiele."
-        : [
-            [failed, "fail", "nicht kompatibel"],
-            [open, "unknown", "noch zu prüfen"],
-            [passed, "pass", "kompatibel"],
-          ]
-            .filter(([count]) => count)
-            .map(
-              ([count, state, label]) =>
-                '<span class="fit ' +
-                state +
-                '">' +
-                count +
-                (count === 1 ? " Spiel " : " Spiele ") +
-                label +
-                "</span>",
-            )
-            .join("");
-  changed("compatSummary", summary);
-  $("rig").hidden = !hw;
-  if (hw) {
-    const memory = (n) =>
-      n
-        ? (n / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 }) +
-          " GB"
-        : "";
-    const field = (title, value) =>
-      "<div><dt>" +
-      esc(title) +
-      "</dt><dd>" +
-      esc(value || "Nicht erkannt") +
-      "</dd></div>";
-    const system =
-      { linux: "Linux", darwin: "macOS", windows: "Windows" }[local.Platform] ||
-      local.Platform;
-    const arch = { amd64: "x64", arm64: "ARM64" }[hw.Arch] || hw.Arch;
-    changed(
-      "rigSpecs",
-      field("System", [system, arch].filter(Boolean).join(" ")) +
-        field("Prozessor", hw.CPU?.replace(/\s+\d+-Core Processor$/, "")) +
-        field(
-          hw.RAMLowerBound ? "Nutzbarer RAM" : "Arbeitsspeicher",
-          memory(hw.RAMMiB),
-        ) +
-        (hw.GPUs?.map((g) =>
-          field(
-            "Grafikkarte",
-            g.Name + (g.VRAMMiB ? " · " + memory(g.VRAMMiB) + " VRAM" : ""),
-          ),
-        ).join("") || field("Grafikkarte", hw.VulkanGPU)),
-    );
-  }
-  if (!stage)
-    document.querySelector('[data-tab="games"]').textContent =
-      hw && games.length
-        ? "Spielarchiv · " + passed + "/" + games.length
-        : "Spielarchiv";
-  changed(
-    "cards",
-    games
-      .map((card) => {
-        const privateGame =
-          local.Host &&
-          local.Desk?.Catalog?.find((g) => g.Alias === card.Alias);
-        const x = privateGame
-          ? {
-              ...card,
-              ...local.Desk.Games.find((g) => g.Alias === card.Alias),
-              ...privateGame,
-            }
-          : card;
-        const s = local.Status?.[x.Alias];
-        return (
-          '<article class="card">' +
-          (x.Cover
-            ? '<img alt="Spielcover" src="' + esc(x.Cover) + '">'
-            : '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>') +
-          "<h2>" +
-          esc(x.Name || x.Alias) +
-          "</h2>" +
-          (privateGame
-            ? '<div class="meta">' +
-              esc(card.Alias) +
-              (card.Name ? " · Enthüllt" : " · Nur für die Regie") +
-              "</div>"
-            : "") +
-          "<p>" +
-          esc(x.Requirements) +
-          "</p>" +
-          hardwareCard(checks[x.Alias]) +
-          (x.Name && /^https:\/\//i.test(x.SourceURL || "")
-            ? '<a rel="noopener noreferrer" target="_blank" href="' +
-              esc(x.SourceURL) +
-              '">Herstellerangaben ↗</a>'
-            : "") +
-          (x.Name
-            ? "<p>" +
-              esc(x.Rules) +
-              '</p><div class="meta">' +
-              x.Teams +
-              " Teams · " +
-              x.MinPerTeam +
-              "–" +
-              x.MaxPerTeam +
-              " Spieler je Team</div>"
-            : "") +
-          (s
-            ? '<progress max="' +
-              (s.Total || 1) +
-              '" value="' +
-              s.Have +
-              '"></progress><div class="meta">' +
-              esc(
-                s.Error ||
-                  (s.Ready
-                    ? "STARTBEREIT"
-                    : s.Have === s.Total
-                      ? card.Name
-                        ? "WIRD ENTPACKT"
-                        : "VERSCHLÜSSELT IM CACHE"
-                      : "LÄDT"),
-              ) +
-              (s.Total
-                ? " · " +
-                  Math.floor((100 * s.Have) / s.Total) +
-                  " % · " +
-                  formatBytes(s.Have) +
-                  " / " +
-                  formatBytes(s.Total)
-                : "") +
-              "</div>"
-            : "") +
-          (privateGame?.Playable ? playPanel(privateGame, true) : "") +
-          (card.Name && s
-            ? '<button class="manageGame" data-library="' +
-              esc(x.Alias) +
-              '">Spiel verwalten</button>'
-            : "") +
-          "</article>"
-        );
-      })
-      .join(""),
   );
   if (phase === "winner" && !win) return;
   changed(
