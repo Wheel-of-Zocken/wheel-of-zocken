@@ -23,10 +23,14 @@ cd overlay
 if [[ $platform == windows ]]; then
   # The upstream build script assumes EasyTier is the Cargo workspace.
   # Resolve the import library from our pinned checkout instead.
+  tmp=$(mktemp -d)
+  trap 'rm -r "$tmp"' EXIT
+  cargo metadata --format-version 1 --locked --filter-platform "$target" >"$tmp/deps.json"
+  pnet=$(python3 ../scripts/windows-interfaces.py "$tmp" <"$tmp/deps.json" | tr -d '\r')
   libarch=$cpu
   if [[ $arch == arm64 ]];then libarch=arm64;fi
-  easytier=$(cargo metadata --format-version 1 --locked --filter-platform "$target" | python3 -c 'import json,sys,pathlib;print(next(pathlib.Path(p["manifest_path"]).parent for p in json.load(sys.stdin)["packages"] if p["name"]=="easytier"))' | tr -d '\r')
-  cargo rustc --release --locked --target "$target" -- -L "native=$easytier/third_party/$libarch"
+  easytier=$(python3 -c 'import json,sys,pathlib;print(next(pathlib.Path(p["manifest_path"]).parent for p in json.load(sys.stdin)["packages"] if p["name"]=="easytier"))' <"$tmp/deps.json" | tr -d '\r')
+  cargo rustc --config "paths=['$pnet']" --release --locked --target "$target" -- -L "native=$easytier/third_party/$libarch"
 else
   cargo build --release --locked --target "$target"
 fi
@@ -36,8 +40,7 @@ mkdir -p "$root/network-source"
 cp -R src Cargo.lock Cargo.toml "$root/network-source/"
 cargo metadata --format-version 1 --locked --filter-platform "$target" | python3 ../scripts/network-notices.py "$root" "$arch" "$platform"
 if [[ $platform == windows ]];then
-  tmp=$(mktemp -d)
-  trap 'rm -r "$tmp"' EXIT
+  cp ../scripts/windows-interfaces.py "$root/network-source/"
   curl --retry 3 -fsSL https://www.wintun.net/builds/wintun-0.14.1.zip -o "$tmp/tun.zip"
   echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  $tmp/tun.zip" | sha256sum --check
   python3 - "$tmp/tun.zip" "$arch" "$dest" "$root" <<'PYTHON'

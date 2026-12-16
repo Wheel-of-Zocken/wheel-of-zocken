@@ -27,7 +27,12 @@ type Hardware struct {
 }
 
 func probeCommand(command string, args ...string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	timeout := 8 * time.Second
+	// Cold-starting CIM on Windows can take longer than the Unix probes.
+	if runtime.GOOS == "windows" {
+		timeout = 25 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, command, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
