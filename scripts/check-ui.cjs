@@ -24,7 +24,18 @@ async function check(browser) {
   const state = {
     Host: true,
     Player: "p1",
-    Desk: { Games: [{ ...game, Name: "Secret game" }] },
+    Desk: {
+      Catalog: [
+        {
+          ...game,
+          Name: "Secret game",
+          Playable: true,
+          SourceServer: true,
+          PropHunt: true,
+        },
+      ],
+      Games: [{ ...game, Name: "Secret game" }],
+    },
     View: view,
     Status: { [game.Alias]: status },
   };
@@ -54,6 +65,16 @@ async function check(browser) {
   await page.click("#deskTab");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
+  assert.match(await page.innerText("#library"), /Secret game/);
+  await page.click(".pending");
+  await page.waitForSelector("#library [data-free=server]");
+  await page.click("#eventBtn");
+  assert(await page.isVisible("#desk"));
+  state.Host = false;
+  delete state.Desk;
+  await page.reload();
+  await page.click("#libraryBtn");
+  await page.waitForSelector(".pending");
   assert(!(await page.innerText("#library")).includes("Secret game"));
   assert.equal(
     await page.locator(".pending progress").evaluate((e) => e.value),
@@ -62,9 +83,6 @@ async function check(browser) {
   await page.click("[data-lib=installed]");
   assert.equal(await page.locator(".pending").count(), 0);
   await page.click("[data-lib=all]");
-  await page.click("#eventBtn");
-  assert(await page.isVisible("#desk"));
-  await page.click("#libraryBtn");
   await page.fill("#libSearch", "NEON");
   await page.click(".pending");
   assert(await page.isVisible("#games"));

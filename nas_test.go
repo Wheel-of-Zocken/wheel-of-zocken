@@ -21,8 +21,9 @@ func TestNASPairing(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			// Windows may keep the scan directory open briefly after Stop.
 			// Limit retries to this test's own temporary cache.
-			until := time.Now().Add(5 * time.Second)
+			until := time.Now().Add(30 * time.Second)
 			for {
+				runtime.GC() // Finalize any retained directory handles from the scanner.
 				err := os.RemoveAll(cache)
 				if err == nil {
 					return

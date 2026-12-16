@@ -27,6 +27,7 @@ type playStats struct {
 	LastPlayed, PlayedMS int64
 }
 type libraryGame struct {
+	Mods *Package `json:",omitempty"`
 	playStats
 	Event, Alias, Name, Command string
 	Package                     Package
@@ -36,6 +37,7 @@ type librarySettings struct {
 	Items            map[string]libraryGame
 }
 type gameInfo struct {
+	PropHunt, SourceServer bool
 	playStats
 	Cover, Poster, Custom                         string
 	ID, Name, Alias, Entry, Runner, Command, Path string
@@ -78,13 +80,13 @@ func (c *Client) remember(event string, g Card, p Package) error {
 	id := filepath.Base(c.dir(View{ID: event}, p))
 	c.cacheArtwork(event, id, g)
 	prev, ok := c.library.Items[id]
-	if ok && prev.Name == g.Name && prev.Alias == g.Alias {
+	if ok && prev.Name == g.Name && prev.Alias == g.Alias && (g.Mods == nil || prev.Mods != nil && slices.Equal(prev.Mods.Key, g.Mods.Key)) {
 		return nil
 	}
 	if c.library.Items == nil {
 		c.library.Items = map[string]libraryGame{}
 	}
-	c.library.Items[id] = libraryGame{Event: event, Alias: g.Alias, Name: g.Name, Command: prev.Command, Package: p, playStats: prev.playStats}
+	c.library.Items[id] = libraryGame{Mods: g.Mods, Event: event, Alias: g.Alias, Name: g.Name, Command: prev.Command, Package: p, playStats: prev.playStats}
 	if err := c.saveLibrary(c.library); err != nil {
 		if ok {
 			c.library.Items[id] = prev
@@ -124,7 +126,7 @@ func (c *Client) info(storage bool) (libraryInfo, error) {
 		}
 		dir := filepath.Join(c.gamesDir(), id)
 		st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(g.Package.Entry)))
-		out.Items = append(out.Items, gameInfo{ID: id, Name: g.Name, Alias: g.Alias, Entry: g.Package.Entry, Runner: g.Package.Runner, Command: g.Command, Path: dir, Installed: err == nil && st.Mode().IsRegular(), Running: c.running[id], Current: g.Event == c.connection().Event, playStats: g.playStats, Cover: c.artURL(id, "cover"), Poster: c.artURL(id, "poster"), Custom: c.artURL(id, "custom")})
+		out.Items = append(out.Items, gameInfo{SourceServer: g.Package.Entry == "cstrike_win64.exe", PropHunt: g.Mods != nil, ID: id, Name: g.Name, Alias: g.Alias, Entry: g.Package.Entry, Runner: g.Package.Runner, Command: g.Command, Path: dir, Installed: err == nil && st.Mode().IsRegular(), Running: c.running[id], Current: g.Event == c.connection().Event, playStats: g.playStats, Cover: c.artURL(id, "cover"), Poster: c.artURL(id, "poster"), Custom: c.artURL(id, "custom")})
 	}
 	slices.SortFunc(out.Items, func(a, b gameInfo) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil

@@ -329,7 +329,11 @@ func (c *Client) syncOnce() {
 		}
 		var ids []string
 		s := Status{}
-		for _, part := range layers(p) {
+		parts := layers(p)
+		if g.Mods != nil {
+			parts = append(parts, *g.Mods)
+		}
+		for _, part := range parts {
 			ids = append(ids, part.Chunks...)
 			s.Total += part.Bytes
 		}

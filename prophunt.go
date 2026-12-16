@@ -28,6 +28,16 @@ type matchServer struct {
 	ready                bool
 }
 
+func (g Game) sourceServer() bool {
+	return g.Mods != nil || g.Packages[runtime.GOOS].Entry == "cstrike_win64.exe"
+}
+func (g Game) serverMode() string {
+	if g.Mods != nil {
+		return "Prop Hunt"
+	}
+	return "Teamwettkampf"
+}
+
 var propMaps = []string{"de_dust2", "cs_office", "cs_italy", "de_inferno", "de_nuke"}
 
 func (h *Host) propAction(op, level string) error {
@@ -43,8 +53,8 @@ func (h *Host) propAction(op, level string) error {
 		return errors.New("Unbekannte Serveraktion oder Karte")
 	}
 	g := h.current()
-	if g == nil || g.Mods == nil || !h.E.Seen[g.Alias] || h.E.Phase == "spin" {
-		return errors.New("Zuerst Prop Hunt enthüllen")
+	if g == nil || !g.sourceServer() || !h.E.Seen[g.Alias] || h.E.Phase == "spin" {
+		return errors.New("Zuerst CS:S enthüllen")
 	}
 	if h.match != nil {
 		return errors.New("Matchserver bereits aktiv")
@@ -84,13 +94,13 @@ func (h *Host) runMatch(ctx context.Context, m *matchServer, g Game) {
 		return
 	}
 	h.mu.Lock()
-	m.status = "Starte Prop Hunt · " + m.level
+	m.status = "Starte " + g.serverMode() + " · " + m.level
 	h.mu.Unlock()
-	err = runSource(ctx, dir, g.Packages[runtime.GOOS].Runner, m.level, func() {
+	err = runSource(ctx, dir, g.Packages[runtime.GOOS].Runner, m.level, "0.0.0.0", g.Mods != nil, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if ctx.Err() == nil {
-			m.status = "Prop Hunt läuft · " + m.level
+			m.status = g.serverMode() + " läuft · " + m.level
 			m.ready = true
 		}
 	})
@@ -98,10 +108,14 @@ func (h *Host) runMatch(ctx context.Context, m *matchServer, g Game) {
 
 func serverFiles(home, store string, g Game) (string, error) {
 	p, ok := g.Packages[runtime.GOOS]
-	if !ok || g.Mods == nil {
+	if !ok || !g.sourceServer() {
 		return "", errors.New("Serverpaket fehlt")
 	}
-	b, _ := json.Marshal([]Package{p, *g.Mods})
+	parts := []Package{p}
+	if g.Mods != nil {
+		parts = append(parts, *g.Mods)
+	}
+	b, _ := json.Marshal(parts)
 	base, err := filepath.Abs(filepath.Join(home, "servers"))
 	if err != nil {
 		return "", err
@@ -122,6 +136,9 @@ func serverFiles(home, store string, g Game) (string, error) {
 	p.Entry = "srcds_win64.exe"
 	if err = install(p, store, dir); err != nil {
 		return "", err
+	}
+	if g.Mods == nil {
+		return target, os.Rename(dir, target)
 	}
 	if err = extract(*g.Mods, store, stage); err != nil {
 		return "", err
@@ -197,8 +214,8 @@ func installPlugin(path, dir string) error {
 	return nil
 }
 
-func runSource(ctx context.Context, dir, runner, level string, ready func()) error {
-	test, err := net.ListenPacket("udp4", ":27015")
+func runSource(ctx context.Context, dir, runner, level, bind string, prop bool, ready func()) error {
+	test, err := net.ListenPacket("udp4", net.JoinHostPort(bind, "27015"))
 	if err != nil {
 		return errors.New("UDP-Port 27015 ist belegt")
 	}
@@ -212,7 +229,7 @@ func runSource(ctx context.Context, dir, runner, level string, ready func()) err
 			return err
 		}
 	}
-	cmd.Args = append(cmd.Args, "-game", "cstrike", "-console", "-condebug", "-conclearlog", "-ip", "0.0.0.0", "-port", "27015", "+sv_lan", "1", "+log", "on", "+hostname", "Wheel of Zocken", "+map", level)
+	cmd.Args = append(cmd.Args, "-game", "cstrike", "-console", "-condebug", "-conclearlog", "-ip", bind, "-port", "27015", "+sv_lan", "1", "+log", "on", "+hostname", "Wheel of Zocken", "+map", level)
 	log := filepath.Join(dir, "cstrike", "console.log")
 	if err = os.Remove(log); err != nil && !os.IsNotExist(err) {
 		return err
@@ -238,7 +255,7 @@ func runSource(ctx context.Context, dir, runner, level string, ready func()) err
 		case <-limit.C:
 			killServer(cmd)
 			<-ended
-			return fmt.Errorf("Prop Hunt nicht bereit · %s", log)
+			return fmt.Errorf("CS:S nicht bereit · %s", log)
 		case <-tick.C:
 			f, err := os.Open(log)
 			if err != nil {
@@ -246,7 +263,7 @@ func runSource(ctx context.Context, dir, runner, level string, ready func()) err
 			}
 			data, _ := io.ReadAll(io.LimitReader(f, 2<<20))
 			f.Close()
-			if bytes.Contains(data, []byte("Hide and Seek >> Loading whistle")) && bytes.Contains(data, []byte("ports 27015 SV")) && bytes.Contains(data, []byte("Started map \""+level+"\"")) {
+			if (!prop || bytes.Contains(data, []byte("Hide and Seek >> Loading whistle"))) && bytes.Contains(data, []byte("ports 27015 SV")) && bytes.Contains(data, []byte("Started map \""+level+"\"")) {
 				tick.Stop()
 				limit.Stop()
 				ready()

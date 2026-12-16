@@ -59,8 +59,11 @@ if (!stage) {
   const list = () => info?.Items || [];
   const matches = (text) =>
     text.toLowerCase().includes($("libSearch").value.trim().toLowerCase());
-  // Only the public event view may supply unrevealed games. The host catalog
-  // includes private titles, artwork and games outside the event.
+  // Private catalog titles never enter the shared event view.
+  const sourceGames = () =>
+    local.Host && local.Desk?.Catalog
+      ? local.Desk.Catalog
+      : local.View?.Games || [];
   function pendingGames() {
     if (filter !== "all") return [];
     const known = new Set(
@@ -68,12 +71,14 @@ if (!stage) {
         .filter((g) => g.Current)
         .map((g) => g.Alias),
     );
-    return (local.View?.Games || []).filter(
+    return sourceGames().filter(
       (g) => !known.has(g.Alias) && matches((g.Name || "") + " " + g.Alias),
     );
   }
   function transferLabel(g) {
     const s = local.Status?.[g.Alias];
+    if (local.Host && !s)
+      return g.Alias + (g.Selected ? " · Im Event" : " · Katalog");
     if (g.Available === false) return "Nicht für diese Plattform";
     if (s?.Error) return s.Error;
     if (!local.Player)
@@ -86,7 +91,7 @@ if (!stage) {
   }
   function pendingTile(g) {
     const title = esc(g.Name || g.Alias);
-    const index = local.View.Games.indexOf(g);
+    const index = sourceGames().indexOf(g);
     return (
       '<button class="libTile pending" data-lib="archive" data-index="' +
       index +
@@ -107,7 +112,7 @@ if (!stage) {
   }
   function updateTransfers() {
     for (const tile of content.querySelectorAll(".pending")) {
-      const g = local.View?.Games?.[tile.dataset.index];
+      const g = sourceGames()[tile.dataset.index];
       if (!g) continue;
       const s = local.Status?.[g.Alias];
       tile.querySelector(":scope > small").textContent = transferLabel(g);
@@ -120,6 +125,7 @@ if (!stage) {
   function eventState() {
     return JSON.stringify([
       local.View?.ID,
+      local.Desk?.Catalog,
       local.Host,
       local.Player,
       local.View?.Games?.map((g) => [
@@ -155,6 +161,7 @@ if (!stage) {
     content.innerHTML = (title ? "<h2>" + esc(title) + "</h2>" : "") + html;
     content.parentElement.scrollTop = 0;
     rail();
+    updateFreePlay();
   }
   function rail() {
     $("libList").innerHTML = active()
@@ -179,7 +186,7 @@ if (!stage) {
         .map(
           (g) =>
             '<button data-lib="archive" data-index="' +
-            local.View.Games.indexOf(g) +
+            sourceGames().indexOf(g) +
             '">◇ <span>' +
             esc(g.Name || g.Alias) +
             "</span></button>",
@@ -261,7 +268,10 @@ if (!stage) {
         (games.length + pending.length) +
         '</small></h2><select aria-label="Sortierung" id="libSort"><option value="name">Name A–Z</option><option value="recent">Zuletzt gespielt</option></select></div>' +
         (pending.length
-          ? '<h3>Eventspiele · noch nicht installiert</h3><div class="shelf">' +
+          ? (local.Host
+              ? "<h3>Spiele der Regie</h3>"
+              : "<h3>Eventspiele · noch nicht installiert</h3>") +
+            '<div class="shelf">' +
             pending.map(pendingTile).join("") +
             "</div>"
           : "") +
@@ -323,6 +333,11 @@ if (!stage) {
           : "<span>Spielzeit<b>" + duration + "</b></span>") +
         btn(g.Favorite ? "★ Favorit" : "☆ Favorit", "favorite") +
         "</div>" +
+        (g.SourceServer
+          ? '<section class="libBlock"><h3>Freies Spiel · CS:S</h3>' +
+            playPanel(g, false) +
+            "</section>"
+          : "") +
         '<h3>Eigenschaften</h3><div class="libBlock"><h3>Installierte Dateien</h3><p>' +
         esc(g.Path) +
         '</p><div class="actions">' +
@@ -450,6 +465,19 @@ if (!stage) {
           : !state.Editable
             ? "<p>Die Auswahl ist nach dem ersten Beitritt gesperrt.</p>"
             : "<p>Nach Änderungen eine neue Einladung zum Vorabladen erstellen.</p>") +
+        (state.Editable
+          ? games
+              .filter((g) => g.PropHunt)
+              .map(
+                (g) =>
+                  '<div class="libBlock"><h3>Weitere Spielart für ' +
+                  esc(g.Name) +
+                  '</h3><p>CS:S und die Laufzeitumgebung werden nur einmal heruntergeladen. Der Teamwettkampf hat eigene Regeln und läuft ohne Prop-Hunt-Mod.</p><label>Neuer Alias<input maxlength="48" placeholder="z. B. velvet-tiger"></label><button data-lib="teamMode" data-base="' +
+                  esc(g.Alias) +
+                  '">Teamwettkampf zur Bibliothek hinzufügen</button></div>',
+              )
+              .join("")
+          : "") +
         '<div class="shelf">' +
         games
           .map(
@@ -735,6 +763,26 @@ if (!stage) {
     e.preventDefault();
     const op = b.dataset.lib;
     if (op === "archive") {
+      const item = sourceGames()[b.dataset.index];
+      if (local.Host && item) {
+        show(
+          "",
+          '<div class="libBanner"><img alt="" src="' +
+            esc(item.Cover) +
+            '"><div><small>' +
+            esc(item.Alias) +
+            "</small><h2>" +
+            esc(item.Name) +
+            '</h2></div></div><section class="libBlock"><h3>Generalprobe &amp; freies Spiel</h3>' +
+            (item.Playable
+              ? playPanel(item, true)
+              : "<p>Kein natives Paket für diesen PC.</p>") +
+            "</section>",
+          "details",
+        );
+        game = null;
+        return;
+      }
       switchArea(false);
       tab = "games";
       render();
@@ -774,6 +822,14 @@ if (!stage) {
       }
       if (op === "downloads") return downloads();
       if (op === "catalog") return eventShelf(await request("/catalog", {}));
+      if (op === "teamMode") {
+        const state = await request("/catalog", {
+          TeamBase: b.dataset.base,
+          Alias: b.parentElement.querySelector("input").value.trim(),
+        });
+        eventShelf(state);
+        return "Teamwettkampf hinzugefügt. Wähle die Kachel, um ihn ins Event aufzunehmen.";
+      }
       if (op === "toggle") {
         const response = await request("/catalog", {
           Alias: b.dataset.alias,

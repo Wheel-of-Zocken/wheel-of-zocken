@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -14,8 +15,9 @@ import (
 // The host's catalog stays private. Only the event's chosen games ever enter
 // Host.view, the wheel, or a new Syncthing snapshot.
 type catalogItem struct {
-	Alias, Name, Cover, Poster string
-	Selected                   bool
+	SourceServer, PropHunt, Playable bool
+	Alias, Name, Cover, Poster       string
+	Selected                         bool
 }
 type catalogView struct {
 	Items               []catalogItem
@@ -63,7 +65,8 @@ func (h *Host) editable() bool {
 func (h *Host) catalogState() catalogView {
 	state := catalogView{Preparing: h.preparing, Editable: h.editable(), Error: h.preparationError}
 	for _, g := range h.catalog {
-		item := catalogItem{Alias: g.Alias, Name: g.Name, Cover: "/catalog/art/" + g.Alias + "/cover"}
+		pkg, available := g.Packages[runtime.GOOS]
+		item := catalogItem{SourceServer: pkg.Entry == "cstrike_win64.exe", PropHunt: g.Mods != nil, Playable: available && pkg.Entry != "" && pkg.Runner != "web", Alias: g.Alias, Name: g.Name, Cover: "/catalog/art/" + g.Alias + "/cover"}
 		if g.Poster != "" {
 			item.Poster = "/catalog/art/" + g.Alias + "/poster"
 		}
@@ -89,6 +92,32 @@ func (h *Host) selectGame(alias string, selected bool) error {
 		return nil
 	})
 }
+
+// A second wheel entry reuses the original manifests and keys. No source
+// directory, repack or additional Syncthing folder is needed.
+func (h *Host) teamCompetition(base, alias string) error {
+	if !h.editable() || !aliasPattern.MatchString(alias) || slices.ContainsFunc(h.catalog, func(g Game) bool { return g.Alias == alias }) {
+		return errors.New("Vor dem ersten Beitritt einen freien Alias wählen")
+	}
+	for _, g := range h.catalog {
+		if g.Alias != base || g.Mods == nil || g.Packages["windows"].Entry != "cstrike_win64.exe" {
+			continue
+		}
+		g.Alias = alias
+		g.Name = "Counter-Strike: Source · Teamwettkampf"
+		g.Rules = "T gegen CT. Gewinnt die Runde durch das Kartenziel oder indem ihr das gegnerische Team ausschaltet."
+		g.Mods = nil
+		packages := map[string]Package{}
+		for platform, p := range g.Packages {
+			p.Mode = alias
+			packages[platform] = p
+		}
+		g.Packages = packages
+		return h.saveCatalog(mergeGames(h.catalog, []Game{g}))
+	}
+	return errors.New("CS:S mit Prop Hunt als Grundlage auswählen")
+}
+
 func (a *App) catalogRoutes(mux *http.ServeMux) {
 	host := func() *Host { a.mu.Lock(); defer a.mu.Unlock(); return a.host }
 	mux.HandleFunc("POST /catalog", func(w http.ResponseWriter, r *http.Request) {
@@ -98,8 +127,8 @@ func (a *App) catalogRoutes(mux *http.ServeMux) {
 			return
 		}
 		var in struct {
-			Alias    string
-			Selected bool
+			Alias, TeamBase string
+			Selected        bool
 		}
 		if e := readBody(w, r, &in); e != nil {
 			respond(w, nil, e)
@@ -108,7 +137,9 @@ func (a *App) catalogRoutes(mux *http.ServeMux) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		var err error
-		if in.Alias != "" {
+		if in.TeamBase != "" {
+			err = h.teamCompetition(in.TeamBase, in.Alias)
+		} else if in.Alias != "" {
 			err = h.selectGame(in.Alias, in.Selected)
 		}
 		respond(w, h.catalogState(), err)

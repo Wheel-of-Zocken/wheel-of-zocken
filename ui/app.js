@@ -374,42 +374,87 @@ function render() {
     checks = local.Compatibility || {};
   const passed = games.filter((g) => checks[g.Alias]?.State === "pass").length;
   const failed = games.filter((g) => checks[g.Alias]?.State === "fail").length;
-  const summary =
-    passed +
-    " von " +
-    games.length +
-    " passend · " +
-    failed +
-    " zu niedrig / inkompatibel · " +
-    (games.length - passed - failed) +
-    " offen";
-  $("rig").textContent = hw
-    ? [
-        summary,
-        local.Platform + " / " + hw.Arch,
-        hw.CPU || "CPU unbekannt",
-        hw.MHz ? hw.MHz + " MHz" : null,
-        hw.RAMMiB
-          ? hw.RAMMiB + " MiB " + (hw.RAMLowerBound ? "nutzbarer RAM" : "RAM")
-          : "RAM unbekannt",
-        ...(hw.GPUs?.length
-          ? hw.GPUs.map(
-              (g) =>
-                g.Name + (g.VRAMMiB ? " · " + g.VRAMMiB + " MiB VRAM" : ""),
+  const open = games.length - passed - failed;
+  const summary = !games.length
+    ? "Noch keine Spiele ausgewählt"
+    : !hw
+      ? "Hardware wird ermittelt …"
+      : open === 0 && failed === 0
+        ? games.length === 1
+          ? "Dein PC erfüllt die Mindestanforderungen."
+          : "Dein PC erfüllt die Mindestanforderungen aller " +
+            games.length +
+            " Spiele."
+        : [
+            [failed, "fail", "nicht kompatibel"],
+            [open, "unknown", "noch zu prüfen"],
+            [passed, "pass", "kompatibel"],
+          ]
+            .filter(([count]) => count)
+            .map(
+              ([count, state, label]) =>
+                '<span class="fit ' +
+                state +
+                '">' +
+                count +
+                (count === 1 ? " Spiel " : " Spiele ") +
+                label +
+                "</span>",
             )
-          : ["GPU unbekannt"]),
-      ]
-        .filter(Boolean)
-        .join("  |  ")
-    : "Hardware wird ermittelt …";
+            .join("");
+  changed("compatSummary", summary);
+  $("rig").hidden = !hw;
+  if (hw) {
+    const memory = (n) =>
+      n
+        ? (n / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 }) +
+          " GB"
+        : "";
+    const field = (title, value) =>
+      "<div><dt>" +
+      esc(title) +
+      "</dt><dd>" +
+      esc(value || "Nicht erkannt") +
+      "</dd></div>";
+    const system =
+      { linux: "Linux", darwin: "macOS", windows: "Windows" }[local.Platform] ||
+      local.Platform;
+    const arch = { amd64: "x64", arm64: "ARM64" }[hw.Arch] || hw.Arch;
+    changed(
+      "rigSpecs",
+      field("System", [system, arch].filter(Boolean).join(" ")) +
+        field("Prozessor", hw.CPU?.replace(/\s+\d+-Core Processor$/, "")) +
+        field(
+          hw.RAMLowerBound ? "Nutzbarer RAM" : "Arbeitsspeicher",
+          memory(hw.RAMMiB),
+        ) +
+        (hw.GPUs?.map((g) =>
+          field(
+            "Grafikkarte",
+            g.Name + (g.VRAMMiB ? " · " + memory(g.VRAMMiB) + " VRAM" : ""),
+          ),
+        ).join("") || field("Grafikkarte", hw.VulkanGPU)),
+    );
+  }
   if (!stage)
-    document.querySelector('[data-tab="games"]').textContent = hw
-      ? "Spielarchiv · " + passed + "/" + games.length + " passend"
-      : "Spielarchiv";
+    document.querySelector('[data-tab="games"]').textContent =
+      hw && games.length
+        ? "Spielarchiv · " + passed + "/" + games.length
+        : "Spielarchiv";
   changed(
     "cards",
     games
-      .map((x) => {
+      .map((card) => {
+        const privateGame =
+          local.Host &&
+          local.Desk?.Catalog?.find((g) => g.Alias === card.Alias);
+        const x = privateGame
+          ? {
+              ...card,
+              ...local.Desk.Games.find((g) => g.Alias === card.Alias),
+              ...privateGame,
+            }
+          : card;
         const s = local.Status?.[x.Alias];
         return (
           '<article class="card">' +
@@ -418,7 +463,14 @@ function render() {
             : '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>') +
           "<h2>" +
           esc(x.Name || x.Alias) +
-          "</h2><p>" +
+          "</h2>" +
+          (privateGame
+            ? '<div class="meta">' +
+              esc(card.Alias) +
+              (card.Name ? " · Enthüllt" : " · Nur für die Regie") +
+              "</div>"
+            : "") +
+          "<p>" +
           esc(x.Requirements) +
           "</p>" +
           hardwareCard(checks[x.Alias]) +
@@ -449,7 +501,7 @@ function render() {
                   (s.Ready
                     ? "STARTBEREIT"
                     : s.Have === s.Total
-                      ? x.Name
+                      ? card.Name
                         ? "WIRD ENTPACKT"
                         : "VERSCHLÜSSELT IM CACHE"
                       : "LÄDT"),
@@ -464,7 +516,8 @@ function render() {
                 : "") +
               "</div>"
             : "") +
-          (x.Name && s
+          (privateGame?.Playable ? playPanel(privateGame, true) : "") +
+          (card.Name && s
             ? '<button class="manageGame" data-library="' +
               esc(x.Alias) +
               '">Spiel verwalten</button>'
@@ -523,7 +576,14 @@ function wheel() {
       Math.max(0, (Date.now() + offset - v.Start) / (v.Until - v.Start)),
     );
   wheelAngle = end * (1 - Math.pow(1 - progress, 3));
-  const key = names.join("|") + ":" + wheelAngle.toFixed(5);
+  const labels = names.map(
+    (name) =>
+      (!stage &&
+        local.Host &&
+        local.Desk?.Catalog?.find((g) => g.Alias === name)?.Name) ||
+      name,
+  );
+  const key = labels.join("|") + ":" + wheelAngle.toFixed(5);
   if (wheelFrame !== key) {
     wheelFrame = key;
     ctx.clearRect(0, 0, 640, 640);
@@ -569,7 +629,7 @@ function wheel() {
       ctx.font =
         n === 1 ? "800 32px DM, sans-serif" : "800 22px DM, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(names[j], 0, 7, n === 1 ? 290 : 159);
+      ctx.fillText(labels[j], 0, 7, n === 1 ? 290 : 159);
       ctx.restore();
     }
     ctx.restore();
@@ -603,6 +663,7 @@ async function refresh() {
     local = stage ? { View: await request("/event") } : await request("/local");
     if (local.View) offset = local.View.Now - (before + Date.now()) / 2;
     render();
+    updateFreePlay();
     if (local.Error) note(local.Error);
     else if (Date.now() - notified > 6500) note("");
   } catch (e) {
@@ -707,6 +768,7 @@ document.addEventListener("click", async (e) => {
   if (d.tab) {
     tab = d.tab;
     render();
+    updateFreePlay();
   }
   if (d.ask && !(await ask(d.ask))) return;
   if (d.op)

@@ -301,7 +301,13 @@ func snapshotPlan(h *Host, platform string) (internetShare, []string, error) {
 		if !ok {
 			pkg = g.Packages["web"]
 		}
-		for _, part := range layers(pkg) {
+		// Include encrypted server assets in the same LAN/NAS snapshot.
+		// Only revealed members receive the server manifest and key.
+		parts := layers(pkg)
+		if g.Mods != nil && pkg.Entry != "" {
+			parts = append(parts, *g.Mods)
+		}
+		for _, part := range parts {
 			for _, id := range part.Chunks {
 				ids[id] = true
 			}

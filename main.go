@@ -35,6 +35,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	free         freeSession
 	overlay      overlay
 	desktop      context.Context
 	projector    projector
@@ -73,6 +74,7 @@ func (a *App) local() http.Handler {
 	a.catalogRoutes(mux)
 	mux.HandleFunc("POST /nas", a.nasHandler)
 	mux.HandleFunc("POST /prop", a.propHandler)
+	mux.HandleFunc("POST /freeplay", a.freeHandler)
 	mux.HandleFunc("POST /overlay", a.overlayHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)
 	mux.HandleFunc("POST /library/art/{id}", a.client.uploadArt)
@@ -136,6 +138,7 @@ func (a *App) local() http.Handler {
 		c := a.client
 		l := c.connection()
 		type local struct {
+			Free                         freeView
 			Desk                         *Desk
 			Hardware                     *Hardware
 			Compatibility                map[string]Compatibility
@@ -144,7 +147,7 @@ func (a *App) local() http.Handler {
 			View                         *View
 			Status                       map[string]Status
 		}
-		out := local{Hardware: a.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
+		out := local{Free: a.free.view(), Hardware: a.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
 		if h != nil {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
@@ -316,6 +319,7 @@ func run() error {
 	}
 	defer func() { internet.mu.Lock(); internet.stopLocked(); internet.mu.Unlock() }()
 	a := App{internet: internet, client: c, dir: *dir, storage: *storage}
+	defer a.free.shutdown()
 	defer func() {
 		if a.host != nil {
 			a.host.stopMatch()

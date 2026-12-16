@@ -8,6 +8,7 @@ import (
 )
 
 type Minimum struct {
+	Vulkan                  bool `json:",omitempty"`
 	RAMMiB, CPUMHz, VRAMMiB int64
 	CPUModels, GPUModels    []string
 	CPUAny, GPUAny          bool
@@ -26,7 +27,7 @@ const (
 )
 
 func (m Minimum) validate() error {
-	if m.RAMMiB < 0 || m.CPUMHz < 0 || m.VRAMMiB < 0 || m.CPUAny && (m.CPUMHz > 0 || len(m.CPUModels) > 0) || m.GPUAny && (m.VRAMMiB > 0 || len(m.GPUModels) > 0 || m.GPUReview != "") {
+	if m.RAMMiB < 0 || m.CPUMHz < 0 || m.VRAMMiB < 0 || m.CPUAny && (m.CPUMHz > 0 || len(m.CPUModels) > 0) || m.GPUAny && (m.Vulkan || m.VRAMMiB > 0 || len(m.GPUModels) > 0 || m.GPUReview != "") {
 		return fmt.Errorf("Widersprüchliche Mindestanforderungen")
 	}
 	for _, list := range [][]string{m.CPUModels, m.GPUModels} {
@@ -140,8 +141,20 @@ func assess(card Card, h Hardware) Compatibility {
 			detail = strings.TrimPrefix(detail, "· ")
 		}
 		add("GPU", state, detail)
-	} else if m.GPUReview == "" {
+	} else if m.GPUReview == "" && !m.Vulkan {
 		add("GPU", unknown, "Kein Minimum angegeben")
+	}
+	if m.Vulkan {
+		if h.VulkanGPU == "" {
+			add("Vulkan", unknown, "Kein Hardwaretreiber erkannt. Grafiktreiber prüfen.")
+		} else {
+			state := unknown
+			var major, minor int
+			if n, _ := fmt.Sscanf(h.VulkanVersion, "%d.%d", &major, &minor); n == 2 && (major > 1 || major == 1 && minor >= 4) {
+				state = pass
+			}
+			add("Vulkan", state, h.VulkanVersion+" · "+h.VulkanGPU+" · Ziel für Proton: 1.4")
+		}
 	}
 	if m.GPUReview != "" {
 		add("Grafik", unknown, m.GPUReview)
@@ -164,16 +177,25 @@ func (g *Game) propRequirements() {
 	}
 	for platform, extra := range map[string]string{
 		"windows": "",
-		"linux":   " · Für Proton zusätzlich Vulkan-Treiber prüfen",
+		"linux":   "",
 		"darwin":  " · Kompatibilität mit Wine prüfen, auf Apple Silicon auch Rosetta",
 	} {
-		if _, custom := g.Minimum[platform]; custom {
+		if prior, custom := g.Minimum[platform]; custom {
+			if platform == "linux" && prior.GPUReview == "Grafikkarte ab DirectX 8.1 (Windows-Spiel) · Für Proton zusätzlich Vulkan-Treiber prüfen" {
+				prior.GPUReview = ""
+				prior.Vulkan = true
+				g.Minimum[platform] = prior
+			}
 			continue
 		}
 		if _, exists := g.Packages[platform]; !exists {
 			continue
 		}
 		m := Minimum{CPUMHz: 1700, RAMMiB: 512, GPUReview: "Grafikkarte ab DirectX 8.1 (Windows-Spiel)" + extra}
+		if platform == "linux" {
+			m.Vulkan = true
+			m.GPUReview = ""
+		}
 		if platform != "darwin" {
 			m.Arch = "amd64"
 		}

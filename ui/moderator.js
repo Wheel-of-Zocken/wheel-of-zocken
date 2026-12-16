@@ -158,6 +158,7 @@ function showDesk(view) {
   }
   $("desk").hidden = !host || tab !== "desk";
   if (!host || tab !== "desk") return;
+  showTrials(local.Desk);
   const desk = local.Desk,
     games = desk.Games || [],
     phase = view.Phase;
@@ -273,12 +274,12 @@ function showDesk(view) {
     "propEditor",
     desk.Managed
       ? '<button data-edit="propStop">Server beenden</button>'
-      : desk.PropHunt
-        ? '<h3>Prop Hunt · CS:S</h3><label>Karte<select id="propMap">' +
-          ["de_dust2", "cs_office", "cs_italy", "de_inferno", "de_nuke"]
-            .map((s) => "<option>" + s + "</option>")
-            .join("") +
-          '</select></label><button class="primary" data-edit="propStart">Prop Hunt starten</button><p>UDP 27015 · Das erste Entpacken kann einige Minuten dauern. Das Spiel verbindet sich beim Start automatisch.</p>'
+      : desk.SourceMode
+        ? "<h3>" +
+          esc(desk.SourceMode) +
+          ' · CS:S</h3><label>Karte<select id="propMap">' +
+          mapOptions() +
+          '</select></label><button class="primary" data-edit="propStart">Matchserver starten</button><p>UDP 27015 · Das erste Entpacken kann einige Minuten dauern. Das Spiel verbindet sich beim Start automatisch.</p>'
         : "",
   );
   $("serverEditor").hidden = !!desk.Managed;
@@ -340,4 +341,130 @@ document.addEventListener("click", async (e) => {
         MaxPerTeam: Number($("maxTeam").value),
       }),
     );
+});
+
+// Free play is local to this desktop. The public wheel, countdown and
+// stage always use the event view, never the controller catalog.
+function playPanel(g, fromCatalog) {
+  const key = fromCatalog ? "catalog:" + g.Alias : g.ID;
+  return (
+    '<div class="freePlay" data-session="' +
+    esc(key) +
+    '" data-prop="' +
+    !!g.SourceServer +
+    '"></div>'
+  );
+}
+function mapOptions() {
+  return ["de_dust2", "cs_office", "cs_italy", "de_inferno", "de_nuke"]
+    .map((s) => "<option>" + s + "</option>")
+    .join("");
+}
+function updateFreePlay() {
+  if (stage) return;
+  const state = local.Free || {},
+    busy = state.Server || state.Client;
+  document.querySelectorAll(".freePlay").forEach((panel) => {
+    const key = panel.dataset.session,
+      catalog = key.startsWith("catalog:"),
+      same = state.Key === key;
+    const pause = busy && !same;
+    const button = (op, label, primary = false) =>
+      '<button data-free="' +
+      op +
+      '" class="' +
+      (primary ? "primary" : "") +
+      '">' +
+      label +
+      "</button>";
+    let html = "";
+    if (pause) html = "<p>Aktiv · " + esc(state.Name) + "</p>";
+    if (!busy) {
+      if (catalog) html += button("play", "Spiel starten ↗", true);
+      if (panel.dataset.prop === "true") {
+        html += "<label>Karte<select>" + mapOptions() + "</select></label>";
+
+        html += button("server", "LAN-Server starten", !catalog);
+        html +=
+          "<p>" +
+          (catalog
+            ? "Auch bei der Generalprobe ist der Server im LAN sichtbar. "
+            : "") +
+          "LAN-Server nutzen UDP 27015. Beim ersten Start werden die Dateien entpackt.</p>";
+      }
+    }
+    if (same || pause) {
+      html +=
+        '<div role="status">' +
+        [state.ServerStatus, state.ClientStatus]
+          .filter(Boolean)
+          .map((s) => "<p>" + esc(s) + "</p>")
+          .join("") +
+        "</div>";
+      if (same && state.Ready && !state.Client)
+        html += button("join", "Server beitreten ↗", true);
+      if (busy)
+        html += button(
+          "stop",
+          state.Client ? "Sitzung beenden" : "Server beenden",
+        );
+    }
+    if (panel.dataset.html !== html) {
+      panel.innerHTML = html;
+      panel.dataset.html = html;
+    }
+  });
+}
+let trialAlias = "";
+function showTrials(desk) {
+  const games = (desk.Catalog || []).filter((g) => g.Playable);
+  $("trials").hidden = !games.length;
+  if (!games.length) return;
+  const selected = games.find((g) => g.Alias === trialAlias) || games[0];
+  changed(
+    "trialPicker",
+    '<label>Spiel<select id="trialGame">' +
+      games
+        .map(
+          (g) =>
+            '<option value="' +
+            esc(g.Alias) +
+            '" ' +
+            (g === selected ? "selected" : "") +
+            ">" +
+            esc(g.Name) +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>" +
+      playPanel(selected, true),
+  );
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "trialGame") return;
+  trialAlias = e.target.value;
+  showTrials(local.Desk);
+  updateFreePlay();
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-free]");
+  if (!b) return;
+  const area = b.closest(".freePlay"),
+    key = area.dataset.session,
+    Op = b.dataset.free;
+  const body = { Op, Map: area.querySelector("select")?.value };
+  if (key.startsWith("catalog:")) body.Alias = key.slice(8);
+  else body.ID = key;
+  b.disabled = true;
+  try {
+    await request("/freeplay", body);
+    await refresh();
+  } catch (err) {
+    const msg = document.createElement("p");
+    msg.role = "alert";
+    msg.textContent = err.message;
+    area.append(msg);
+  } finally {
+    b.disabled = false;
+  }
 });

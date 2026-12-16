@@ -126,6 +126,14 @@
           <article>
             <h2>Event-Auswahl</h2>
             <div id="libraryEditor"></div>
+            <section id="trials" hidden>
+              <h3>Generalprobe &amp; freies Spiel</h3>
+              <p>
+                Ohne Auslosung oder Punkte. Die Spiele bleiben für die
+                Teilnehmer verdeckt.
+              </p>
+              <div id="trialPicker"></div>
+            </section>
           </article>
           <article>
             <h2>Event steuern</h2>
@@ -207,7 +215,11 @@
       <section id="games" hidden>
         <div class="sectionLabel">EVENT / SAMMLUNG</div>
         <h1>Spielarchiv<span>.</span></h1>
-        <p id="rig"></p>
+        <div id="compatSummary" role="status"></div>
+        <details id="rig">
+          <summary>Mein PC</summary>
+          <dl id="rigSpecs"></dl>
+        </details>
         <div id="cards"></div>
       </section>
       <section id="players" hidden>

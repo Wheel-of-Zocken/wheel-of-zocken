@@ -20,6 +20,9 @@ import (
 const chunkSize = 2 << 20
 
 type Package struct {
+	// Mode separates local launch settings, saves and statistics for variants
+	// that reference exactly the same encrypted archives.
+	Mode          string   `json:",omitempty"`
 	Runtime       *Package `json:",omitempty"`
 	Chunks        []string
 	Bytes         int64

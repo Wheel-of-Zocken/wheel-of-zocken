@@ -20,10 +20,11 @@ type GPU struct {
 	VRAMMiB int64
 }
 type Hardware struct {
-	CPU, Arch     string
-	MHz, RAMMiB   int64
-	RAMLowerBound bool
-	GPUs          []GPU
+	VulkanGPU, VulkanVersion string
+	CPU, Arch                string
+	MHz, RAMMiB              int64
+	RAMLowerBound            bool
+	GPUs                     []GPU
 }
 
 func probeCommand(command string, args ...string) string {
@@ -46,6 +47,7 @@ func detectHardware() Hardware {
 	switch runtime.GOOS {
 	case "linux":
 		linuxHardware(&h)
+		h.VulkanGPU, h.VulkanVersion = probeVulkan()
 	case "darwin":
 		h.CPU = probeCommand("sysctl", "-n", "machdep.cpu.brand_string")
 		h.RAMMiB = num(probeCommand("sysctl", "-n", "hw.memsize")) >> 20
@@ -146,6 +148,9 @@ func linuxHardware(h *Hardware) {
 	// DRM supplies dedicated VRAM even on systems without pciutils.
 	paths, _ := filepath.Glob("/sys/class/drm/card*/device")
 	for _, p := range paths {
+		if strings.Contains(filepath.Base(filepath.Dir(p)), "-") {
+			continue
+		} // display connector, not another GPU
 		target, e := filepath.EvalSymlinks(p)
 		if e != nil {
 			continue

@@ -13,7 +13,9 @@ type GameSettings struct {
 	Teams, MinPerTeam, MaxPerTeam int
 }
 type Desk struct {
+	Catalog           []catalogItem
 	PropHunt, Managed bool
+	SourceMode        string
 	MatchStatus       string
 	Games             []GameSettings
 	Preparing         bool
@@ -21,9 +23,10 @@ type Desk struct {
 }
 
 func (h *Host) desk() Desk {
-	d := Desk{Preparing: h.preparing, Error: h.preparationError}
-	if g := h.current(); g != nil && g.Mods != nil && h.E.Seen[g.Alias] && h.E.Phase != "spin" {
-		d.PropHunt = true
+	d := Desk{Catalog: h.catalogState().Items, Preparing: h.preparing, Error: h.preparationError}
+	if g := h.current(); g != nil && g.sourceServer() && h.E.Seen[g.Alias] && h.E.Phase != "spin" {
+		d.PropHunt = g.Mods != nil
+		d.SourceMode = g.serverMode()
 		d.MatchStatus = h.matchError
 	}
 	if h.match != nil {

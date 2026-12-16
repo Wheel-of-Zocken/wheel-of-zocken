@@ -1569,3 +1569,66 @@ select {
 .hardware small.fail {
   color: #ff95ae;
 }
+.freePlay {
+  margin-top: 14px;
+}
+.freePlay button {
+  margin: 4px 8px 4px 0;
+}
+.freePlay p {
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.freePlay [role="status"] p {
+  color: var(--lime);
+}
+.freePlay select {
+  max-width: 320px;
+  display: block;
+}
+#trials {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+#trials h3 {
+  color: var(--pink);
+}
+#compatSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 16px;
+  color: var(--lime);
+}
+#rig {
+  max-width: none;
+  margin: 18px 0 24px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 14px 20px;
+}
+#rig summary {
+  font-weight: 800;
+  cursor: pointer;
+}
+#rigSpecs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 36px;
+  margin: 12px 0 4px;
+}
+#rigSpecs dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+#rigSpecs dd {
+  margin: 2px 0 0;
+  font-weight: 650;
+}
+.hardware li {
+  margin-block: 5px;
+}

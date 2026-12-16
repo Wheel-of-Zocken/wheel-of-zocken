@@ -172,7 +172,11 @@ func (c *Client) seedLocalBlocks(dir string, games []Card) error {
 	buf := downloadBuffers.Get().(*[]byte)
 	defer downloadBuffers.Put(buf)
 	for _, game := range games {
-		for _, part := range layers(game.Packages["local"]) {
+		parts := layers(game.Packages["local"])
+		if game.Mods != nil {
+			parts = append(parts, *game.Mods)
+		}
+		for _, part := range parts {
 			for _, id := range part.Chunks {
 				if !validID(id) {
 					return errors.New("Ungültige Block-ID")

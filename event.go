@@ -299,6 +299,7 @@ func (h *Host) act(a Action) error {
 }
 
 type Card struct {
+	Mods                          *Package `json:",omitempty"`
 	Minimum                       *Minimum `json:",omitempty"`
 	Available                     *bool    `json:",omitempty"`
 	SourceURL                     string   `json:",omitempty"`
@@ -361,12 +362,16 @@ func (h *Host) view(platform string, member bool) View {
 			c.MaxPerTeam = g.MaxPerTeam
 		}
 		if member {
+			if seen {
+				c.Mods = g.Mods
+			}
 			p, ok := g.Packages[platform]
 			if !ok {
 				p, ok = g.Packages["web"]
 			}
 			if ok {
 				if !seen {
+					p.Mode = ""
 					p.Entry = ""
 					p.Runner = ""
 					p.Key = nil

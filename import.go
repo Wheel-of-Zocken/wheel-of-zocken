@@ -59,6 +59,23 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 	}
 	var games []Game
 	runtimes := map[string]*Package{}
+	// Only reuse a directory within this import. A later import can contain
+	// modified files even when its path is unchanged.
+	packed := map[string]Package{}
+	packDir := func(dir string) (Package, error) {
+		key, err := filepath.Abs(path(dir))
+		if err != nil {
+			return Package{}, err
+		}
+		if p, ok := packed[key]; ok {
+			return p, nil
+		}
+		p, err := pack(os.DirFS(key), "", storage)
+		if err == nil {
+			packed[key] = p
+		}
+		return p, err
+	}
 	aliases := map[string]bool{}
 	for _, r := range recipes {
 		if r.PropHunt {
@@ -109,15 +126,18 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 			g.Poster = imageURI(data, mime)
 		}
 		if r.PropHunt {
-			mods, err := runtimeLayer(propParts, storage)
-			if err != nil {
-				return nil, err
+			if runtimes["plugins"] == nil {
+				mods, err := runtimeLayer(propParts, storage)
+				if err != nil {
+					return nil, err
+				}
+				runtimes["plugins"] = &mods
 			}
-			g.Mods = &mods
+			g.Mods = runtimes["plugins"]
 		}
 		var shared *Package
 		if r.Common != "" {
-			p, e := pack(os.DirFS(path(r.Common)), "", storage)
+			p, e := packDir(r.Common)
 			if e != nil {
 				return nil, e
 			}
@@ -168,7 +188,7 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 						return nil, e
 					}
 				}
-				p, e = pack(os.DirFS(path(s.Directory)), "", storage)
+				p, e = packDir(s.Directory)
 				if e != nil {
 					return nil, e
 				}
@@ -183,6 +203,7 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 				}
 				p.Runtime = runtimes[s.Runner]
 			}
+			p.Mode = r.Alias
 			p.Shared = shared
 			p.Entry = s.Entry
 			p.Runner = s.Runner

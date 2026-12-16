@@ -73,10 +73,10 @@ func TestPropRequirementsForExistingArchives(t *testing.T) {
 	for _, platform := range []string{"windows", "linux", "darwin"} {
 		c := h.view(platform, true).Games[0]
 		m := c.Minimum
-		if m == nil || m.RAMMiB != 512 || m.CPUMHz != 1700 || !strings.Contains(m.GPUReview, "DirectX 8.1") || c.Name != "" || c.SourceURL != "" {
+		if m == nil || m.RAMMiB != 512 || m.CPUMHz != 1700 || (platform != "linux" && !strings.Contains(m.GPUReview, "DirectX 8.1")) || c.Name != "" || c.SourceURL != "" {
 			t.Fatalf("bad public metadata for %s: %+v", platform, c)
 		}
-		if platform == "linux" && !strings.Contains(m.GPUReview, "Vulkan") {
+		if platform == "linux" && !m.Vulkan {
 			t.Fatal("missing Proton driver check")
 		}
 		if platform == "darwin" && m.Arch != "" {
