@@ -225,10 +225,14 @@ type Client struct {
 }
 
 func layers(p Package) []Package {
+	var out []Package
 	if p.Shared != nil {
-		return []Package{*p.Shared, p}
+		out = append(out, *p.Shared)
 	}
-	return []Package{p}
+	if p.Runtime != nil {
+		out = append(out, *p.Runtime)
+	}
+	return append(out, p)
 }
 func (c *Client) dir(v View, p Package) string {
 	b, _ := json.Marshal(p)
@@ -374,12 +378,19 @@ func (c *Client) syncOnce() {
 			workers.Wait()
 			close(results)
 		}()
+		// Do not reset the progress bar on each Syncthing rescan.
+		c.mu.RLock()
+		shown := c.status[g.Alias].Have
+		c.mu.RUnlock()
 		for result := range results {
 			if result.err != nil {
 				s.Error = result.err.Error()
 			}
 			s.Have += result.bytes
-			c.set(g.Alias, s)
+			if s.Have > shown {
+				c.set(g.Alias, s)
+				shown = s.Have
+			}
 		}
 		if c.connection() != l {
 			return
@@ -403,7 +414,7 @@ func (c *Client) syncOnce() {
 		}
 		if s.Error != "" || s.Have != s.Total {
 			complete = false
-			if p.Entry != "" {
+			if s.Error != "" && p.Entry != "" {
 				c.blockMu.Lock()
 				for _, id := range ids {
 					delete(c.verified, id)

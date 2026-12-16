@@ -299,7 +299,9 @@ function render() {
           (s?.Ready ? "" : "disabled") +
           ">" +
           (s?.Ready
-            ? "Spiel starten ↗"
+            ? v.PropServer
+              ? "Server beitreten ↗"
+              : "Spiel starten ↗"
             : esc(s?.Error || "Spiel wird vorbereitet …")) +
           "</button>"
         : "";

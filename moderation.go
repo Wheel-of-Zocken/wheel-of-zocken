@@ -13,13 +13,23 @@ type GameSettings struct {
 	Teams, MinPerTeam, MaxPerTeam int
 }
 type Desk struct {
-	Games     []GameSettings
-	Preparing bool
-	Error     string
+	PropHunt, Managed bool
+	MatchStatus       string
+	Games             []GameSettings
+	Preparing         bool
+	Error             string
 }
 
 func (h *Host) desk() Desk {
 	d := Desk{Preparing: h.preparing, Error: h.preparationError}
+	if g := h.current(); g != nil && g.Mods != nil && h.E.Seen[g.Alias] && h.E.Phase != "spin" {
+		d.PropHunt = true
+		d.MatchStatus = h.matchError
+	}
+	if h.match != nil {
+		d.MatchStatus = h.match.status
+		d.Managed = true
+	}
 	for _, g := range h.E.Games {
 		d.Games = append(d.Games, GameSettings{g.Alias, g.Name, g.Rules, g.Teams, g.MinPerTeam, g.MaxPerTeam})
 	}

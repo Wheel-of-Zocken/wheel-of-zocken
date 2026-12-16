@@ -2,6 +2,8 @@ module github.com/Wheel-of-Zocken/wheel-of-zocken
 
 go 1.26.2
 
+toolchain go1.26.12
+
 require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808

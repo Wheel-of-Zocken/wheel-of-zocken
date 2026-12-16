@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -56,6 +57,8 @@ type Event struct {
 	Games                  []Game
 }
 type Host struct {
+	match            *matchServer
+	matchError       string
 	overlay          *overlay
 	catalog          []Game
 	preparing        bool
@@ -86,6 +89,9 @@ func (h *Host) transaction(f func() error) error {
 	if e != nil {
 		h.E = Event{}
 		_ = json.Unmarshal(old, &h.E)
+	}
+	if e == nil && h.match != nil && h.E.Selected != h.match.alias {
+		h.match.cancel()
 	}
 	return e
 }
@@ -301,6 +307,7 @@ type Card struct {
 	Packages                      map[string]Package `json:",omitempty"`
 }
 type View struct {
+	PropServer                  bool   `json:",omitempty"`
 	LANOffer                    []byte `json:",omitempty"`
 	MatchStart                  int64
 	Prize, DemoSeconds          int
@@ -320,6 +327,10 @@ func (h *Host) view(platform string, member bool) View {
 	e := h.E
 	v := View{MatchStart: e.MatchStart,
 		Prize: e.Prize, DemoSeconds: e.DemoSeconds, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
+	if h.match != nil && h.match.ready && h.match.alias == e.Selected {
+		v.Server = net.JoinHostPort(lanAddress(), "27015")
+		v.PropServer = true
+	}
 	for _, g := range e.Games {
 		c := Card{Alias: g.Alias, Requirements: g.Requirements}
 		if platform != "" {
@@ -356,6 +367,12 @@ func (h *Host) view(platform string, member bool) View {
 					p.Entry = ""
 					p.Runner = ""
 					p.Key = nil
+					if p.Runtime != nil {
+						copy := *p.Runtime
+						copy.Key = nil
+						copy.Entry = ""
+						p.Runtime = &copy
+					}
 					if p.Shared != nil {
 						copy := *p.Shared
 						copy.Key = nil

@@ -20,6 +20,7 @@ import (
 const chunkSize = 2 << 20
 
 type Package struct {
+	Runtime       *Package `json:",omitempty"`
 	Chunks        []string
 	Bytes         int64
 	Entry, Runner string
@@ -27,6 +28,7 @@ type Package struct {
 	Shared        *Package `json:",omitempty"`
 }
 type Game struct {
+	Mods                                            *Package `json:",omitempty"`
 	Minimum                                         map[string]Minimum
 	SourceURL                                       string
 	Alias, Name, Requirements, Rules, Cover, Poster string
@@ -35,6 +37,7 @@ type Game struct {
 }
 type Source struct{ Directory, Entry, Runner string }
 type Recipe struct {
+	PropHunt                                        bool
 	Minimum                                         map[string]Minimum
 	SourceURL                                       string
 	Alias, Name, Requirements, Rules, Cover, Poster string
@@ -112,6 +115,9 @@ func pack(src fs.FS, entry, storage string) (Package, error) {
 		}
 		h.Name = path
 		h.Method = zip.Deflate
+		if strings.HasPrefix(path, ".woz-runtime/") {
+			h.Method = zip.Store
+		}
 		w, e := z.CreateHeader(h)
 		if e != nil {
 			return e
@@ -171,6 +177,14 @@ func install(p Package, cache, target string) error {
 	}
 	if len(p.Chunks) > 0 {
 		if e = extract(p, cache, dir); e != nil {
+			return e
+		}
+	}
+	if p.Runtime != nil {
+		if e = extract(*p.Runtime, cache, dir); e != nil {
+			return e
+		}
+		if e = expandRuntime(dir, p.Runner); e != nil {
 			return e
 		}
 	}

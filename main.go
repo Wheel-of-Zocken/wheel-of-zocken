@@ -72,6 +72,7 @@ func (a *App) local() http.Handler {
 	a.desktopRoutes(mux)
 	a.catalogRoutes(mux)
 	mux.HandleFunc("POST /nas", a.nasHandler)
+	mux.HandleFunc("POST /prop", a.propHandler)
 	mux.HandleFunc("POST /overlay", a.overlayHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)
 	mux.HandleFunc("POST /library/art/{id}", a.client.uploadArt)
@@ -315,6 +316,11 @@ func run() error {
 	}
 	defer func() { internet.mu.Lock(); internet.stopLocked(); internet.mu.Unlock() }()
 	a := App{internet: internet, client: c, dir: *dir, storage: *storage}
+	defer func() {
+		if a.host != nil {
+			a.host.stopMatch()
+		}
+	}()
 	go func() { h := detectHardware(); a.hardware.Store(&h) }()
 	if *host {
 		if e = a.hostEvent(); e != nil {

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,11 +60,18 @@ func (c *Client) launch(alias string) error {
 		if !ok || p.Entry == "" {
 			break
 		}
+		if v.PropServer && alias == v.Selected && p.Entry == "cstrike_win64.exe" {
+			u, err := url.Parse(l.Host)
+			if err != nil || u.Hostname() == "" {
+				return errors.New("Controller-Adresse fehlt")
+			}
+			return c.startGame(l, v.ID, alias, p, "+connect", net.JoinHostPort(u.Hostname(), "27015"))
+		}
 		return c.startGame(l, v.ID, alias, p)
 	}
 	return errors.New("Spiel ist noch versiegelt")
 }
-func (c *Client) startGame(l Link, event, alias string, p Package) error {
+func (c *Client) startGame(l Link, event, alias string, p Package, extra ...string) error {
 	if !fs.ValidPath(p.Entry) || !filepath.IsLocal(filepath.FromSlash(p.Entry)) || strings.Contains(p.Entry, "\\") {
 		return errors.New("Ungültige Startdatei")
 	}
@@ -86,7 +94,13 @@ func (c *Client) startGame(l Link, event, alias string, p Package) error {
 	}
 	cmd := exec.Command(file)
 	cmd.Dir = filepath.Dir(file)
-	if p.Runner == "proton" && (command == "" || strings.Contains(command, "%command%")) {
+	if p.Runtime != nil && (command == "" || strings.Contains(command, "%command%")) {
+		var err error
+		cmd, err = bundledCommand(dir, file, p.Runner)
+		if err != nil {
+			return err
+		}
+	} else if p.Runner == "proton" && (command == "" || strings.Contains(command, "%command%")) {
 		if runtime.GOOS != "linux" {
 			return errors.New("Proton benötigt Linux")
 		}
@@ -122,6 +136,10 @@ func (c *Client) startGame(l Link, event, alias string, p Package) error {
 		cmd.Dir = filepath.Dir(file)
 		cmd.Env = append(os.Environ(), "STEAM_COMPAT_DATA_PATH="+prefix, "STEAM_COMPAT_CLIENT_INSTALL_PATH="+steam)
 	}
+	if p.Entry == "cstrike_win64.exe" {
+		cmd.Args = append(cmd.Args, "-novid")
+	}
+	cmd.Args = append(cmd.Args, extra...)
 	if command != "" {
 		args, err := launchArgs(command, cmd.Args)
 		if err != nil {

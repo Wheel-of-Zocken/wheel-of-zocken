@@ -58,8 +58,21 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 		return filepath.Join(base, s)
 	}
 	var games []Game
+	runtimes := map[string]*Package{}
 	aliases := map[string]bool{}
 	for _, r := range recipes {
+		if r.PropHunt {
+			if r.Common == "" {
+				return nil, fmt.Errorf("Spielordner benötigt")
+			}
+			for _, file := range []string{"cstrike_win64.exe", "srcds_win64.exe", "cstrike/steam.inf", "cstrike/maps/de_dust2.bsp"} {
+				if st, e := os.Stat(filepath.Join(path(r.Common), file)); e != nil || !st.Mode().IsRegular() {
+					return nil, fmt.Errorf("CS:S-Datei fehlt: %s", file)
+				}
+			}
+			r.Platforms = map[string]Source{"windows": {Entry: "cstrike_win64.exe"}, "linux": {Entry: "cstrike_win64.exe", Runner: "proton"}, "darwin": {Entry: "cstrike_win64.exe", Runner: "mac-wine"}}
+			r.Teams = 2
+		}
 		if !aliasPattern.MatchString(r.Alias) || aliases[r.Alias] || r.Name == "" || r.Requirements == "" || r.Rules == "" || r.Teams < 1 || r.Teams > 32 || r.MinPerTeam < 1 || r.MaxPerTeam < r.MinPerTeam || r.MaxPerTeam > 256 || len(r.Platforms) == 0 {
 			return nil, fmt.Errorf("Ungültige Spielbeschreibung: %s", r.Alias)
 		}
@@ -95,6 +108,13 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 			}
 			g.Poster = imageURI(data, mime)
 		}
+		if r.PropHunt {
+			mods, err := runtimeLayer(propParts, storage)
+			if err != nil {
+				return nil, err
+			}
+			g.Mods = &mods
+		}
 		var shared *Package
 		if r.Common != "" {
 			p, e := pack(os.DirFS(path(r.Common)), "", storage)
@@ -110,7 +130,7 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 			if s.Runner == "" {
 				s.Runner = "native"
 			}
-			if (s.Runner != "native" && s.Runner != "web" && s.Runner != "proton") || (s.Runner == "proton" && platform != "linux") {
+			if (s.Runner != "native" && s.Runner != "web" && s.Runner != "proton" && s.Runner != "mac-wine") || (s.Runner == "mac-wine" && platform != "darwin") || (s.Runner == "proton" && platform != "linux") {
 				return nil, fmt.Errorf("Ungültiger Launcher")
 			}
 			if !fs.ValidPath(s.Entry) || s.Entry == "." || !filepath.IsLocal(filepath.FromSlash(s.Entry)) {
@@ -152,6 +172,16 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 				if e != nil {
 					return nil, e
 				}
+			}
+			if parts, _ := runtimeFiles(s.Runner); parts != nil {
+				if runtimes[s.Runner] == nil {
+					layer, err := runtimeLayer(parts, storage)
+					if err != nil {
+						return nil, err
+					}
+					runtimes[s.Runner] = &layer
+				}
+				p.Runtime = runtimes[s.Runner]
 			}
 			p.Shared = shared
 			p.Entry = s.Entry
