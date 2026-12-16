@@ -16,6 +16,9 @@ func desktopWindow(ctx context.Context, title, address string) error {
 		return err
 	}
 	var initGTK func(uintptr, uintptr) int32
+	var defaultScreen func() uintptr
+	var resolution func(uintptr) float64
+	var setResolution func(uintptr, float64)
 	var windowNew func(int32) uintptr
 	var setTitle func(uintptr, string)
 	var setSize func(uintptr, int32, int32)
@@ -33,6 +36,9 @@ func desktopWindow(ctx context.Context, title, address string) error {
 	var run, quit func()
 	var idle func(uintptr, uintptr) uint32
 	for name, target := range map[string]any{
+		"gdk_screen_get_default":       &defaultScreen,
+		"gdk_screen_get_resolution":    &resolution,
+		"gdk_screen_set_resolution":    &setResolution,
 		"gdk_pixbuf_loader_new":        &loaderNew,
 		"gdk_pixbuf_loader_write":      &loaderWrite,
 		"gdk_pixbuf_loader_close":      &loaderClose,
@@ -48,6 +54,11 @@ func desktopWindow(ctx context.Context, title, address string) error {
 	}
 	if initGTK(0, 0) == 0 {
 		return errors.New("Keine grafische Sitzung")
+	}
+	// GTK can report -1 (unset) on Wayland. WebKitGTK then computes a
+	// negative devicePixelRatio. Keep any DPI supplied by the desktop.
+	if screen := defaultScreen(); screen != 0 && resolution(screen) <= 0 {
+		setResolution(screen, 96)
 	}
 	window := windowNew(0)
 	setTitle(window, title)
