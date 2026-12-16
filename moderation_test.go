@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -97,28 +95,6 @@ func TestNewArchiveIsEmpty(t *testing.T) {
 		t.Fatal("joined unprepared archive")
 	}
 }
-func TestOfficialPCArchive(t *testing.T) {
-	if os.Getenv("WOZ_VERIFY_UPSTREAM") != "1" {
-		t.Skip("Optional upstream download check")
-	}
-	store := t.TempDir()
-	games, err := preparePCGames(store)
-	must(t, err)
-	if len(games) != 2 {
-		t.Fatal("missing native games")
-	}
-	for _, g := range games {
-		p := g.Packages["windows"]
-		dir := filepath.Join(t.TempDir(), "pc")
-		must(t, install(p, store, dir))
-		b, err := os.ReadFile(filepath.Join(dir, p.Entry))
-		must(t, err)
-		if len(b) < 2 || string(b[:2]) != "MZ" || p.Runner != "native" || g.Packages["linux"].Runner != "proton" {
-			t.Fatal("expected portable Windows binary", g.Name)
-		}
-	}
-}
-
 func TestRemainingPool(t *testing.T) {
 	dir, storage := t.TempDir(), t.TempDir()
 	h, err := loadHost(dir, storage)

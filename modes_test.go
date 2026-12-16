@@ -11,9 +11,10 @@ import (
 func TestSharedModeDownloads(t *testing.T) {
 	dir, store := t.TempDir(), t.TempDir()
 	must(t, os.Mkdir(filepath.Join(dir, "base"), 0700))
-	must(t, os.WriteFile(filepath.Join(dir, "base", "cstrike_win64.exe"), []byte("fixture"), 0700))
+	must(t, os.WriteFile(filepath.Join(dir, "base", "client.exe"), []byte("fixture"), 0700))
 	must(t, os.WriteFile(filepath.Join(dir, "cover.png"), []byte("\x89PNG\r\n\x1a\n"), 0600))
-	recipe := Recipe{Alias: "one", Name: "First", Rules: "Play", Requirements: "x64", Common: "base", Cover: "cover.png", Teams: 2, MinPerTeam: 1, MaxPerTeam: 5, Platforms: map[string]Source{"windows": {Entry: "cstrike_win64.exe"}}}
+	recipe := Recipe{Alias: "one", Name: "First", Rules: "Play", Requirements: "x64", Common: "base", Cover: "cover.png", Teams: 2, MinPerTeam: 1, MaxPerTeam: 5, Platforms: map[string]Source{"windows": {Entry: "client.exe"}}}
+	recipe.Profile = &LaunchProfile{Args: []string{"--private"}}
 	second := recipe
 	second.Alias = "two"
 	second.Common = "./base"
@@ -35,9 +36,12 @@ func TestSharedModeDownloads(t *testing.T) {
 	h.E.Games = h.catalog
 	before, ids, err := snapshotPlan(h, "windows")
 	must(t, err)
-	must(t, h.teamCompetition("one", "competition"))
-	if h.teamCompetition("one", "competition") == nil || len(h.E.Games) != 1 {
-		t.Fatal("duplicate alias or silently scheduled game")
+	variant := Recipe{Alias: "competition", Name: "Variant", Rules: "Other", Base: "one", Profile: &LaunchProfile{Args: []string{"--other"}}}
+	variants, err := compileWithCatalog([]Recipe{variant}, dir, store, h.catalog)
+	must(t, err)
+	must(t, h.saveCatalog(mergeGames(h.catalog, variants)))
+	if len(h.E.Games) != 1 {
+		t.Fatal("silently scheduled game")
 	}
 	must(t, h.selectGame("competition", true))
 	after, added, err := snapshotPlan(h, "windows")
@@ -47,7 +51,7 @@ func TestSharedModeDownloads(t *testing.T) {
 	}
 	h.E.Seen = map[string]bool{"competition": true}
 	v := h.view("windows", true)
-	if v.Games[0].Mods != nil || v.Games[0].Name != "" || v.Games[0].Packages["local"].Mode != "" || v.Games[1].Mods != nil {
+	if v.Games[0].Packages["local"].Profile != nil || v.Games[0].Mods != nil || v.Games[0].Name != "" || v.Games[0].Packages["local"].Mode != "" || v.Games[1].Mods != nil {
 		t.Fatal("unrevealed mode or server leaked")
 	}
 	h.E.Seen["one"] = true
@@ -75,13 +79,8 @@ func TestSharedModeDownloads(t *testing.T) {
 	}
 }
 
-func TestVulkanMigration(t *testing.T) {
-	g := Game{Mods: &Package{}, Packages: map[string]Package{"windows": {Entry: "cstrike_win64.exe"}, "linux": {}}, Minimum: map[string]Minimum{"linux": {RAMMiB: 2048, CPUMHz: 1700, GPUReview: "Grafikkarte ab DirectX 8.1 (Windows-Spiel) · Für Proton zusätzlich Vulkan-Treiber prüfen"}}}
-	g.propRequirements()
-	m := g.Minimum["linux"]
-	if !m.Vulkan || m.GPUReview != "" || m.RAMMiB != 2048 {
-		t.Fatal(m)
-	}
+func TestVulkanCheck(t *testing.T) {
+	m := Minimum{RAMMiB: 2048, CPUMHz: 1700, Vulkan: true}
 	for version, want := range map[string]string{"1.4": pass, "1.3": unknown} {
 		rig := Hardware{MHz: 3000, RAMMiB: 4096, VulkanGPU: "Adapter", VulkanVersion: version}
 		available := true

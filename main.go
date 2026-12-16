@@ -23,7 +23,7 @@ import (
 	"github.com/syncthing/syncthing/lib/locations"
 )
 
-//go:embed ui demo
+//go:embed ui
 var assets embed.FS
 var uiFiles, _ = fs.Sub(assets, "ui")
 var static = http.StripPrefix("/ui/", http.FileServer(http.FS(uiFiles))).ServeHTTP
@@ -72,8 +72,8 @@ func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
 	a.catalogRoutes(mux)
-	mux.HandleFunc("POST /nas", a.nasHandler)
-	mux.HandleFunc("POST /prop", a.propHandler)
+	mux.HandleFunc("POST /distribution", a.nodeHandler)
+	mux.HandleFunc("POST /matchserver", a.matchHandler)
 	mux.HandleFunc("POST /freeplay", a.freeHandler)
 	mux.HandleFunc("POST /overlay", a.overlayHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)

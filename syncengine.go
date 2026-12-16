@@ -119,9 +119,9 @@ func (p *preshare) configuration() (config.Configuration, error) {
 		m.s.Devices = append(slices.Clone(m.s.Devices), s.Devices...)
 		merged[s.ID] = m
 	}
-	nasAddresses := map[string]string{}
-	nasRelays := map[string]string{}
-	for _, n := range p.settings.NAS {
+	nodeAddresses := map[string]string{}
+	nodeRelays := map[string]string{}
+	for _, n := range p.settings.Nodes {
 		if n.Address == "" && !(wan && n.Internet) {
 			continue
 		}
@@ -130,7 +130,7 @@ func (p *preshare) configuration() (config.Configuration, error) {
 			m.s = n.Share
 		}
 		if m.s.Mode != "sendonly" {
-			return cfg, errors.New("Konflikt mit empfangenem NAS-Ordner")
+			return cfg, errors.New("Konflikt mit empfangenem Verteilerordner")
 		}
 		m.s.Devices = append(slices.Clone(m.s.Devices), n.Device)
 		if n.Internet && wan {
@@ -139,11 +139,11 @@ func (p *preshare) configuration() (config.Configuration, error) {
 			}
 			m.wan[n.Device] = true
 			if validRelay(n.Relay) {
-				nasRelays[n.Device] = n.Relay
+				nodeRelays[n.Device] = n.Relay
 			}
 		}
 		if n.Address != "" {
-			nasAddresses[n.Device] = n.Address
+			nodeAddresses[n.Device] = n.Address
 		}
 		merged[n.Share.ID] = m
 	}
@@ -184,12 +184,12 @@ func (p *preshare) configuration() (config.Configuration, error) {
 			if address := p.addresses[id]; address != "" {
 				d.Addresses = append(d.Addresses, address)
 			}
-			if addr := nasAddresses[id]; addr != "" {
+			if addr := nodeAddresses[id]; addr != "" {
 				d.Addresses = append(d.Addresses, addr)
 			}
 			if m.wan[id] {
 				d.Addresses = append(d.Addresses, "dynamic")
-				if hint := nasRelays[id]; hint != "" {
+				if hint := nodeRelays[id]; hint != "" {
 					d.Addresses = append(d.Addresses, hint)
 				}
 				if hint := p.settings.RelayHints[id]; validRelay(hint) {

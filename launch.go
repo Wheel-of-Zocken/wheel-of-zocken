@@ -60,17 +60,21 @@ func (c *Client) launch(alias string) error {
 		if !ok || p.Entry == "" {
 			break
 		}
-		if v.PropServer && alias == v.Selected && p.Entry == "cstrike_win64.exe" {
+		if v.ManagedServer && alias == v.Selected && p.Profile != nil && len(p.Profile.JoinArgs) > 0 {
 			u, err := url.Parse(l.Host)
 			if err != nil || u.Hostname() == "" {
 				return errors.New("Controller-Adresse fehlt")
 			}
 			host := u.Hostname()
-			// A local CS:S client needs the adapter address of its dedicated server.
+			// Prefer the adapter address for a locally hosted server.
 			if net.ParseIP(host).IsLoopback() || strings.EqualFold(host, "localhost") {
 				host = lanAddress()
 			}
-			return c.startGame(l, v.ID, alias, p, "+connect", net.JoinHostPort(host, "27015"))
+			_, port, err := net.SplitHostPort(v.Server)
+			if err != nil {
+				return err
+			}
+			return c.startGame(l, v.ID, alias, p, p.joinArgs(host, port)...)
 		}
 		return c.startGame(l, v.ID, alias, p)
 	}
@@ -91,7 +95,7 @@ func (c *Client) startGame(l Link, event, alias string, p Package, extra ...stri
 		return errors.New("Installation läuft noch")
 	}
 	if p.Runner == "web" {
-		err := c.launchWeb(l, dir, p.Entry, alias)
+		err := c.launchWeb(dir, p.Entry)
 		if err == nil {
 			c.trackPlay(id, now(), 0)
 		}
@@ -120,7 +124,7 @@ func (c *Client) startGame(l Link, event, alias string, p Package, extra ...stri
 	}()
 	return nil
 }
-func (c *Client) launchWeb(l Link, dir, entry, alias string) error {
+func (c *Client) launchWeb(dir, entry string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if u := c.gameURLs[dir]; u != "" {
@@ -132,94 +136,12 @@ func (c *Client) launchWeb(l Link, dir, entry, alias string) error {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.Dir(dir)))
-	mux.HandleFunc("/arcade", func(w http.ResponseWriter, r *http.Request) {
-		var a Guess
-		if r.Method == "POST" {
-			if e := readBody(w, r, &a); e != nil {
-				respond(w, nil, e)
-				return
-			}
-		}
-		var out Arena
-		var in any
-		if r.Method == "POST" {
-			in = a
-		}
-		err := call(r.Method, l.Host+"/arcade?alias="+alias, l.Credential, in, &out)
-		respond(w, out, err)
-	})
 	go http.Serve(ln, guard(mux, ln.Addr().String()))
 	address := "http://" + ln.Addr().String() + "/" + entry
 	c.gameURLs[dir] = address
 	return browser(address)
 }
 
-type Arena struct {
-	Turn, Target, Step int
-	Until, Now         int64
-	Score              map[int]int
-	Phase, Alias       string
-}
-type Guess struct{ Turn, Value int }
-
-func (a *Arena) rotate() { a.Turn++; a.Target = pick(9); a.Step = 1 + pick(4) }
-func (h *Host) arcadeHTTP(w http.ResponseWriter, r *http.Request) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	id := h.E.Credentials[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-	phase := h.E.Phase
-	if id == "" || r.URL.Query().Get("alias") != h.E.Selected || (phase != "brief" && phase != "practice" && phase != "paused" && phase != "ready" && phase != "match") {
-		respond(w, nil, errors.New("Arena ist geschlossen"))
-		return
-	}
-	team := 0
-	for _, p := range h.E.Players {
-		if p.ID == id {
-			team = p.Team
-		}
-	}
-	if team == 0 {
-		respond(w, nil, errors.New("Kein Team"))
-		return
-	}
-	a := &h.arcade
-	mode := "Training"
-	if phase == "match" {
-		mode = "Match"
-	}
-	if a.Score == nil || a.Alias != h.E.Selected || a.Phase != mode {
-		duration := h.E.DemoSeconds
-		if duration < 1 {
-			duration = 60
-		}
-		start := now()
-		if mode == "Match" && h.E.MatchStart > 0 {
-			start = h.E.MatchStart
-		}
-		*a = Arena{Turn: a.Turn, Score: map[int]int{}, Phase: mode, Alias: h.E.Selected, Until: start + int64(duration)*1000}
-		for team := 1; team <= h.current().Teams; team++ {
-			a.Score[team] = 0
-		}
-		a.rotate()
-	}
-	if r.Method == "POST" && now() < a.Until {
-		var guess Guess
-		if e := readBody(w, r, &guess); e != nil {
-			respond(w, nil, e)
-			return
-		}
-		answer := a.Target
-		if h.current().Name == "Codeknacker" {
-			answer = a.Target + 3*a.Step
-		}
-		if guess.Turn == a.Turn && guess.Value == answer {
-			a.Score[team]++
-			a.rotate()
-		}
-	}
-	a.Now = now()
-	respond(w, *a, nil)
-}
 func lanAddress() string {
 	ips, _ := net.InterfaceAddrs()
 	for _, addr := range ips {
@@ -275,8 +197,8 @@ func gameCommand(dir, file string, p Package, command string, extra ...string) (
 		cmd.Dir = filepath.Dir(file)
 		cmd.Env = append(os.Environ(), "STEAM_COMPAT_DATA_PATH="+prefix, "STEAM_COMPAT_CLIENT_INSTALL_PATH="+steam)
 	}
-	if p.Entry == "cstrike_win64.exe" {
-		cmd.Args = append(cmd.Args, "-novid")
+	if p.Profile != nil {
+		cmd.Args = append(cmd.Args, p.Profile.Args...)
 	}
 	cmd.Args = append(cmd.Args, extra...)
 	if command != "" {

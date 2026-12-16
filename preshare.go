@@ -29,11 +29,12 @@ type internetShare struct {
 	Devices  []string
 }
 type internetSettings struct {
-	NAS        []nasShare
-	Enabled    bool
-	LocalRelay string            `json:",omitempty"`
-	RelayHints map[string]string `json:",omitempty"`
-	Shares     []internetShare
+	Nodes       []nodeShare
+	LegacyNodes []nodeShare `json:"NAS,omitempty"`
+	Enabled     bool
+	LocalRelay  string            `json:",omitempty"`
+	RelayHints  map[string]string `json:",omitempty"`
+	Shares      []internetShare
 }
 type preshare struct {
 	overlay             netip.Prefix
@@ -62,7 +63,14 @@ func openPreshare(cache string) (*preshare, error) {
 	if e != nil {
 		return nil, e
 	}
-	return p, json.Unmarshal(b, &p.settings)
+	if err := json.Unmarshal(b, &p.settings); err != nil {
+		return nil, err
+	}
+	if len(p.settings.Nodes) == 0 {
+		p.settings.Nodes = p.settings.LegacyNodes
+	}
+	p.settings.LegacyNodes = nil
+	return p, nil
 }
 func (p *preshare) folder(s internetShare) string { return filepath.Join(p.shareRoot(), s.Mode, s.ID) }
 func (p *preshare) save() error {
@@ -164,7 +172,7 @@ func (p *preshare) handle(a *App, w http.ResponseWriter, r *http.Request) {
 		for _, s := range p.settings.Shares {
 			rows = append(rows, p.progress(s))
 		}
-		result = map[string]any{"Enabled": p.settings.Enabled, "Shares": rows, "InternetNAS": slices.ContainsFunc(p.settings.NAS, func(n nasShare) bool { return n.Internet })}
+		result = map[string]any{"Enabled": p.settings.Enabled, "Shares": rows, "InternetNodes": slices.ContainsFunc(p.settings.Nodes, func(n nodeShare) bool { return n.Internet })}
 	case "pause", "resume":
 		p.settings.Enabled = in.Op == "resume"
 		err = p.save()
@@ -301,7 +309,7 @@ func snapshotPlan(h *Host, platform string) (internetShare, []string, error) {
 		if !ok {
 			pkg = g.Packages["web"]
 		}
-		// Include encrypted server assets in the same LAN/NAS snapshot.
+		// Include encrypted server assets in the same LAN/distribution snapshot.
 		// Only revealed members receive the server manifest and key.
 		parts := layers(pkg)
 		if g.Mods != nil && pkg.Entry != "" {

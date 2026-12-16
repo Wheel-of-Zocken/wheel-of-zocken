@@ -30,6 +30,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Fetch Go modules with retries for transient proxy errors
+        shell: bash
+        run: go mod download || (sleep 5 && go mod download) || (sleep 15 && go mod download)
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build .
@@ -78,6 +81,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Fetch Go modules with retries for transient proxy errors
+        shell: bash
+        run: go mod download || (sleep 5 && go mod download) || (sleep 15 && go mod download)
       - uses: arduino/setup-protoc@v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}

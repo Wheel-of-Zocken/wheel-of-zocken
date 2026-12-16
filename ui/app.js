@@ -304,7 +304,7 @@ function render() {
           (s?.Ready ? "" : "disabled") +
           ">" +
           (s?.Ready
-            ? v.PropServer
+            ? v.ManagedServer
               ? "Server beitreten ↗"
               : "Spiel starten ↗"
             : esc(s?.Error || "Spiel wird vorbereitet …")) +

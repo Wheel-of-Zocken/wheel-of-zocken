@@ -20,39 +20,39 @@ func TestPrivateEventCatalog(t *testing.T) {
 	dir, storage := t.TempDir(), t.TempDir()
 	h, e := loadHost(dir, storage)
 	must(t, e)
-	demo, e := demoGames(storage)
+	fixtures, e := fixtureGames(storage)
 	must(t, e)
-	must(t, h.saveCatalog(demo))
+	must(t, h.saveCatalog(fixtures))
 	if len(h.E.Games) != 0 {
 		t.Fatal("adding games scheduled them automatically")
 	}
-	must(t, h.selectGame(demo[0].Alias, true))
+	must(t, h.selectGame(fixtures[0].Alias, true))
 	h, e = loadHost(dir, storage)
 	must(t, e)
 	if len(h.E.Games) != 1 || len(h.catalog) != 2 || !h.catalogState().Items[0].Selected {
 		t.Fatal("selection lost")
 	}
 	view := h.view(runtime.GOOS, true)
-	if len(view.Games) != 1 || view.Games[0].Name != "" || view.Games[0].Alias != demo[0].Alias {
+	if len(view.Games) != 1 || view.Games[0].Name != "" || view.Games[0].Alias != fixtures[0].Alias {
 		t.Fatal(view)
 	}
 	p, e := openPreshare(t.TempDir())
 	must(t, e)
 	share, e := p.snapshot(h, runtime.GOOS)
 	must(t, e)
-	for _, block := range demo[1].Packages["web"].Chunks {
+	for _, block := range fixtures[1].Packages["web"].Chunks {
 		if _, err := os.Stat(filepath.Join(p.folder(share), block)); !os.IsNotExist(err) {
 			t.Fatal("shared unscheduled game")
 		}
 	}
-	must(t, h.selectGame(demo[0].Alias, false))
-	must(t, h.selectGame(demo[1].Alias, true))
-	if len(h.E.Games) != 1 || h.E.Games[0].Alias != demo[1].Alias {
+	must(t, h.selectGame(fixtures[0].Alias, false))
+	must(t, h.selectGame(fixtures[1].Alias, true))
+	if len(h.E.Games) != 1 || h.E.Games[0].Alias != fixtures[1].Alias {
 		t.Fatal("wrong selection")
 	}
 	_, e = h.join("Ada", token())
 	must(t, e)
-	if h.selectGame(demo[0].Alias, true) == nil {
+	if h.selectGame(fixtures[0].Alias, true) == nil {
 		t.Fatal("selection changed during event")
 	}
 }

@@ -26,11 +26,6 @@ var protonParts = []component{
 var macParts = []component{
 	{"mac.tar.xz", "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-macos-x64.tar.xz", "b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388"},
 }
-var propParts = []component{
-	{"mmsource-1.12.0-git1231-windows.zip", "https://mms.alliedmods.net/mmsdrop/1.12/mmsource-1.12.0-git1231-windows.zip", "9ea0df1022e49af680a0abfd037f91ffc331f6bda113e161d2c460e3a76fce32"},
-	{"sourcemod-1.12.0-git7265-windows.zip", "https://sm.alliedmods.net/smdrop/1.12/sourcemod-1.12.0-git7265-windows.zip", "63dbf5da2557c10b3986791fd29e5b95e9282777837769ef29378bb0e1fc7784"},
-	{"css_hide_and_seek_1.6.0.zip", "https://github.com/blackdevil72/SM-Hide-and-Seek/releases/download/1.6.0/css_hide_and_seek_1.6.0.zip", "aead97053860e4c76266997555108fde2f732b08983a8e41f73ec3052311f1b0"},
-}
 
 func (c component) verify(path string) error {
 	f, e := os.Open(path)

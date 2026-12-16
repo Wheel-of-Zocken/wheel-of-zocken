@@ -20,6 +20,7 @@ import (
 const chunkSize = 2 << 20
 
 type Package struct {
+	Profile *LaunchProfile `json:",omitempty"`
 	// Mode separates local launch settings, saves and statistics for variants
 	// that reference exactly the same encrypted archives.
 	Mode          string   `json:",omitempty"`
@@ -38,9 +39,13 @@ type Game struct {
 	Teams, MinPerTeam, MaxPerTeam                   int
 	Packages                                        map[string]Package
 }
-type Source struct{ Directory, Entry, Runner string }
+type Source struct {
+	Directory, Entry, Runner string
+	Profile                  *LaunchProfile
+}
 type Recipe struct {
-	PropHunt                                        bool
+	Base, ServerDirectory                           string
+	Profile                                         *LaunchProfile
 	Minimum                                         map[string]Minimum
 	SourceURL                                       string
 	Alias, Name, Requirements, Rules, Cover, Poster string
@@ -163,8 +168,9 @@ func pack(src fs.FS, entry, storage string) (Package, error) {
 	}
 	return p, nil
 }
-func validID(s string) bool { _, e := hex.DecodeString(s); return len(s) == 64 && e == nil }
-func install(p Package, cache, target string) error {
+func validID(s string) bool                         { _, e := hex.DecodeString(s); return len(s) == 64 && e == nil }
+func install(p Package, cache, target string) error { return installWithExtra(p, cache, target, nil) }
+func installWithExtra(p Package, cache, target string, extra *Package) error {
 	if !fs.ValidPath(p.Entry) || !filepath.IsLocal(filepath.FromSlash(p.Entry)) {
 		return fmt.Errorf("Ungültige Startdatei")
 	}
@@ -189,6 +195,11 @@ func install(p Package, cache, target string) error {
 		}
 		if e = expandRuntime(dir, p.Runner); e != nil {
 			return e
+		}
+	}
+	if extra != nil {
+		if err := extract(*extra, cache, dir); err != nil {
+			return err
 		}
 	}
 	path := filepath.Join(dir, filepath.FromSlash(p.Entry))
@@ -244,34 +255,4 @@ func extract(p Package, cache, dir string) error {
 		}
 	}
 	return nil
-}
-
-const demoRequirements = "Aktueller Browser · 128 MiB RAM"
-
-func demoMinimum() map[string]Minimum {
-	return map[string]Minimum{"web": {CPUAny: true, GPUAny: true, RAMMiB: 128}}
-}
-func demoGames(storage string) ([]Game, error) {
-	games := []Game{
-		{Alias: "vicious-rabbit", Name: "Signaljagd", Requirements: demoRequirements, Rules: "Öffnet die Arena. Klickt das aktive Radarfeld vor dem anderen Team an. Vergleicht nach Ablauf der Spielzeit eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32},
-		{Alias: "velvet-viper", Name: "Codeknacker", Requirements: demoRequirements, Rules: "Löst die angezeigte Zahlenfolge. Das erste Team mit der richtigen Antwort knackt den Code. Vergleicht nach Ablauf der Spielzeit eure Teamtreffer.", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32}}
-	for i, slug := range []string{"signal", "code"} {
-		cover, e := assets.ReadFile("demo/" + slug + "/cover.svg")
-		if e != nil {
-			return nil, e
-		}
-		games[i].Minimum = demoMinimum()
-		games[i].Cover = imageURI(cover, "image/svg+xml")
-		src, _ := fs.Sub(assets, "demo/"+slug)
-		p, e := pack(src, "index.html", storage)
-		if e != nil {
-			return nil, e
-		}
-		p.Runner = "web"
-		games[i].Packages = map[string]Package{"web": p}
-	}
-	if pick(2) == 1 {
-		games[0].Alias, games[1].Alias = games[1].Alias, games[0].Alias
-	}
-	return games, nil
 }

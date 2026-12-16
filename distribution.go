@@ -14,31 +14,31 @@ import (
 	"github.com/syncthing/syncthing/lib/protocol"
 )
 
-// A NAS is a normal Syncthing peer with its own immutable platform snapshot.
+// A distribution node is a standard Syncthing peer with its own immutable platform snapshot.
 // The optional LAN endpoint is never included in an Internet invitation.
-type nasShare struct {
+type nodeShare struct {
 	Device, Platform, Address, Relay string
 	Internet                         bool
 	Share                            internetShare
 }
-type nasRequest struct {
+type nodeRequest struct {
 	Op, Device, Platform, Address, Folder, Relay string
 	Internet                                     bool
 }
-type nasRow struct {
-	nasShare
+type nodeRow struct {
+	nodeShare
 	State, Invite string
 	Current       bool
 }
-type nasStatus struct {
+type nodeStatus struct {
 	Controller string
-	Rows       []nasRow
+	Rows       []nodeRow
 }
 
 func (p *preshare) active() bool {
-	return p.settings.Enabled || len(p.lan) > 0 || slices.ContainsFunc(p.settings.NAS, func(n nasShare) bool { return n.Address != "" })
+	return p.settings.Enabled || len(p.lan) > 0 || slices.ContainsFunc(p.settings.Nodes, func(n nodeShare) bool { return n.Address != "" })
 }
-func nasAddress(raw string) (string, error) {
+func nodeAddress(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", nil
@@ -48,7 +48,7 @@ func nasAddress(raw string) (string, error) {
 	}
 	u, err := url.Parse("tcp://" + strings.TrimPrefix(raw, "tcp://"))
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || strings.Contains(u.Hostname(), ":") && net.ParseIP(u.Hostname()) == nil {
-		return "", errors.New("NAS-Adresse als Hostname oder IP mit optionalem Port angeben")
+		return "", errors.New("Verteileradresse als Hostname oder IP mit optionalem Port angeben")
 	}
 	port := u.Port()
 	if port == "" {
@@ -60,18 +60,18 @@ func nasAddress(raw string) (string, error) {
 	return "tcp://" + net.JoinHostPort(u.Hostname(), port), nil
 }
 
-func (p *preshare) configureNAS(h *Host, in nasRequest) error {
+func (p *preshare) configureNode(h *Host, in nodeRequest) error {
 	in.Device = strings.ToUpper(strings.TrimSpace(in.Device))
 	switch in.Op {
 	case "status":
 		return nil
 	case "remove":
-		p.settings.NAS = slices.DeleteFunc(p.settings.NAS, func(n nasShare) bool { return n.Device == in.Device && n.Share.ID == in.Folder })
+		p.settings.Nodes = slices.DeleteFunc(p.settings.Nodes, func(n nodeShare) bool { return n.Device == in.Device && n.Share.ID == in.Folder })
 	case "add":
 		if !validDevice(in.Device) || in.Device == p.id || !slices.Contains([]string{"linux", "windows", "darwin"}, in.Platform) {
 			return errors.New("Syncthing-Geräte-ID und Plattform prüfen")
 		}
-		addr, err := nasAddress(in.Address)
+		addr, err := nodeAddress(in.Address)
 		if err != nil {
 			return err
 		}
@@ -86,25 +86,25 @@ func (p *preshare) configureNAS(h *Host, in nasRequest) error {
 		if relay != "" && (!in.Internet || !validRelay(relay)) {
 			return errors.New("Öffentliche Relay-Adresse mit Geräte-ID prüfen")
 		}
-		n := nasShare{Device: in.Device, Platform: in.Platform, Address: addr, Internet: in.Internet, Share: s, Relay: relay}
-		p.settings.NAS = slices.DeleteFunc(p.settings.NAS, func(old nasShare) bool { return old.Device == n.Device && old.Share.ID == s.ID })
-		p.settings.NAS = append(p.settings.NAS, n)
+		n := nodeShare{Device: in.Device, Platform: in.Platform, Address: addr, Internet: in.Internet, Share: s, Relay: relay}
+		p.settings.Nodes = slices.DeleteFunc(p.settings.Nodes, func(old nodeShare) bool { return old.Device == n.Device && old.Share.ID == s.ID })
+		p.settings.Nodes = append(p.settings.Nodes, n)
 		if n.Internet {
 			p.settings.Enabled = true
 		}
 	default:
-		return errors.New("Unbekannte NAS-Aktion")
+		return errors.New("Unbekannte Verteileraktion")
 	}
-	if len(p.settings.Shares) == 0 && !slices.ContainsFunc(p.settings.NAS, func(n nasShare) bool { return n.Internet }) {
+	if len(p.settings.Shares) == 0 && !slices.ContainsFunc(p.settings.Nodes, func(n nodeShare) bool { return n.Internet }) {
 		p.settings.Enabled = false
 	}
 	return p.save()
 }
-func (p *preshare) nasStatus(h *Host) nasStatus {
-	out := nasStatus{Controller: p.id}
-	for _, n := range p.settings.NAS {
+func (p *preshare) nodeStatus(h *Host) nodeStatus {
+	out := nodeStatus{Controller: p.id}
+	for _, n := range p.settings.Nodes {
 		plan, _, _ := snapshotPlan(h, n.Platform)
-		row := nasRow{nasShare: n, Current: plan.ID == n.Share.ID, State: "Warte auf NAS"}
+		row := nodeRow{nodeShare: n, Current: plan.ID == n.Share.ID, State: "Warte auf Verteiler"}
 		if n.Internet {
 			row.Invite = fmt.Sprintf("woz1/%s/%s/%s/%d", n.Platform, n.Device, n.Share.ID, n.Share.Bytes)
 			if n.Relay != "" {
@@ -119,14 +119,14 @@ func (p *preshare) nasStatus(h *Host) nasStatus {
 		} else if app := p.engine.app; app != nil && app.Internals.IsConnectedTo(id) {
 			row.State = "Verbunden · Freigabe prüfen"
 			if c, e := app.Internals.Completion(id, n.Share.ID); e == nil && c.GlobalBytes == n.Share.Bytes && c.Sequence > 0 {
-				row.State = fmt.Sprintf("Auf dem NAS · %d %%", int(c.CompletionPct))
+				row.State = fmt.Sprintf("Auf dem Verteiler · %d %%", int(c.CompletionPct))
 			}
 		}
 		out.Rows = append(out.Rows, row)
 	}
 	return out
 }
-func (a *App) nasHandler(w http.ResponseWriter, r *http.Request) {
+func (a *App) nodeHandler(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	h := a.host
 	a.mu.Unlock()
@@ -134,7 +134,7 @@ func (a *App) nasHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var in nasRequest
+	var in nodeRequest
 	if e := readBody(w, r, &in); e != nil {
 		respond(w, nil, e)
 		return
@@ -146,9 +146,9 @@ func (a *App) nasHandler(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, err)
 		return
 	}
-	if err := p.configureNAS(h, in); err != nil {
+	if err := p.configureNode(h, in); err != nil {
 		respond(w, nil, err)
 		return
 	}
-	respond(w, p.nasStatus(h), nil)
+	respond(w, p.nodeStatus(h), nil)
 }

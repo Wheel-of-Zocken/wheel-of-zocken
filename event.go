@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -39,7 +38,7 @@ type Player struct {
 }
 type Event struct {
 	LANKeys                map[string][]byte `json:",omitempty"`
-	Prize, DemoSeconds     int
+	Prize                  int
 	MatchStart             int64
 	Revision               int64
 	Server                 string
@@ -68,7 +67,6 @@ type Host struct {
 	dir, storage     string
 	transfer         *preshare
 	archives         map[string]*lanArchive
-	arcade           Arena
 }
 type Action struct {
 	Op, Name, ID, Scheme                                string
@@ -108,14 +106,6 @@ func loadHost(dir, storage string) (*Host, error) {
 				if p.Team == h.E.Winner {
 					h.E.Recipients = append(h.E.Recipients, p.ID)
 				}
-			}
-		}
-		for i := range h.E.Games {
-			g := &h.E.Games[i]
-			g.propRequirements()
-			if (g.Name == "Signaljagd" || g.Name == "Codeknacker") && g.Requirements == "Browser · Maus oder Touch · 128 MB freier RAM" && g.Packages["web"].Runner == "web" && g.Minimum == nil {
-				g.Requirements = demoRequirements
-				g.Minimum = demoMinimum()
 			}
 		}
 		return h, h.loadCatalog()
@@ -292,9 +282,6 @@ func (h *Host) act(a Action) error {
 		}
 		return h.moderate(a)
 	})
-	if err == nil && (a.Op == "match" || a.Op == "restartMatch" || a.Op == "abortMatch" || a.Op == "cancelRound") {
-		h.arcade = Arena{Turn: h.arcade.Turn + 1}
-	}
 	return err
 }
 
@@ -310,10 +297,10 @@ type Card struct {
 }
 type View struct {
 	RemainingRounds, RemainingPoints int
-	PropServer                       bool   `json:",omitempty"`
+	ManagedServer                    bool   `json:",omitempty"`
 	LANOffer                         []byte `json:",omitempty"`
 	MatchStart                       int64
-	Prize, DemoSeconds               int
+	Prize                            int
 	Revision                         int64
 	Server                           string
 	LateJoin                         bool
@@ -329,11 +316,11 @@ type View struct {
 func (h *Host) view(platform string, member bool) View {
 	e := h.E
 	v := View{MatchStart: e.MatchStart,
-		Prize: e.Prize, DemoSeconds: e.DemoSeconds, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
+		Prize: e.Prize, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
 	v.RemainingRounds, v.RemainingPoints = e.remainingPool()
 	if h.match != nil && h.match.ready && h.match.alias == e.Selected {
-		v.Server = net.JoinHostPort(lanAddress(), "27015")
-		v.PropServer = true
+		v.Server = h.match.address
+		v.ManagedServer = true
 	}
 	for _, g := range e.Games {
 		c := Card{Alias: g.Alias, Requirements: g.Requirements}
@@ -372,6 +359,7 @@ func (h *Host) view(platform string, member bool) View {
 			if ok {
 				if !seen {
 					p.Mode = ""
+					p.Profile = nil
 					p.Entry = ""
 					p.Runner = ""
 					p.Key = nil

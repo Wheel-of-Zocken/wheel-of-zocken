@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -19,12 +18,6 @@ func artworkType(data []byte) string {
 	switch mime {
 	case "image/png", "image/jpeg", "image/webp":
 		return mime
-	}
-	// Only the two bundled demo covers may be SVG.
-	for _, name := range []string{"demo/code/cover.svg", "demo/signal/cover.svg"} {
-		if demo, e := assets.ReadFile(name); e == nil && bytes.Equal(demo, data) {
-			return "image/svg+xml"
-		}
 	}
 	return ""
 }

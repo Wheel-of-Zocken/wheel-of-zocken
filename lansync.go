@@ -118,9 +118,9 @@ func (h *Host) registerLAN(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err = p.setLAN(archive.share, reply.Peers)
-	// NAS membership on the controller is managed separately so removing a
+	// Distribution node membership on the controller is managed separately so removing a
 	// pairing takes effect immediately, even when no player is polling.
-	for _, n := range p.settings.NAS {
+	for _, n := range p.settings.Nodes {
 		if n.Share.ID == reply.Folder && n.Address != "" {
 			reply.Peers = append(reply.Peers, lanMember{n.Device, n.Address})
 		}

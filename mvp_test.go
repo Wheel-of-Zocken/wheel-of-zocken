@@ -14,12 +14,24 @@ import (
 	"time"
 )
 
+func fixtureGames(storage string) ([]Game, error) {
+	var games []Game
+	for _, id := range []string{"a", "b"} {
+		p, e := pack(fstest.MapFS{"index.html": {Data: []byte(id)}}, "index.html", storage)
+		if e != nil {
+			return nil, e
+		}
+		p.Runner = "web"
+		games = append(games, Game{Alias: "test-" + id, Name: "Fixture-" + id, Rules: "test", Teams: 2, MinPerTeam: 1, MaxPerTeam: 32, Packages: map[string]Package{"web": p}})
+	}
+	return games, nil
+}
 func preparedHost(dir, storage string) (*Host, error) {
 	h, e := loadHost(dir, storage)
 	if e != nil {
 		return nil, e
 	}
-	h.E.Games, e = demoGames(storage)
+	h.E.Games, e = fixtureGames(storage)
 	if e != nil {
 		return nil, e
 	}
@@ -162,7 +174,7 @@ func TestPublicSurface(t *testing.T) {
 	}
 	var raw json.RawMessage
 	must(t, call("GET", srv.URL+"/event", "", nil, &raw))
-	for _, s := range []string{cred, "Signaljagd", "Codeknacker", "Packages", "MinPerTeam"} {
+	for _, s := range []string{cred, "Fixture-a", "Fixture-b", "Packages", "MinPerTeam"} {
 		if strings.Contains(string(raw), s) {
 			t.Fatal("leak", s)
 		}

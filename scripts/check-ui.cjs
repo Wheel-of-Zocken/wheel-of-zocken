@@ -30,8 +30,11 @@ async function check(browser) {
           ...game,
           Name: "Secret game",
           Playable: true,
-          SourceServer: true,
-          PropHunt: true,
+          Server: {
+            Port: 4567,
+            Choices: ["north", "south"],
+            OptionLabel: "Region",
+          },
         },
       ],
       Games: [{ ...game, Name: "Secret game" }],
@@ -92,7 +95,12 @@ async function check(browser) {
   await page.getByText("Vollständig · verschlüsselt").waitFor();
   game.Name = "Secret game";
   status.Ready = true;
-  library.Items.push({ ...game, ID: "demo", Current: true, Installed: true });
+  library.Items.push({
+    ...game,
+    ID: "fixture",
+    Current: true,
+    Installed: true,
+  });
   await page.waitForSelector(".libTile[data-lib=item]");
   assert.equal(await page.locator(".libTile").count(), 1);
   await page.goto("http://desktop.test/stage");

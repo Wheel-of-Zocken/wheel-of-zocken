@@ -15,7 +15,7 @@ import (
 	"github.com/libp2p/zeroconf/v2"
 )
 
-const service = "_woz._tcp"
+const service = "_zockrad._tcp"
 
 type Controller struct{ ID, Name, Address string }
 

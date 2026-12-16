@@ -51,6 +51,14 @@ func compileCollection(file, storage string) ([]Game, error) {
 	return compileRecipes(recipes, filepath.Dir(file), storage)
 }
 func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
+	return compileWithCatalog(recipes, base, storage, nil)
+}
+func compileWithCatalog(recipes []Recipe, base, storage string, catalog []Game) ([]Game, error) {
+	bases := map[string]Game{}
+	for _, g := range catalog {
+		bases[g.Alias] = g
+	}
+
 	path := func(s string) string {
 		if filepath.IsAbs(s) {
 			return s
@@ -78,17 +86,36 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 	}
 	aliases := map[string]bool{}
 	for _, r := range recipes {
-		if r.PropHunt {
-			if r.Common == "" {
-				return nil, fmt.Errorf("Spielordner benötigt")
+		var extras *Package
+		if r.ServerDirectory != "" {
+			part, err := packDir(r.ServerDirectory)
+			if err != nil {
+				return nil, err
 			}
-			for _, file := range []string{"cstrike_win64.exe", "srcds_win64.exe", "cstrike/steam.inf", "cstrike/maps/de_dust2.bsp"} {
-				if st, e := os.Stat(filepath.Join(path(r.Common), file)); e != nil || !st.Mode().IsRegular() {
-					return nil, fmt.Errorf("CS:S-Datei fehlt: %s", file)
+			extras = &part
+		}
+		if r.Base != "" {
+			g, ok := bases[r.Base]
+			if !ok || !aliasPattern.MatchString(r.Alias) || aliases[r.Alias] || r.Alias == r.Base || r.Name == "" || r.Rules == "" || r.Common != "" || r.Cover != "" || len(r.Platforms) > 0 {
+				return nil, fmt.Errorf("Ungültige Variante: %s", r.Alias)
+			}
+			if r.Profile != nil && r.Profile.Server != nil {
+				if err := r.Profile.Server.validate(); err != nil {
+					return nil, err
 				}
 			}
-			r.Platforms = map[string]Source{"windows": {Entry: "cstrike_win64.exe"}, "linux": {Entry: "cstrike_win64.exe", Runner: "proton"}, "darwin": {Entry: "cstrike_win64.exe", Runner: "mac-wine"}}
-			r.Teams = 2
+			g.Alias, g.Name, g.Rules, g.Mods = r.Alias, r.Name, r.Rules, extras
+			packages := map[string]Package{}
+			for platform, p := range g.Packages {
+				p.Mode = r.Alias
+				p.Profile = r.Profile
+				packages[platform] = p
+			}
+			g.Packages = packages
+			aliases[g.Alias] = true
+			bases[g.Alias] = g
+			games = append(games, g)
+			continue
 		}
 		if !aliasPattern.MatchString(r.Alias) || aliases[r.Alias] || r.Name == "" || r.Requirements == "" || r.Rules == "" || r.Teams < 1 || r.Teams > 32 || r.MinPerTeam < 1 || r.MaxPerTeam < r.MinPerTeam || r.MaxPerTeam > 256 || len(r.Platforms) == 0 {
 			return nil, fmt.Errorf("Ungültige Spielbeschreibung: %s", r.Alias)
@@ -125,16 +152,7 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 			}
 			g.Poster = imageURI(data, mime)
 		}
-		if r.PropHunt {
-			if runtimes["plugins"] == nil {
-				mods, err := runtimeLayer(propParts, storage)
-				if err != nil {
-					return nil, err
-				}
-				runtimes["plugins"] = &mods
-			}
-			g.Mods = runtimes["plugins"]
-		}
+		g.Mods = extras
 		var shared *Package
 		if r.Common != "" {
 			p, e := packDir(r.Common)
@@ -153,20 +171,35 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 			if (s.Runner != "native" && s.Runner != "web" && s.Runner != "proton" && s.Runner != "mac-wine") || (s.Runner == "mac-wine" && platform != "darwin") || (s.Runner == "proton" && platform != "linux") {
 				return nil, fmt.Errorf("Ungültiger Launcher")
 			}
-			if !fs.ValidPath(s.Entry) || s.Entry == "." || !filepath.IsLocal(filepath.FromSlash(s.Entry)) {
-				return nil, fmt.Errorf("Ungültige Startdatei")
+			profile := s.Profile
+			if profile == nil {
+				profile = r.Profile
 			}
-			exists := false
-			for _, d := range []string{s.Directory, r.Common} {
-				if d != "" {
-					st, e := os.Stat(filepath.Join(path(d), filepath.FromSlash(s.Entry)))
-					if e == nil && st.Mode().IsRegular() {
-						exists = true
+			checkEntry := func(name string, dirs ...string) error {
+				if !validEntry(name) {
+					return fmt.Errorf("Ungültige Startdatei: %s", name)
+				}
+				for _, dir := range dirs {
+					if dir == "" {
+						continue
+					}
+					st, err := os.Stat(filepath.Join(path(dir), filepath.FromSlash(name)))
+					if err == nil && st.Mode().IsRegular() {
+						return nil
 					}
 				}
+				return fmt.Errorf("Startdatei fehlt: %s", name)
 			}
-			if !exists {
-				return nil, fmt.Errorf("Startdatei fehlt: %s", s.Entry)
+			if err := checkEntry(s.Entry, s.Directory, r.Common); err != nil {
+				return nil, err
+			}
+			if profile != nil && profile.Server != nil {
+				if err := profile.Server.validate(); err != nil {
+					return nil, err
+				}
+				if err := checkEntry(profile.Server.Entry, s.Directory, r.Common, r.ServerDirectory); err != nil {
+					return nil, err
+				}
 			}
 			p := Package{}
 			if s.Directory != "" {
@@ -203,13 +236,14 @@ func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 				}
 				p.Runtime = runtimes[s.Runner]
 			}
+			p.Profile = profile
 			p.Mode = r.Alias
 			p.Shared = shared
 			p.Entry = s.Entry
 			p.Runner = s.Runner
 			g.Packages[platform] = p
 		}
-		g.propRequirements()
+		bases[g.Alias] = g
 		games = append(games, g)
 	}
 	return games, nil

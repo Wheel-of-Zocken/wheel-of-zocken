@@ -127,7 +127,7 @@ func (h *Host) handler() http.Handler {
 		id, e := h.joinDevice(a.Name, a.Credential, a.LANKey)
 		respond(w, id, e)
 	})
-	mux.HandleFunc("/arcade", h.arcadeHTTP)
+
 	return mux
 }
 func announceBroadcast(ctx context.Context) {

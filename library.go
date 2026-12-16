@@ -37,7 +37,7 @@ type librarySettings struct {
 	Items            map[string]libraryGame
 }
 type gameInfo struct {
-	PropHunt, SourceServer bool
+	Server *ServerProfile
 	playStats
 	Cover, Poster, Custom                         string
 	ID, Name, Alias, Entry, Runner, Command, Path string
@@ -80,7 +80,7 @@ func (c *Client) remember(event string, g Card, p Package) error {
 	id := filepath.Base(c.dir(View{ID: event}, p))
 	c.cacheArtwork(event, id, g)
 	prev, ok := c.library.Items[id]
-	if ok && prev.Name == g.Name && prev.Alias == g.Alias && (g.Mods == nil || prev.Mods != nil && slices.Equal(prev.Mods.Key, g.Mods.Key)) {
+	if ok && prev.Name == g.Name && prev.Alias == g.Alias && (g.Mods == nil && prev.Mods == nil || g.Mods != nil && prev.Mods != nil && slices.Equal(prev.Mods.Key, g.Mods.Key)) {
 		return nil
 	}
 	if c.library.Items == nil {
@@ -126,7 +126,7 @@ func (c *Client) info(storage bool) (libraryInfo, error) {
 		}
 		dir := filepath.Join(c.gamesDir(), id)
 		st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(g.Package.Entry)))
-		out.Items = append(out.Items, gameInfo{SourceServer: g.Package.Entry == "cstrike_win64.exe", PropHunt: g.Mods != nil, ID: id, Name: g.Name, Alias: g.Alias, Entry: g.Package.Entry, Runner: g.Package.Runner, Command: g.Command, Path: dir, Installed: err == nil && st.Mode().IsRegular(), Running: c.running[id], Current: g.Event == c.connection().Event, playStats: g.playStats, Cover: c.artURL(id, "cover"), Poster: c.artURL(id, "poster"), Custom: c.artURL(id, "custom")})
+		out.Items = append(out.Items, gameInfo{Server: g.Package.server(), ID: id, Name: g.Name, Alias: g.Alias, Entry: g.Package.Entry, Runner: g.Package.Runner, Command: g.Command, Path: dir, Installed: err == nil && st.Mode().IsRegular(), Running: c.running[id], Current: g.Event == c.connection().Event, playStats: g.playStats, Cover: c.artURL(id, "cover"), Poster: c.artURL(id, "poster"), Custom: c.artURL(id, "custom")})
 	}
 	slices.SortFunc(out.Items, func(a, b gameInfo) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
@@ -241,9 +241,6 @@ func (c *Client) libraryAction(in libraryRequest) (any, error) {
 		return true, c.updateGame(in.ID, g)
 	case "play":
 		l := c.connection()
-		if g.Package.Runner == "web" && l.Event != g.Event {
-			return nil, errors.New("Browserspiel benötigt das zugehörige Event")
-		}
 		return true, c.startGame(l, g.Event, g.Alias, g.Package)
 	}
 	return nil, errors.New("Unbekannte Aktion")

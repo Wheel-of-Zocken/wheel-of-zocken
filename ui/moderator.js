@@ -89,11 +89,7 @@ function liveControls(phase, g, games, win) {
       ).join("");
     html +=
       '<div class="actions">' +
-      opButton(
-        "restartMatch",
-        "Match neu starten",
-        "Match neu starten und das laufende Demo-Ergebnis verwerfen?",
-      ) +
+      opButton("restartMatch", "Match neu starten", "Match neu starten?") +
       opButton(
         "abortMatch",
         "Match abbrechen",
@@ -203,18 +199,6 @@ function showDesk(view) {
         0,
         10000,
       ) + '<button data-edit="prize">Rundenwert setzen</button>';
-  if (
-    games.some((x) => x.Name === "Signaljagd" || x.Name === "Codeknacker") &&
-    phase !== "match"
-  )
-    html +=
-      numberInput(
-        "demoSeconds",
-        "Spielzeit der Browser-Demo in Sekunden",
-        view.DemoSeconds || 60,
-        1,
-        3600,
-      ) + '<button data-edit="demoSeconds">Demo-Spielzeit setzen</button>';
   if (phase === "lobby" && choice)
     html +=
       '<label>Spiel gezielt auswählen oder wiederholen<select id="pickAlias">' +
@@ -269,17 +253,14 @@ function showDesk(view) {
         '<button data-edit="settings">Spielregeln speichern</button>',
     );
   } else changed("gameEditor", "<p>Bereite zuerst eine Sammlung vor.</p>");
-  $("propStatus").textContent = desk.MatchStatus || "";
+  $("hostStatus").textContent = desk.MatchStatus || "";
   changed(
-    "propEditor",
+    "hostEditor",
     desk.Managed
-      ? '<button data-edit="propStop">Server beenden</button>'
-      : desk.SourceMode
-        ? "<h3>" +
-          esc(desk.SourceMode) +
-          ' · CS:S</h3><label>Karte<select id="propMap">' +
-          mapOptions() +
-          '</select></label><button class="primary" data-edit="propStart">Matchserver starten</button><p>UDP 27015 · Das erste Entpacken kann einige Minuten dauern. Das Spiel verbindet sich beim Start automatisch.</p>'
+      ? '<button data-edit="hostStop">Server beenden</button>'
+      : desk.Server
+        ? serverControls(desk.Server, true) +
+          '<button class="primary" data-edit="hostStart">Matchserver starten</button>'
         : "",
   );
   $("serverEditor").hidden = !!desk.Managed;
@@ -318,17 +299,22 @@ document.addEventListener("click", async (e) => {
     }
     safe(() => act("points", { ID: p.ID, Value: Number(value) }));
   }
-  if (["prize", "demoSeconds"].includes(b.dataset.edit))
+  if (b.dataset.edit === "prize")
     safe(() => act(b.dataset.edit, { Value: Number($(b.dataset.edit).value) }));
   if (b.dataset.edit === "round")
     safe(() => act("round", { Value: Number($("roundValue").value) }));
-  if (b.dataset.edit === "propStart")
-    safe(() => request("/prop", { Op: "start", Map: $("propMap").value }));
+  if (b.dataset.edit === "hostStart")
+    safe(() =>
+      request("/matchserver", {
+        Op: "start",
+        Choice: $("hostChoice")?.value || "",
+      }),
+    );
   if (
-    b.dataset.edit === "propStop" &&
-    (await ask("Prop-Hunt-Server für alle beenden?"))
+    b.dataset.edit === "hostStop" &&
+    (await ask("Matchserver für alle beenden?"))
   )
-    safe(() => request("/prop", { Op: "stop" }));
+    safe(() => request("/matchserver", { Op: "stop" }));
   if (b.dataset.edit === "server")
     safe(() => act("server", { Text: $("serverText").value }));
   if (b.dataset.edit === "settings")
@@ -350,15 +336,29 @@ function playPanel(g, fromCatalog) {
   return (
     '<div class="freePlay" data-session="' +
     esc(key) +
-    '" data-prop="' +
-    !!g.SourceServer +
+    '" data-server="' +
+    esc(JSON.stringify(g.Server || null)) +
     '"></div>'
   );
 }
-function mapOptions() {
-  return ["de_dust2", "cs_office", "cs_italy", "de_inferno", "de_nuke"]
-    .map((s) => "<option>" + s + "</option>")
-    .join("");
+function serverControls(server, match = false) {
+  const select = server.Choices?.length
+    ? "<label>" +
+      esc(server.OptionLabel || "Auswahl") +
+      "<select " +
+      (match ? 'id="hostChoice"' : "") +
+      ">" +
+      server.Choices.map((s) => "<option>" + esc(s) + "</option>").join("") +
+      "</select></label>"
+    : "";
+  return (
+    select +
+    "<p>" +
+    esc((server.Protocol || "udp").toUpperCase()) +
+    " · Port " +
+    esc(server.Port) +
+    "</p>"
+  );
 }
 function updateFreePlay() {
   if (stage) return;
@@ -381,16 +381,14 @@ function updateFreePlay() {
     if (pause) html = "<p>Aktiv · " + esc(state.Name) + "</p>";
     if (!busy) {
       if (catalog) html += button("play", "Spiel starten ↗", true);
-      if (panel.dataset.prop === "true") {
-        html += "<label>Karte<select>" + mapOptions() + "</select></label>";
-
-        html += button("server", "LAN-Server starten", !catalog);
+      const server = JSON.parse(panel.dataset.server);
+      if (server) {
         html +=
-          "<p>" +
-          (catalog
-            ? "Auch bei der Generalprobe ist der Server im LAN sichtbar. "
-            : "") +
-          "LAN-Server nutzen UDP 27015. Beim ersten Start werden die Dateien entpackt.</p>";
+          serverControls(server) +
+          button("server", "LAN-Server starten", !catalog);
+        if (catalog)
+          html +=
+            "<p>Auch bei der Generalprobe ist der Server im LAN sichtbar.</p>";
       }
     }
     if (same || pause) {
@@ -452,7 +450,7 @@ document.addEventListener("click", async (e) => {
   const area = b.closest(".freePlay"),
     key = area.dataset.session,
     Op = b.dataset.free;
-  const body = { Op, Map: area.querySelector("select")?.value };
+  const body = { Op, Choice: area.querySelector("select")?.value };
   if (key.startsWith("catalog:")) body.Alias = key.slice(8);
   else body.ID = key;
   b.disabled = true;

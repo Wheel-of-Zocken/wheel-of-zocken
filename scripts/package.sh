@@ -38,7 +38,10 @@ GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go build -tags noassets -ldflag
 if [[ $platform == darwin ]]; then
   codesign --force --sign - "$work/Zockrad.app"
 fi
-cp README.md LICENSE "$work/"
+cp README.md LICENSE AGENTS.md "$work/"
+mkdir -p "$work/packaging"
+cp packaging/zockrad.asc "$work/packaging/"
+cp -r docs "$work/"
 mkdir -p "$work/licenses"
 cp scripts/licenses/Go.txt ui/fonts/*-LICENSE.txt "$work/licenses/"
 if [[ $platform == windows ]]; then

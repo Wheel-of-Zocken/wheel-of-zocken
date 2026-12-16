@@ -15,9 +15,7 @@
   </head>
   <body class="welcome">
     <header>
-      <div class="brand">
-        <img src="/ui/mark.svg" alt="" /><b>Zockrad</b>
-      </div>
+      <div class="brand"><img src="/ui/mark.svg" alt="" /><b>Zockrad</b></div>
       <div
         class="workspace"
         role="group"
@@ -144,47 +142,53 @@
             <div id="gameEditor"></div>
           </article>
           <article>
-            <h2>NAS als Verteiler</h2>
-            <details id="nasPanel">
+            <h2>Syncthing-Verteiler</h2>
+            <details id="nodePanel">
               <summary>Syncthing verbinden</summary>
               <p>
-                1. Auf dem NAS unter „Aktionen → Eigene ID“ die Geräte-ID
-                kopieren. Pro Plattform einen Ordner anlegen.
+                Jeder Rechner mit Syncthing kann verschlüsselte Dateien
+                verteilen. Er braucht weder Zockrad noch einen Spielerplatz.
               </p>
-              <form id="nasForm">
+              <p>
+                1. In Syncthing auf dem Verteiler unter „Aktionen → Eigene ID“
+                die Geräte-ID kopieren. Pro Spielerplattform eine Freigabe
+                erstellen.
+              </p>
+              <form id="nodeForm">
                 <label
-                  >Geräte-ID des NAS<input
+                  >Geräte-ID des Verteilers<input
                     required
-                    id="nasID"
+                    id="nodeID"
                     autocomplete="off"
                     spellcheck="false"
                 /></label>
                 <label
-                  >Plattform der Spieler<select id="nasPlatform">
+                  >Plattform der Spieler<select id="nodePlatform">
                     <option value="windows">Windows</option>
                     <option value="linux">Linux</option>
                     <option value="darwin">macOS</option>
                   </select></label
                 >
                 <label
-                  >LAN-Adresse des NAS (optional mit Port)<input
-                    id="nasAddress"
+                  >LAN-Adresse des Verteilers (optional mit Port)<input
+                    id="nodeAddress"
                     placeholder="192.168.1.12:22000"
                 /></label>
                 <label
-                  ><input type="checkbox" id="nasInternet" /> Internet über
+                  ><input type="checkbox" id="nodeInternet" /> Internet über
                   globale Suche und Relays aktivieren (auch ohne
                   LAN-Adresse)</label
                 >
                 <details>
                   <summary>Erweitert</summary>
                   <label
-                    >Aktuelles öffentliches Relay des NAS (optional)<input
-                      id="nasRelay"
+                    >Aktuelles öffentliches Relay des Verteilers
+                    (optional)<input
+                      id="nodeRelay"
                       placeholder="relay://…/?id=…"
                   /></label>
                 </details>
-                <button class="primary">NAS verbinden</button>
+                <button class="primary">Verteiler verbinden</button>
               </form>
               <p>
                 2. In Syncthing diese Regie als Gerät hinzufügen und den
@@ -192,22 +196,22 @@
                 Verzeichnis annehmen.
               </p>
               <label
-                >Geräte-ID der Regie<input readonly id="nasController"
+                >Geräte-ID der Regie<input readonly id="nodeController"
               /></label>
               <p>
                 3. Spieler unter „Spiele vorab laden“ ihren Gerätecode anzeigen
-                lassen. Die letzte Zeichenfolge nach / als Gerät auf dem NAS
-                hinzufügen und den passenden Ordner freigeben. Für
-                Internet-Downloads die NAS-Einladung senden.
+                lassen. Die letzte Zeichenfolge nach / als Gerät auf dem
+                Verteiler hinzufügen und den passenden Ordner freigeben. Für
+                Internet-Downloads die Verteiler-Einladung senden.
               </p>
-              <div id="nasRows"></div>
-              <p role="status" id="nasFeedback"></p>
+              <div id="nodeRows"></div>
+              <p role="status" id="nodeFeedback"></p>
             </details>
           </article>
           <article>
             <h2>Matchserver</h2>
-            <div id="propEditor"></div>
-            <p id="propStatus" role="status"></p>
+            <div id="hostEditor"></div>
+            <p id="hostStatus" role="status"></p>
             <div id="serverEditor"></div>
           </article>
         </div>
@@ -235,7 +239,8 @@
         <article>
           <p>
             Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Dein PC
-            und die Quelle (Regie oder NAS) müssen gleichzeitig online sein.
+            und die Quelle (Regie oder Verteiler) müssen gleichzeitig online
+            sein.
           </p>
           <button id="deviceCode">Eigenen Gerätecode anzeigen</button>
           <div id="codeLabel" hidden>

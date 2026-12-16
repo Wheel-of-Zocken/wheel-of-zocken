@@ -10,7 +10,7 @@ if (!stage) {
     try {
       const status = await syncAction("status");
       enabled = status.Enabled;
-      $("toggleShare").hidden = !status.Shares.length && !status.InternetNAS;
+      $("toggleShare").hidden = !status.Shares.length && !status.InternetNodes;
       $("toggleShare").textContent = enabled
         ? "Internet pausieren"
         : "Internet fortsetzen";
@@ -78,53 +78,53 @@ if (!stage) {
 }
 
 if (!stage) {
-  const panel = $("nasPanel"),
-    form = $("nasForm");
+  const panel = $("nodePanel"),
+    form = $("nodeForm");
   let busy = false;
-  async function updateNAS(Op = "status", fields = {}) {
+  async function updateNodes(Op = "status", fields = {}) {
     if (!panel.open || $("desk").hidden || busy) return;
     busy = true;
     const submit = form.querySelector("button");
     submit.disabled = true;
     try {
-      const status = await request("/nas", { Op, ...fields });
-      $("nasController").value = status.Controller;
+      const status = await request("/distribution", { Op, ...fields });
+      $("nodeController").value = status.Controller;
       changed(
-        "nasRows",
+        "nodeRows",
         (status.Rows || [])
           .map(
             (n) => `<hr>
  <h3>${esc(n.Platform === "darwin" ? "macOS" : n.Platform)} · ${esc(n.State)}</h3>
  ${!n.Current ? "<strong>Alte Auswahl · neue Freigabe erstellen</strong>" : ""}
  <p>${esc(n.Address)} ${n.Internet ? "Internet" : ""} · ${formatBytes(n.Share.Bytes)}</p>
- <label>NAS<input readonly value="${esc(n.Device)}"></label>
+ <label>Verteiler-ID<input readonly value="${esc(n.Device)}"></label>
  <label>Ordner-ID<input readonly value="${esc(n.Share.ID)}"></label>
- ${n.Invite && n.Current ? `<label>NAS-Einladung für Spieler<input readonly value="${esc(n.Invite)}"></label><button data-copy>Einladung kopieren</button>` : ""}
+ ${n.Invite && n.Current ? `<label>Verteiler-Einladung für Spieler<input readonly value="${esc(n.Invite)}"></label><button data-copy>Einladung kopieren</button>` : ""}
  <button data-folder="${esc(n.Share.ID)}" data-device="${esc(n.Device)}">Regie trennen</button>`,
           )
           .join(""),
       );
       if (Op !== "status")
-        $("nasFeedback").textContent =
+        $("nodeFeedback").textContent =
           Op === "add"
-            ? "Freigabe gespeichert. Ordner auf dem NAS bestätigen."
-            : "Regie getrennt. Spielerfreigaben direkt am NAS entfernen.";
+            ? "Freigabe gespeichert. Ordner auf dem Verteiler bestätigen."
+            : "Regie getrennt. Spielerfreigaben direkt am Verteiler entfernen.";
     } catch (e) {
-      $("nasFeedback").textContent = e.message;
+      $("nodeFeedback").textContent = e.message;
     } finally {
       busy = false;
       submit.disabled = false;
     }
   }
-  panel.ontoggle = () => updateNAS();
+  panel.ontoggle = () => updateNodes();
   form.onsubmit = (e) => {
     e.preventDefault();
-    updateNAS("add", {
-      Device: $("nasID").value,
-      Platform: $("nasPlatform").value,
-      Address: $("nasAddress").value,
-      Internet: $("nasInternet").checked,
-      Relay: $("nasInternet").checked ? $("nasRelay").value : "",
+    updateNodes("add", {
+      Device: $("nodeID").value,
+      Platform: $("nodePlatform").value,
+      Address: $("nodeAddress").value,
+      Internet: $("nodeInternet").checked,
+      Relay: $("nodeInternet").checked ? $("nodeRelay").value : "",
     });
   };
   panel.onclick = async (e) => {
@@ -135,16 +135,16 @@ if (!stage) {
       input.select();
       try {
         await navigator.clipboard.writeText(input.value);
-        $("nasFeedback").textContent = "Einladung kopiert.";
+        $("nodeFeedback").textContent = "Einladung kopiert.";
       } catch {
-        $("nasFeedback").textContent = "Markierte Einladung kopieren.";
+        $("nodeFeedback").textContent = "Markierte Einladung kopieren.";
       }
     }
     if (b.dataset.folder)
-      updateNAS("remove", {
+      updateNodes("remove", {
         Device: b.dataset.device,
         Folder: b.dataset.folder,
       });
   };
-  setInterval(() => updateNAS(), 4000);
+  setInterval(() => updateNodes(), 4000);
 }

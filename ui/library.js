@@ -333,8 +333,8 @@ if (!stage) {
           : "<span>Spielzeit<b>" + duration + "</b></span>") +
         btn(g.Favorite ? "★ Favorit" : "☆ Favorit", "favorite") +
         "</div>" +
-        (g.SourceServer
-          ? '<section class="libBlock"><h3>Freies Spiel · CS:S</h3>' +
+        (g.Server
+          ? '<section class="libBlock"><h3>Freies Spiel</h3>' +
             playPanel(g, false) +
             "</section>"
           : "") +
@@ -465,19 +465,6 @@ if (!stage) {
           : !state.Editable
             ? "<p>Die Auswahl ist nach dem ersten Beitritt gesperrt.</p>"
             : "<p>Nach Änderungen eine neue Einladung zum Vorabladen erstellen.</p>") +
-        (state.Editable
-          ? games
-              .filter((g) => g.PropHunt)
-              .map(
-                (g) =>
-                  '<div class="libBlock"><h3>Weitere Spielart für ' +
-                  esc(g.Name) +
-                  '</h3><p>CS:S und die Laufzeitumgebung werden nur einmal heruntergeladen. Der Teamwettkampf hat eigene Regeln und läuft ohne Prop-Hunt-Mod.</p><label>Neuer Alias<input maxlength="48" placeholder="z. B. velvet-tiger"></label><button data-lib="teamMode" data-base="' +
-                  esc(g.Alias) +
-                  '">Teamwettkampf zur Bibliothek hinzufügen</button></div>',
-              )
-              .join("")
-          : "") +
         '<div class="shelf">' +
         games
           .map(
@@ -507,7 +494,7 @@ if (!stage) {
     show(
       "Spiel hinzufügen",
       btn("← Event-Auswahl", "catalog") +
-        '<form class="libBlock" id="addGameForm"><label>Quelle<select id="gameSource"><option value="game">Portables PC-Spiel</option><option value="prop">Counter-Strike: Source · Prop Hunt</option><option value="file">Sammlungs-JSON</option><option value="native">Teeworlds &amp; Lix · PC-Beispiele</option><option value="demo">Signaljagd &amp; Codeknacker · Browserdemos</option></select></label><div id="recipe"></div><button class="primary">Zur Bibliothek hinzufügen</button></form>',
+        '<form class="libBlock" id="addGameForm"><label>Quelle<select id="gameSource"><option value="game">Portables PC-Spiel</option><option value="variant">Neuer Modus für ein vorhandenes Spiel</option><option value="file">Sammlungs-JSON</option></select></label><div id="recipe"></div><button class="primary">Zur Bibliothek hinzufügen</button></form>',
       "add",
     );
     function fields() {
@@ -531,46 +518,83 @@ if (!stage) {
         '" value="' +
         value +
         '"></label>';
-      $("recipe").innerHTML = {
-        game:
-          '<div class="recipeGrid">' +
-          field("Name", "Spielname") +
-          field(
-            "Alias",
-            "Alias · Kleinbuchstaben, Zahlen, Bindestrich",
-            "silver-fox",
-          ) +
-          field("Directory", "Spielordner · vollständiger Pfad") +
-          field("Entry", "Startdatei relativ zum Spielordner", "bin/game.exe") +
-          '<label>Plattform<select name="Platform"><option value="windows">Windows</option><option value="proton">Windows + Linux mit Proton</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></label>' +
-          field("Requirements", "Hardwareanforderungen", "CPU, GPU, RAM") +
-          field("Cover", "Cover · Bildpfad, Querformat") +
-          field(
-            "Poster",
-            "Poster · Bildpfad, optional",
-            "600 × 900 px",
-            false,
-          ) +
-          '</div><label>Spielregeln<textarea required name="Rules"></textarea></label><div class="recipeGrid">' +
-          num("Teams", "Teams", 2, 32) +
-          num("MinPerTeam", "Mindestens je Team", 1, 256) +
-          num("MaxPerTeam", "Höchstens je Team", 8, 256) +
-          "</div><p>Der gesamte Spielordner wird gepackt. Verwende einen eigenen Ordner ohne persönliche Dateien. Für mehrere native Pakete und detaillierte Hardwarechecks nutze den JSON-Import.</p>",
-        prop:
-          "<p>Windows x64 · Linux x64 mit GE-Proton · macOS mit Wine (experimentell). Die Regie lädt beim Import die Laufzeitpakete und Server-Plugins. Verwende nur vertrauenswürdige Spiele, die du weitergeben darfst.</p>" +
-          field(
-            "Directory",
-            "Ordner mit cstrike_win64.exe und srcds_win64.exe",
-          ) +
-          field("Alias", "Alias", "plastic-pigeon") +
-          field("Cover", "Cover · Bildpfad, Querformat") +
-          num("MaxPerTeam", "Höchstens je Team", 12, 16) +
-          "<p>Team 1 versteckt sich als Requisiten, Team 2 sucht. Die Karte wählst du nach der Enthüllung unter Regie → Matchserver.</p>",
-        file: field("Path", "Vollständiger Pfad zur Sammlungs-JSON"),
-        demo: "<p>Enthält zwei Offline-Testspiele.</p>",
-        native:
-          "<p>Lädt die offiziellen Archive für Windows x64 und Linux inklusive Proton herunter.</p>",
-      }[$("gameSource").value];
+      const launch =
+        '<details class="libBlock"><summary>Startoptionen &amp; LAN-Server</summary><p>Eine Zeile pro Argument. Leerzeichen bleiben erhalten. Nur Dateien aus vertrauenswürdigen Spielordnern starten.</p>' +
+        '<label>Startargumente<textarea name="Args" placeholder="--fullscreen"></textarea></label>' +
+        field(
+          "ServerEntry",
+          "Server-Startdatei im Paket",
+          "bin/server.exe",
+          false,
+        ) +
+        field(
+          "ServerDirectory",
+          "Zusätzlicher Serverordner zum Einpacken",
+          "optional",
+          false,
+        ) +
+        '<div class="recipeGrid"><label>Port<input type="number" name="Port" min="1" max="65535"></label><label>Protokoll<select name="Protocol"><option value="udp">UDP</option><option value="tcp">TCP</option></select></label></div>' +
+        '<label>Serverargumente<textarea name="ServerArgs" placeholder="--port&#10;{port}"></textarea></label>' +
+        '<label>Argumente zum Beitreten<textarea name="JoinArgs" placeholder="--connect&#10;{address}"></textarea></label>' +
+        "<p>{host} und {port} sind einzeln verfügbar. {address} enthält beides. {choice} übernimmt die ausgewählte Option.</p>" +
+        field("OptionLabel", "Name der Auswahl", "z. B. Karte", false) +
+        '<label>Optionen, eine pro Zeile<textarea name="Choices"></textarea></label>' +
+        field(
+          "ReadyLog",
+          "Logdatei relativ zum Spielordner",
+          "optional",
+          false,
+        ) +
+        '<label>Bereit, sobald alle Zeilenabschnitte im Log stehen<textarea name="ReadyContains"></textarea></label></details>';
+      $("recipe").innerHTML =
+        {
+          game:
+            '<div class="recipeGrid">' +
+            field("Name", "Spielname") +
+            field(
+              "Alias",
+              "Alias · Kleinbuchstaben, Zahlen, Bindestrich",
+              "silver-fox",
+            ) +
+            field("Directory", "Spielordner · vollständiger Pfad") +
+            field(
+              "Entry",
+              "Startdatei relativ zum Spielordner",
+              "bin/game.exe",
+            ) +
+            '<label>Plattform<select name="Platform"><option value="windows">Windows</option><option value="proton">Windows + Linux mit Proton</option><option value="proton-wine">Windows + Linux mit Proton + macOS mit Wine</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></label>' +
+            field("Requirements", "Hardwareanforderungen", "CPU, GPU, RAM") +
+            field("Cover", "Cover · Bildpfad, Querformat") +
+            field(
+              "Poster",
+              "Poster · Bildpfad, optional",
+              "600 × 900 px",
+              false,
+            ) +
+            '</div><label>Spielregeln<textarea required name="Rules"></textarea></label><div class="recipeGrid">' +
+            num("Teams", "Teams", 2, 32) +
+            num("MinPerTeam", "Mindestens je Team", 1, 256) +
+            num("MaxPerTeam", "Höchstens je Team", 8, 256) +
+            "</div><p>Der gesamte Spielordner wird gepackt. Verwende einen eigenen Ordner ohne persönliche Dateien. Für mehrere native Pakete und detaillierte Hardwarechecks nutze den JSON-Import.</p>",
+          variant:
+            '<p>Gemeinsame Spieldateien und Laufzeit werden wiederverwendet. Gib eigene Regeln und Startoptionen für den Modus an.</p><label>Grundspiel<select name="Base" required><option value="">Spiel auswählen</option>' +
+            (local.Desk?.Catalog || [])
+              .map(
+                (g) =>
+                  '<option value="' +
+                  esc(g.Alias) +
+                  '">' +
+                  esc(g.Name) +
+                  "</option>",
+              )
+              .join("") +
+            "</select></label>" +
+            field("Name", "Name des Modus") +
+            field("Alias", "Neuer Alias") +
+            '<label>Spielregeln<textarea required name="Rules"></textarea></label>',
+          file: field("Path", "Vollständiger Pfad zur Sammlungs-JSON"),
+        }[$("gameSource").value] +
+        ($("gameSource").value === "file" ? "" : launch);
     }
     fields();
     $("gameSource").onchange = fields;
@@ -579,37 +603,70 @@ if (!stage) {
       const data = Object.fromEntries(new FormData(e.target)),
         Mode = $("gameSource").value;
       const body = { Mode, CatalogOnly: true, Path: data.Path };
-      if (Mode === "prop") {
+      if (Mode === "variant") {
         body.Mode = "game";
         body.Game = {
-          Common: data.Directory,
-          PropHunt: true,
+          Base: data.Base,
           Alias: data.Alias,
-          Cover: data.Cover,
-          MaxPerTeam: Number(data.MaxPerTeam),
-          MinPerTeam: 1,
-          Name: "Counter-Strike: Source · Prop Hunt",
-          SourceURL:
-            "https://store.steampowered.com/app/240/CounterStrike_Source/",
-          Requirements:
-            "Windows x64, Linux x64 mit Vulkan oder macOS mit Rosetta auf Apple Silicon · 12 GB frei",
-          Rules:
-            "Team 1 versteckt sich als Requisiten (T), Team 2 sucht (CT). Mit /hide ein Modell wählen, /tp schaltet die Ansicht um. Die Sucher warten zunächst 25 Sekunden.",
+          Rules: data.Rules,
+          Name: data.Name,
         };
       }
       if (Mode === "game") {
-        const { Directory, Entry, Platform, ...recipe } = data;
+        const { Directory, Entry, Platform } = data;
+        const recipe = Object.fromEntries(
+          [
+            "Alias",
+            "Name",
+            "Rules",
+            "Cover",
+            "Poster",
+            "Teams",
+            "MaxPerTeam",
+            "MinPerTeam",
+            "Requirements",
+          ].map((k) => [k, data[k]]),
+        );
         for (const key of ["Teams", "MinPerTeam", "MaxPerTeam"])
           recipe[key] = Number(recipe[key]);
         const file = Entry.replaceAll("\\", "/");
-        if (Platform === "proton") {
+        if (Platform.startsWith("proton")) {
           recipe.Common = Directory;
           recipe.Platforms = {
             windows: { Entry: file },
             linux: { Entry: file, Runner: "proton" },
           };
+          if (Platform === "proton-wine")
+            recipe.Platforms.darwin = { Entry: file, Runner: "mac-wine" };
         } else recipe.Platforms = { [Platform]: { Directory, Entry: file } };
         body.Game = recipe;
+      }
+      if (body.Game) {
+        const lines = (key) => data[key].split(/\r?\n/).filter((s) => s.length);
+        const profile = { Args: lines("Args"), JoinArgs: lines("JoinArgs") };
+        if (data.ServerEntry) {
+          profile.Server = {
+            Entry: data.ServerEntry.replaceAll("\\", "/"),
+            Port: Number(data.Port),
+            Protocol: data.Protocol,
+            Args: lines("ServerArgs"),
+            OptionLabel: data.OptionLabel,
+            Choices: lines("Choices"),
+            ReadyLog: data.ReadyLog.replaceAll("\\", "/"),
+            ReadyContains: lines("ReadyContains"),
+          };
+          body.Game.ServerDirectory = data.ServerDirectory;
+        } else if (
+          data.ServerDirectory ||
+          data.ServerArgs ||
+          data.ReadyLog ||
+          data.Choices ||
+          data.Port
+        ) {
+          status.textContent = "Bitte eine Server-Startdatei eintragen.";
+          return;
+        }
+        body.Game.Profile = profile;
       }
       perform(async () => {
         await request("/collection", body);
@@ -822,14 +879,6 @@ if (!stage) {
       }
       if (op === "downloads") return downloads();
       if (op === "catalog") return eventShelf(await request("/catalog", {}));
-      if (op === "teamMode") {
-        const state = await request("/catalog", {
-          TeamBase: b.dataset.base,
-          Alias: b.parentElement.querySelector("input").value.trim(),
-        });
-        eventShelf(state);
-        return "Teamwettkampf hinzugefügt. Wähle die Kachel, um ihn ins Event aufzunehmen.";
-      }
       if (op === "toggle") {
         const response = await request("/catalog", {
           Alias: b.dataset.alias,

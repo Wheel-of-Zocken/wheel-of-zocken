@@ -28,7 +28,7 @@ type trial struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 }
-type freeRequest struct{ Op, Alias, ID, Map string }
+type freeRequest struct{ Op, Alias, ID, Choice string }
 
 func (r *freeSession) view() freeView {
 	r.mu.Lock()
@@ -80,7 +80,7 @@ func (a *App) freeAction(in freeRequest) error {
 		c.disk.Lock()
 		defer c.disk.Unlock()
 		item, ok := c.library.Items[in.ID]
-		if !ok || !validID(in.ID) || item.Package.Entry != "cstrike_win64.exe" {
+		if !ok || !validID(in.ID) || item.Package.server().validate() != nil {
 			return errors.New("Kein Serverpaket für dieses Spiel")
 		}
 		if in.Op == "join" {
@@ -88,7 +88,7 @@ func (a *App) freeAction(in freeRequest) error {
 			if !state.Ready || state.Key != in.ID {
 				return errors.New("Server noch nicht bereit")
 			}
-			return c.startGame(c.connection(), item.Event, item.Alias, item.Package, "+connect", lanAddress()+":27015")
+			return c.startGame(c.connection(), item.Event, item.Alias, item.Package, item.Package.joinArgs(lanAddress(), item.Package.server().port())...)
 		}
 		if in.Op != "server" {
 			return errors.New("Unbekannte Serveraktion")
@@ -123,8 +123,8 @@ func (r *freeSession) start(key, home, storage string, g Game, in freeRequest) e
 	}
 	switch in.Op {
 	case "server":
-		if !g.sourceServer() || !slices.Contains(propMaps, in.Map) {
-			return errors.New("Server oder Karte nicht verfügbar")
+		if !p.server().allows(in.Choice) {
+			return errors.New("Server oder Option nicht verfügbar")
 		}
 	case "join":
 		if !r.Ready || !r.Server || r.Key != key {
@@ -148,11 +148,11 @@ func (r *freeSession) start(key, home, storage string, g Game, in freeRequest) e
 		r.Client = true
 		r.ClientStatus = "Spieldateien werden vorbereitet …"
 	}
-	go r.runTrial(ctx, t, g, home, storage, in.Op, in.Map)
+	go r.runTrial(ctx, t, g, home, storage, in.Op, in.Choice)
 	return nil
 }
 
-func (r *freeSession) runTrial(ctx context.Context, t *trial, g Game, dir, storage, op, level string) {
+func (r *freeSession) runTrial(ctx context.Context, t *trial, g Game, dir, storage, op, choice string) {
 	defer close(t.done)
 	defer t.cancel()
 	p := g.Packages[runtime.GOOS]
@@ -162,13 +162,12 @@ func (r *freeSession) runTrial(ctx context.Context, t *trial, g Game, dir, stora
 		var root string
 		root, err = serverFiles(dir, storage, g)
 		if err == nil && ctx.Err() == nil {
-			address := lanAddress()
-			err = runSource(ctx, root, p.Runner, level, "0.0.0.0", g.Mods != nil, func() {
+			err = runServer(ctx, root, p, choice, func() {
 				r.mu.Lock()
 				defer r.mu.Unlock()
 				if ctx.Err() == nil {
 					r.Ready = true
-					r.ServerStatus = g.serverMode() + " · " + level + " · " + address + ":27015"
+					r.ServerStatus = strings.TrimSpace(choice + " " + p.server().address())
 				}
 			})
 		}
@@ -227,7 +226,7 @@ func trialClient(ctx context.Context, home, storage string, p Package, join bool
 	}
 	var args []string
 	if join {
-		args = []string{"+connect", lanAddress() + ":27015"}
+		args = p.joinArgs(lanAddress(), p.server().port())
 	}
 	cmd, err := gameCommand(dir, filepath.Join(dir, filepath.FromSlash(p.Entry)), p, "", args...)
 	if err != nil {
