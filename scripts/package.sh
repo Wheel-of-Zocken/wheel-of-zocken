@@ -12,31 +12,31 @@ resource=
 trap 'rm -rf "$work"; if [[ -n "$resource" ]]; then rm -f "$resource"; fi' EXIT
 cgo=0
 flags=""
-exe=wheel-of-zocken
+exe=zockrad
 case "$platform" in
   windows)
-    exe=wheel-of-zocken.exe
+    exe=zockrad.exe
     flags="-H=windowsgui"
     resource="mark_$$_windows_${arch}.syso"
     go run github.com/akavel/rsrc@v0.10.2 -arch "$arch" -ico scripts/mark.ico -o "$resource"
     ;;
   darwin)
     cgo=1
-    mkdir -p "$work/Wheel of Zocken.app/Contents/Resources"
-    cp scripts/mark.icns "$work/Wheel of Zocken.app/Contents/Resources/"
-    exe="Wheel of Zocken.app/Contents/MacOS/wheel-of-zocken"
-    mkdir -p "$work/Wheel of Zocken.app/Contents/MacOS"
-    sed "s/@REVISION@/$revision/g" scripts/Info.plist > "$work/Wheel of Zocken.app/Contents/Info.plist"
+    mkdir -p "$work/Zockrad.app/Contents/Resources"
+    cp scripts/mark.icns "$work/Zockrad.app/Contents/Resources/"
+    exe="Zockrad.app/Contents/MacOS/zockrad"
+    mkdir -p "$work/Zockrad.app/Contents/MacOS"
+    sed "s/@REVISION@/$revision/g" scripts/Info.plist > "$work/Zockrad.app/Contents/Info.plist"
     ;;
-  linux) cp ui/mark.svg "$work/wheel-of-zocken.svg" ;;
+  linux) cp ui/mark.svg "$work/zockrad.svg" ;;
   *) exit 2 ;;
 esac
 helperdir=$(dirname "$work/$exe")
 scripts/network-helper.sh "$platform" "$arch" "$helperdir" "$work"
-helperhash=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$helperdir"/woz-lan*)
+helperhash=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$helperdir"/zockrad-lan*)
 GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go build -tags noassets -ldflags "$flags -X main.version=$revision -X main.helperHash=$helperhash -X github.com/syncthing/syncthing/lib/build.Version=v2.2.0" -trimpath -o "$work/$exe" .
 if [[ $platform == darwin ]]; then
-  codesign --force --sign - "$work/Wheel of Zocken.app"
+  codesign --force --sign - "$work/Zockrad.app"
 fi
 cp README.md LICENSE "$work/"
 mkdir -p "$work/licenses"
@@ -58,4 +58,4 @@ while read -r module directory; do
   done
   if [[ $matched != true ]]; then echo "Missing license for $module" >&2; exit 1; fi
 done < <(GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go list -tags noassets -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u)
-python3 -c 'import shutil,sys;shutil.make_archive(sys.argv[1],"zip",sys.argv[2])' "$repository/dist/wheel-of-zocken-$platform-$arch-$revision" "$work"
+python3 -c 'import shutil,sys;shutil.make_archive(sys.argv[1],"zip",sys.argv[2])' "$repository/dist/zockrad-$platform-$arch-$revision" "$work"

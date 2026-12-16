@@ -52,7 +52,7 @@ func (c component) download() (string, error) {
 	if e != nil {
 		return "", e
 	}
-	file := filepath.Join(cache, "wheel-of-zocken", "components", c.sum, c.file)
+	file := filepath.Join(profileDir(cache), "components", c.sum, c.file)
 	if c.verify(file) == nil {
 		return file, nil
 	}

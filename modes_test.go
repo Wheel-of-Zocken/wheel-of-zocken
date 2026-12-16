@@ -90,3 +90,20 @@ func TestVulkanMigration(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileContinuity(t *testing.T) {
+	root := t.TempDir()
+	old := filepath.Join(root, "wheel-of-zocken")
+	next := filepath.Join(root, "zockrad")
+	if profileDir(root) != next {
+		t.Fatal("unexpected new profile")
+	}
+	must(t, os.Mkdir(old, 0700))
+	if profileDir(root) != old {
+		t.Fatal("existing profile lost")
+	}
+	must(t, os.Mkdir(next, 0700))
+	if profileDir(root) != next {
+		t.Fatal("explicit new profile ignored")
+	}
+}

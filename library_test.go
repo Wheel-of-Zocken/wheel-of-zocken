@@ -107,7 +107,7 @@ func TestLibraryStorage(t *testing.T) {
 	_, e = os.Stat(filepath.Join(old, "unrelated"))
 	must(t, e)
 	c = libraryClient(t, c.cache)
-	if c.gamesDir() != filepath.Join(home, "WoZ-Spiele") || c.blocksDir() != filepath.Join(home, "WoZ-Downloads", "blocks") {
+	if c.gamesDir() != filepath.Join(home, "Zockrad-Spiele") || c.blocksDir() != filepath.Join(home, "Zockrad-Downloads", "blocks") {
 		t.Fatal("storage preference lost")
 	}
 	a, e := os.Stat(filepath.Join(c.internet.folder(share), chunk))
@@ -123,7 +123,7 @@ func TestLibraryStorage(t *testing.T) {
 		t.Fatal(r)
 	}
 	next := t.TempDir()
-	must(t, os.Mkdir(filepath.Join(next, "WoZ-Spiele"), 0700))
+	must(t, os.Mkdir(filepath.Join(next, "Zockrad-Spiele"), 0700))
 	if e := c.move("games", next); e == nil {
 		t.Fatal("overwriting existing target")
 	}

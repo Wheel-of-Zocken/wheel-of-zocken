@@ -229,7 +229,7 @@ func runSource(ctx context.Context, dir, runner, level, bind string, prop bool, 
 			return err
 		}
 	}
-	cmd.Args = append(cmd.Args, "-game", "cstrike", "-console", "-condebug", "-conclearlog", "-ip", bind, "-port", "27015", "+sv_lan", "1", "+log", "on", "+hostname", "Wheel of Zocken", "+map", level)
+	cmd.Args = append(cmd.Args, "-game", "cstrike", "-console", "-condebug", "-conclearlog", "-ip", bind, "-port", "27015", "+sv_lan", "1", "+log", "on", "+hostname", "Zockrad", "+map", level)
 	log := filepath.Join(dir, "cstrike", "console.log")
 	if err = os.Remove(log); err != nil && !os.IsNotExist(err) {
 		return err

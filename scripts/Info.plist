@@ -3,9 +3,9 @@
 <plist version="1.0"><dict>
 <key>CFBundleIconFile</key><string>mark.icns</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-<key>CFBundleName</key><string>Wheel of Zocken</string>
-<key>CFBundleExecutable</key><string>wheel-of-zocken</string>
-<key>CFBundleIdentifier</key><string>org.wheel-of-zocken.client</string>
+<key>CFBundleName</key><string>Zockrad</string>
+<key>CFBundleExecutable</key><string>zockrad</string>
+<key>CFBundleIdentifier</key><string>org.zockrad.client</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleGetInfoString</key><string>@REVISION@</string>

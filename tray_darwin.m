@@ -41,8 +41,8 @@ void *installTray(void *window) {
     icon.size = NSMakeSize(18, 18);
     tray.item.button.image = icon;
     [icon release];
-    tray.item.button.toolTip = @"Wheel of Zocken";
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Wheel of Zocken"];
+    tray.item.button.toolTip = @"Zockrad";
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Zockrad"];
     [menu addItemWithTitle:@"Öffnen" action:@selector(showWindow:) keyEquivalent:@""].target = tray;
     [menu addItem:[NSMenuItem separatorItem]];
     [menu addItemWithTitle:@"Beenden" action:@selector(quit:) keyEquivalent:@""].target = tray;

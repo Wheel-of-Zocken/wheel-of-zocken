@@ -55,7 +55,7 @@ func desktopWindow(ctx context.Context, title, address string) error {
 	} {
 		purego.RegisterLibFunc(target, lib, name)
 	}
-	setProgram("wheel-of-zocken")
+	setProgram("zockrad")
 	setAppName(windowTitle)
 	if initGTK(0, 0) == 0 {
 		return errors.New("Keine grafische Sitzung")

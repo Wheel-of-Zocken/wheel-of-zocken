@@ -5655,7 +5655,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "woz-lan"
+name = "zockrad-lan"
 version = "0.1.0"
 dependencies = [
  "anyhow",

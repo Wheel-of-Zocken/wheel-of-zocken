@@ -47,13 +47,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: wheel-of-zocken-darwin-amd64-${{ steps.mac.outputs.revision }}
+          name: zockrad-darwin-amd64-${{ steps.mac.outputs.revision }}
           path: 'dist/*-darwin-amd64-*.zip'
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: wheel-of-zocken-darwin-arm64-${{ steps.mac.outputs.revision }}
+          name: zockrad-darwin-arm64-${{ steps.mac.outputs.revision }}
           path: 'dist/*-darwin-arm64-*.zip'
           if-no-files-found: error
   portable:
@@ -87,10 +87,10 @@ jobs:
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
         run: |
           unzip -q dist/*.zip -d "$RUNNER_TEMP/portable"
-          test "$("$RUNNER_TEMP/portable/wheel-of-zocken" -version)" = "$(git rev-parse --short HEAD)"
+          test "$("$RUNNER_TEMP/portable/zockrad" -version)" = "$(git rev-parse --short HEAD)"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: wheel-of-zocken-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.package.outputs.revision }}
+          name: zockrad-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.package.outputs.revision }}
           path: 'dist/*.zip'
           if-no-files-found: error

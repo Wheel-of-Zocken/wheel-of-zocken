@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-const windowTitle = "Wheel of Zocken"
+const windowTitle = "Zockrad"
 const stageURL = "http://127.0.0.1:" + port + "/stage"
 
 // The projector gets its own UI process with access only to the public event page.

@@ -1,4 +1,4 @@
-module github.com/Wheel-of-Zocken/wheel-of-zocken
+module github.com/Zockrad/Zockrad
 
 go 1.26.2
 

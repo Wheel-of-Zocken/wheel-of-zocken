@@ -16,7 +16,7 @@ func trayMenu(ctx context.Context, icon []byte, show, exit func()) {
 	systray.SetTooltip(windowTitle)
 	open := systray.AddMenuItem("Öffnen", windowTitle)
 	systray.AddSeparator()
-	quit := systray.AddMenuItem("Beenden", "Wheel of Zocken beenden")
+	quit := systray.AddMenuItem("Beenden", "Zockrad beenden")
 	go func() {
 		for {
 			select {

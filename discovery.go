@@ -22,7 +22,7 @@ type Controller struct{ ID, Name, Address string }
 func announce(ctx context.Context) {
 	go announceBroadcast(ctx)
 	name, _ := os.Hostname()
-	s, e := zeroconf.Register("Wheel of Zocken - "+name, service, "local.", 47831, []string{"version=1"}, nil)
+	s, e := zeroconf.Register("Zockrad - "+name, service, "local.", 47831, []string{"version=1"}, nil)
 	if e != nil {
 		log.Printf("mDNS: %v", e)
 		return

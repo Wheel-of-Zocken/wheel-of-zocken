@@ -34,8 +34,8 @@ if [[ $platform == windows ]]; then
 else
   cargo build --release --locked --target "$target"
 fi
-cp "target/$target/release/woz-lan$suffix" "$dest/"
-if [[ $platform == darwin ]];then codesign --force --sign - "$dest/woz-lan";fi
+cp "target/$target/release/zockrad-lan$suffix" "$dest/"
+if [[ $platform == darwin ]];then codesign --force --sign - "$dest/zockrad-lan";fi
 mkdir -p "$root/network-source"
 cp -R src Cargo.lock Cargo.toml "$root/network-source/"
 cargo metadata --format-version 1 --locked --filter-platform "$target" | python3 ../scripts/network-notices.py "$root" "$arch" "$platform"
@@ -55,8 +55,8 @@ with zipfile.ZipFile(archive) as z:
 PYTHON
   if [[ $arch == amd64 ]]; then
     # Start without privileges or adapter creation to catch missing DLLs.
-    output=$("$dest/woz-lan.exe" 2>&1 || true)
-    if [[ $output != *"Start from Wheel of Zocken"* ]];then
+    output=$("$dest/zockrad-lan.exe" 2>&1 || true)
+    if [[ $output != *"Start from Zockrad"* ]];then
       echo "Windows helper failed its startup check: $output" >&2
       exit 1
     fi

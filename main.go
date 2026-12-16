@@ -253,13 +253,26 @@ func main() {
 
 var version = "dev"
 
+// Keep existing profiles in place. Their library and Syncthing settings can
+// contain absolute paths, and an event may reference an external archive.
+func profileDir(root string) string {
+	dir := filepath.Join(root, "zockrad")
+	legacy := filepath.Join(root, "wheel-of-zocken")
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		if st, err := os.Stat(legacy); err == nil && st.IsDir() {
+			return legacy
+		}
+	}
+	return dir
+}
+
 func run() error {
 	showVersion := flag.Bool("version", false, "Build-Version ausgeben")
 	base, e := os.UserConfigDir()
 	if e != nil {
 		return e
 	}
-	base = filepath.Join(base, "wheel-of-zocken")
+	base = profileDir(base)
 	dir := flag.String("event", filepath.Join(base, "event"), "Private Eventdaten")
 	cache := flag.String("cache", filepath.Join(base, "client"), "Lokaler Spielcache")
 	storage := flag.String("storage", "", "Verzeichnis für verschlüsselte Blöcke")
@@ -336,7 +349,7 @@ func run() error {
 		return e
 	}
 	address := "http://" + ln.Addr().String()
-	fmt.Println("Wheel of Zocken ·", address)
+	fmt.Println("Zockrad ·", address)
 
 	syncCtx, cancelSync := context.WithCancel(context.Background())
 	var syncing sync.WaitGroup

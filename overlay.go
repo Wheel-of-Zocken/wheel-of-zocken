@@ -90,7 +90,7 @@ func helperPath() (string, error) {
 	if e != nil {
 		return "", e
 	}
-	path := filepath.Join(filepath.Dir(exe), "woz-lan")
+	path := filepath.Join(filepath.Dir(exe), "zockrad-lan")
 	if runtime.GOOS == "windows" {
 		path += ".exe"
 	}

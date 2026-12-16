@@ -720,7 +720,7 @@ if (!stage) {
   });
   async function browse(Path) {
     folder = await api("browse", { Path });
-    const label = kind === "games" ? "WoZ-Spiele" : "WoZ-Downloads";
+    const label = kind === "games" ? "Zockrad-Spiele" : "Zockrad-Downloads";
     show(
       kind === "games" ? "Spiele verschieben" : "Download-Cache verschieben",
       '<form id="browseForm"><label>Zielordner auswählen oder absoluten Pfad eingeben<input id="libPath" required></label><div class="actions">' +

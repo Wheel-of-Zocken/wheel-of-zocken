@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <title>Wheel of Zocken</title>
+  <title>Zockrad</title>
   <g transform="translate(64 67)">
     <circle r="60" fill="#231634"/>
     <circle r="55" fill="none" stroke="#fff5e3" stroke-width="4" stroke-linecap="round" stroke-dasharray=".1 14.3"/>
