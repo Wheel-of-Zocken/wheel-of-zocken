@@ -24,12 +24,33 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build .
+      # Build both slices with Apple's clang on the same runner. The Go
+      # toolchain supplies the matching -arch flag to cgo for each GOARCH.
+      - name: Package macOS clients
+        if: runner.os == 'macOS'
+        id: mac
+        run: |
+          scripts/package.sh darwin amd64
+          scripts/package.sh darwin arm64
+          echo "revision=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: wheel-of-zocken-darwin-amd64-${{ steps.mac.outputs.revision }}
+          path: 'dist/*-darwin-amd64-*.zip'
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: wheel-of-zocken-darwin-arm64-${{ steps.mac.outputs.revision }}
+          path: 'dist/*-darwin-arm64-*.zip'
+          if-no-files-found: error
   portable:
     needs: native
-    runs-on: ${{ matrix.os == 'darwin' && (matrix.arch == 'arm64' && 'macos-latest' || 'macos-26-intel') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     strategy:
       matrix:
-        os: [windows, darwin, linux]
+        os: [windows, linux]
         arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v4

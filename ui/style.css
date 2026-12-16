@@ -785,3 +785,591 @@ a {
     font-weight: 400;
   }
 }
+#libraryBtn {
+  margin-left: auto;
+  margin-right: 18px;
+}
+.manageGame {
+  margin-top: 16px;
+}
+#libStatus:not(:empty) {
+  padding: 12px 24px;
+  background: var(--lime);
+  font-weight: 800;
+  border-bottom: 2px solid;
+}
+#libContent {
+  padding: 24px;
+}
+#libContent[inert] {
+  opacity: 0.6;
+}
+.libStorage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.libStorage section,
+.libBlock {
+  border: 2px solid;
+  background: #fffcf6;
+  border-radius: 6px;
+  padding: 16px;
+}
+.libStorage section {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+}
+.libStorage section span {
+  font-weight: 800;
+  font-size: 14px;
+}
+.libStorage p {
+  flex: 1;
+}
+#libContent p,
+#checkedFiles {
+  font-size: 14px;
+  margin: 6px 0 12px;
+}
+#checkedFiles:empty {
+  display: none;
+}
+.libBlock {
+  margin-top: 12px;
+}
+.libFolders {
+  margin: 16px 0;
+  padding: 10px;
+  background: white;
+  border: 2px solid;
+  max-height: 30vh;
+  overflow: auto;
+}
+.libFolders button {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  background: white;
+}
+.libFolders button:hover {
+  background: var(--pink);
+}
+@media (max-width: 720px) {
+  header {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 6px;
+    padding: 10px;
+  }
+  #libraryBtn {
+    margin-right: 0;
+    padding: 7px;
+  }
+  .brand b {
+    display: none;
+  }
+  #libContent {
+    padding: 14px;
+  }
+}
+#libStatus progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--ink);
+}
+.libraryOpen {
+  overflow: hidden;
+}
+.libraryOpen :is(header, main, footer) {
+  display: none;
+}
+#library {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: #251a35;
+  color: var(--card);
+  overflow: hidden;
+}
+#library[open] {
+  display: flex;
+  flex-direction: column;
+}
+.libHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #191225;
+  padding: 12px 20px;
+  border-bottom: 1px solid #ffffff20;
+}
+.libHead button,
+.libRail button {
+  background: none;
+  border: none;
+  color: #f6edf9;
+  text-align: left;
+}
+.libHead button.current {
+  background: var(--lime);
+  color: var(--ink);
+}
+#libClose {
+  margin-left: auto;
+  color: var(--pink);
+}
+.libLayout {
+  display: grid;
+  grid-template-columns: clamp(210px, 21vw, 305px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.libRail {
+  padding: 18px 12px 12px;
+  background: #1e162d;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid #ffffff15;
+}
+.libRail input {
+  background: #342946;
+  color: white;
+  border: 1px solid #ffffff28;
+  font-size: 15px;
+  margin: 0;
+}
+.libRail input::placeholder {
+  color: #c6bbd1;
+}
+.libRail button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+}
+.libRail button.current {
+  color: var(--lime);
+  background: #473457;
+}
+.libRail button:hover:not(:disabled),
+.libHead button:hover:not(:disabled) {
+  background: var(--pink);
+  color: var(--ink);
+}
+.libFilters {
+  padding: 12px 0;
+  border-bottom: 1px solid #ffffff26;
+}
+#libList {
+  overflow: auto;
+  padding: 12px 0;
+  flex: 1;
+}
+#libList img {
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+#libList span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#libAdd {
+  color: var(--lime);
+  border: 1px solid #ffffff30;
+}
+.libMain {
+  overflow: auto;
+  min-width: 0;
+  background:
+    radial-gradient(ellipse at 75% -20%, #65364c, transparent 58%), #281d3a;
+}
+#libContent {
+  padding: clamp(18px, 3vw, 48px);
+  overflow-wrap: anywhere;
+  max-width: 1600px;
+  margin: auto;
+}
+#libContent :is(.libBlock, .libStorage, .libFolders),
+#libStatus,
+.libPlay button {
+  color: var(--ink);
+}
+#library label {
+  color: inherit;
+}
+#libContent > h2,
+.libLine h2,
+.libBanner h2 {
+  transform: skew(-8deg);
+  font: clamp(28px, 3vw, 52px) / 1 Poster;
+  letter-spacing: -0.06em;
+  margin: 0 0 18px;
+}
+#libContent h3 {
+  margin: 0 0 10px;
+}
+#libContent > h3 {
+  margin-top: 22px;
+}
+.libLine,
+.libPlay {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.libLine {
+  justify-content: space-between;
+}
+.libLine h2 {
+  margin: 0;
+}
+.libLine small {
+  font-size: 0.55em;
+  color: var(--pink);
+}
+.libLine select {
+  width: auto;
+  margin: 0;
+  font: 800 14px DM;
+  background: #ffffff0d;
+  color: var(--card);
+  border-color: #ffffff30;
+}
+.libLine option {
+  color: var(--ink);
+}
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr));
+  gap: 22px 18px;
+  margin-top: 22px;
+}
+#library .libTile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 5px;
+  background: none;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  color: var(--card);
+  font-size: 16px;
+  transition: transform 0.17s;
+}
+.libTile:disabled {
+  opacity: 1;
+}
+.libTile:hover:not(:disabled) {
+  transform: translateY(-4px);
+}
+.libTile small {
+  font: 500 14px DM;
+  color: #d4cbdd;
+}
+.libTile strong {
+  padding: 7px 10px;
+  background: #ffffff13;
+  border-radius: 5px;
+  font-size: 14px;
+  margin-top: auto;
+}
+.libTile[aria-pressed="true"] strong {
+  background: var(--lime);
+  color: var(--ink);
+}
+.libTile:hover:not(:disabled) :is(.libPoster, .libIllustration),
+.libTile[aria-pressed="true"] :is(.libPoster, .libIllustration) {
+  outline: 3px solid var(--lime);
+}
+.libPoster,
+.libIllustration {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2/3;
+  object-fit: cover;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 8px 18px #130a2180;
+  margin-bottom: 6px;
+}
+.libIllustration {
+  position: relative;
+  background: var(--pink);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  container-type: inline-size;
+}
+.libTile:nth-child(3n + 2) .libIllustration {
+  background: var(--lime);
+}
+.libTile:nth-child(3n + 3) .libIllustration {
+  background: var(--bg);
+}
+.libIllustration img {
+  width: 100%;
+  height: 60%;
+  object-fit: cover;
+  border-block: 3px solid;
+  transform: rotate(-5deg) scale(1.11);
+}
+.libIllustration b {
+  position: absolute;
+  bottom: 4%;
+  left: 5%;
+  right: 5%;
+  font: 10cqw/1 Poster;
+  letter-spacing: -0.055em;
+  transform: skew(-9deg);
+  text-transform: uppercase;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.libIllustration small {
+  position: absolute;
+  top: 3%;
+  left: 6%;
+  color: var(--ink);
+  font: 800 6cqw DM;
+}
+.libTile:focus-visible,
+.libRail button:focus-visible,
+.libHead button:focus-visible {
+  outline-color: var(--lime);
+}
+.recentRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 14px;
+  margin: 14px 0 30px;
+}
+.recentRow button {
+  max-width: 390px;
+  position: relative;
+  border: none;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ink);
+  text-align: left;
+}
+.recentRow img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.1;
+  object-fit: cover;
+}
+.recentRow span {
+  position: absolute;
+  inset: auto 0 0;
+  font: 18px Poster;
+  padding: 35px 14px 10px;
+  background: linear-gradient(transparent, #160b29ef);
+  color: white;
+}
+.recentRow button:hover {
+  outline: 2px solid var(--pink);
+}
+.libBanner {
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+  background: var(--bg);
+  height: clamp(180px, 30vh, 360px);
+}
+.libBanner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.libBanner div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  background: linear-gradient(transparent, #1a0d26ee);
+  padding: 20px 30px;
+}
+.libBanner small {
+  font: 800 15px DM;
+  color: var(--lime);
+}
+.libBanner h2 {
+  margin: 6px 0 0;
+  font-size: clamp(32px, 4vw, 70px);
+}
+.libPlay {
+  margin: 18px 0 24px;
+  gap: 22px;
+}
+.libPlay button.primary {
+  font: 800 20px DM;
+  padding: 12px 30px;
+}
+.libPlay button:last-child {
+  margin-left: auto;
+}
+.libPlay span {
+  font-size: 13px;
+  color: #d4cbdd;
+}
+.libPlay b {
+  display: block;
+  color: white;
+  font-size: 15px;
+}
+.libBlock progress {
+  width: 100%;
+  accent-color: var(--bg);
+}
+.posterEdit {
+  display: grid;
+  grid-template-columns: 95px minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+.posterEdit input {
+  margin-bottom: 8px;
+}
+.recipeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 0 15px;
+}
+.emptyShelf {
+  padding: 8vh 15px;
+  text-align: center;
+  border: 2px dashed #ffffff38;
+  border-radius: 12px;
+  margin-top: 28px;
+}
+.emptyShelf img {
+  margin-bottom: 16px;
+}
+.emptyShelf button {
+  margin-top: 12px;
+}
+.sealedArt {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16/9;
+  background: repeating-linear-gradient(
+    120deg,
+    #251a35 0 32px,
+    #332247 32px 64px
+  );
+  font: 80px Poster;
+  color: var(--lime);
+  margin-bottom: 15px;
+  border-radius: 6px;
+}
+@media (max-width: 800px) {
+  .libHead {
+    gap: 3px;
+    flex-wrap: wrap;
+    padding: 6px;
+  }
+  .libHead button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .libLayout {
+    display: flex;
+    flex-direction: column;
+  }
+  .libRail {
+    padding: 8px;
+    flex: none;
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .libRail input {
+    max-width: 150px;
+    padding: 5px;
+  }
+  .libFilters {
+    display: flex;
+    padding: 0;
+    border: none;
+  }
+  .libRail button {
+    width: auto;
+    padding: 6px;
+    font-size: 12px;
+  }
+  #libList {
+    display: none;
+  }
+  .libMain {
+    flex: 1;
+  }
+  .shelf {
+    grid-template-columns: repeat(auto-fill, minmax(min(137px, 100%), 1fr));
+  }
+}
+#libSort {
+  background: var(--card);
+  color: var(--ink);
+  appearance: none;
+  padding: 9px 15px;
+}
+.libIllustration img {
+  height: 56%;
+  object-fit: contain;
+  background: var(--ink);
+  transform: rotate(-4deg) scale(1.05);
+  padding-inline: 3%;
+}
+.libTile:disabled strong {
+  opacity: 0.7;
+}
+.libTile[aria-pressed="false"]:disabled strong {
+  font-size: 0;
+}
+.libTile[aria-pressed="false"]:disabled strong::before {
+  content: "Nicht im Event";
+  font-size: 14px;
+}
+.libRail button:disabled {
+  opacity: 0.55;
+}
+#libContent .libLine h2 {
+  margin-bottom: 0;
+}
+#nasInternet {
+  width: auto;
+}
+#nasPanel summary {
+  cursor: pointer;
+}
+#nasPanel hr {
+  margin: 1.5rem 0;
+  border: 1px solid var(--line);
+}

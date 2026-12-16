@@ -212,6 +212,10 @@ func TestLANPeerSeedsWithoutOrigin(t *testing.T) {
 		t.Fatal("LAN download timed out", c.status)
 	}
 	wait(seed)
+	if len(seed.library.Items) != 0 {
+		t.Fatal("unrevealed game exposed")
+	}
+	must(t, seed.move("downloads", t.TempDir()))
 	// Add the second device with only the first player serving game bytes.
 	must(t, other.connectLAN(other.link, runtime.GOOS, nil))
 	must(t, seed.connectLAN(seed.link, runtime.GOOS, nil))
@@ -241,5 +245,21 @@ func TestLANPeerSeedsWithoutOrigin(t *testing.T) {
 	other.syncOnce()
 	if !other.status[alias].Ready {
 		t.Fatal("peer reveal", other.status[alias])
+	}
+	if len(other.library.Items) != 1 {
+		t.Fatal("expected one revealed title")
+	}
+	for id, g := range other.library.Items {
+		block := g.Package.Chunks[0]
+		must(t, os.WriteFile(filepath.Join(other.blocksDir(), block), []byte("broken"), 0600))
+		for _, share := range other.internet.lan {
+			must(t, os.WriteFile(filepath.Join(other.internet.folder(share), block), []byte("broken"), 0600))
+		}
+		must(t, os.Remove(filepath.Join(other.gamesDir(), id, g.Package.Entry)))
+		result, err := other.check(id, g.Package, true)
+		must(t, err)
+		if result.Repaired != 1 {
+			t.Fatal(result)
+		}
 	}
 }

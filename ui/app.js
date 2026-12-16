@@ -408,7 +408,7 @@ function render() {
           '<article class="card">' +
           (x.Cover
             ? '<img alt="Spielcover" src="' + esc(x.Cover) + '">'
-            : '<div class="sectionLabel">VERSIEGELT</div>') +
+            : '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>') +
           "<h2>" +
           esc(x.Name || x.Alias) +
           "</h2><p>" +
@@ -456,6 +456,11 @@ function render() {
                   formatBytes(s.Total)
                 : "") +
               "</div>"
+            : "") +
+          (x.Name && s
+            ? '<button class="manageGame" data-library="' +
+              esc(x.Alias) +
+              '">Spiel verwalten</button>'
             : "") +
           "</article>"
         );

@@ -103,15 +103,19 @@ func preparePCGame(p preset, storage string) (Game, error) {
 	return g, nil
 }
 
-type collectionRequest struct{ Mode, Path string }
+type collectionRequest struct {
+	Mode, Path  string
+	CatalogOnly bool
+	Game        Recipe
+}
 
 func (h *Host) prepare(in collectionRequest) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.preparing || h.E.Phase != "lobby" || h.E.Round != 1 || len(h.E.Players) > 0 || len(h.E.Seen) > 0 {
+	if !h.editable() {
 		return errors.New("Sammlung vor dem ersten Beitritt vorbereiten")
 	}
-	if in.Mode != "native" && in.Mode != "demo" && in.Mode != "file" {
+	if in.Mode != "native" && in.Mode != "demo" && in.Mode != "file" && in.Mode != "game" {
 		return errors.New("Sammlung auswählen")
 	}
 	h.preparing = true
@@ -120,6 +124,8 @@ func (h *Host) prepare(in collectionRequest) error {
 		var games []Game
 		var e error
 		switch in.Mode {
+		case "game":
+			games, e = compileRecipes([]Recipe{in.Game}, "", h.storage)
 		case "native":
 			games, e = preparePCGames(h.storage)
 		case "file":
@@ -129,7 +135,20 @@ func (h *Host) prepare(in collectionRequest) error {
 		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		if e == nil && in.CatalogOnly {
+			for _, g := range games {
+				for _, existing := range h.catalog {
+					if g.Alias == existing.Alias {
+						e = fmt.Errorf("Alias %s ist bereits in der Bibliothek", g.Alias)
+						break
+					}
+				}
+			}
+		}
 		if e == nil {
+			e = h.saveCatalog(mergeGames(h.catalog, games))
+		}
+		if e == nil && !in.CatalogOnly {
 			e = h.transaction(func() error { h.E.Games = games; return nil })
 		}
 		h.preparing = false

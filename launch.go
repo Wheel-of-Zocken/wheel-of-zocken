@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 )
 
 func start(cmd *exec.Cmd) error {
@@ -39,6 +41,8 @@ func guard(handler http.Handler, addr string) http.Handler {
 	})
 }
 func (c *Client) launch(alias string) error {
+	c.disk.Lock()
+	defer c.disk.Unlock()
 	l := c.connection()
 	var v View
 	if e := call("GET", l.Host+"/event?platform="+runtime.GOOS, l.Credential, nil, &v); e != nil {
@@ -55,55 +59,100 @@ func (c *Client) launch(alias string) error {
 		if !ok || p.Entry == "" {
 			break
 		}
-		dir := c.dir(v, p)
-		file := filepath.Join(dir, filepath.FromSlash(p.Entry))
-		if _, e := os.Stat(file); e != nil {
-			return errors.New("Installation läuft noch")
-		}
-		if p.Runner == "web" {
-			return c.launchWeb(l, dir, p.Entry, alias)
-		}
-		cmd := exec.Command(file)
-		cmd.Dir = filepath.Dir(file)
-		if p.Runner == "proton" {
-			if runtime.GOOS != "linux" {
-				return errors.New("Proton benötigt Linux")
-			}
-			home, _ := os.UserHomeDir()
-			steam := os.Getenv("STEAM_COMPAT_CLIENT_INSTALL_PATH")
-			if steam == "" {
-				steam = filepath.Join(home, ".steam", "steam")
-			}
-			proton := os.Getenv("WOZ_PROTON")
-			if proton == "" {
-				matches, _ := filepath.Glob(filepath.Join(steam, "steamapps", "common", "Proton*", "proton"))
-				slices.Sort(matches)
-				if len(matches) > 0 {
-					proton = matches[len(matches)-1]
-				}
-			}
-			if proton == "" {
-				return errors.New("Proton fehlt. Steam-Proton installieren oder WOZ_PROTON setzen.")
-			}
-			prefix := filepath.Join(dir, ".proton")
-			if e := os.MkdirAll(prefix, 0700); e != nil {
-				return e
-			}
-			cmd = exec.Command(proton, "run", file)
-			// NixOS runs upstream Proton inside its Steam FHS environment.
-			if _, err := os.Stat("/etc/NIXOS"); err == nil {
-				wrapper, err := exec.LookPath("steam-run")
-				if err != nil {
-					return errors.New("Proton benötigt auf NixOS steam-run im Suchpfad.")
-				}
-				cmd = exec.Command(wrapper, proton, "run", file)
-			}
-			cmd.Dir = filepath.Dir(file)
-			cmd.Env = append(os.Environ(), "STEAM_COMPAT_DATA_PATH="+prefix, "STEAM_COMPAT_CLIENT_INSTALL_PATH="+steam)
-		}
-		return start(cmd)
+		return c.startGame(l, v.ID, alias, p)
 	}
 	return errors.New("Spiel ist noch versiegelt")
+}
+func (c *Client) startGame(l Link, event, alias string, p Package) error {
+	if !fs.ValidPath(p.Entry) || !filepath.IsLocal(filepath.FromSlash(p.Entry)) || strings.Contains(p.Entry, "\\") {
+		return errors.New("Ungültige Startdatei")
+	}
+	dir := c.dir(View{ID: event}, p)
+	id := filepath.Base(dir)
+	command := c.library.Items[id].Command
+	if c.running[id] {
+		return errors.New("Spiel läuft bereits")
+	}
+	file := filepath.Join(dir, filepath.FromSlash(p.Entry))
+	if _, e := os.Stat(file); e != nil {
+		return errors.New("Installation läuft noch")
+	}
+	if p.Runner == "web" {
+		err := c.launchWeb(l, dir, p.Entry, alias)
+		if err == nil {
+			c.trackPlay(id, now(), 0)
+		}
+		return err
+	}
+	cmd := exec.Command(file)
+	cmd.Dir = filepath.Dir(file)
+	if p.Runner == "proton" && (command == "" || strings.Contains(command, "%command%")) {
+		if runtime.GOOS != "linux" {
+			return errors.New("Proton benötigt Linux")
+		}
+		home, _ := os.UserHomeDir()
+		steam := os.Getenv("STEAM_COMPAT_CLIENT_INSTALL_PATH")
+		if steam == "" {
+			steam = filepath.Join(home, ".steam", "steam")
+		}
+		proton := os.Getenv("WOZ_PROTON")
+		if proton == "" {
+			matches, _ := filepath.Glob(filepath.Join(steam, "steamapps", "common", "Proton*", "proton"))
+			slices.Sort(matches)
+			if len(matches) > 0 {
+				proton = matches[len(matches)-1]
+			}
+		}
+		if proton == "" {
+			return errors.New("Proton fehlt. Steam-Proton installieren oder WOZ_PROTON setzen.")
+		}
+		prefix := filepath.Join(dir, ".proton")
+		if e := os.MkdirAll(prefix, 0700); e != nil {
+			return e
+		}
+		cmd = exec.Command(proton, "run", file)
+		// NixOS runs upstream Proton inside its Steam FHS environment.
+		if _, err := os.Stat("/etc/NIXOS"); err == nil {
+			wrapper, err := exec.LookPath("steam-run")
+			if err != nil {
+				return errors.New("Proton benötigt auf NixOS steam-run im Suchpfad.")
+			}
+			cmd = exec.Command(wrapper, proton, "run", file)
+		}
+		cmd.Dir = filepath.Dir(file)
+		cmd.Env = append(os.Environ(), "STEAM_COMPAT_DATA_PATH="+prefix, "STEAM_COMPAT_CLIENT_INSTALL_PATH="+steam)
+	}
+	if command != "" {
+		args, err := launchArgs(command, cmd.Args)
+		if err != nil {
+			return err
+		}
+		program := args[0]
+		if filepath.IsLocal(program) && strings.ContainsAny(program, "/\\") {
+			program = filepath.Join(dir, program)
+		}
+		custom := exec.Command(program, args[1:]...)
+		custom.Dir, custom.Env = cmd.Dir, cmd.Env
+		cmd = custom
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if c.running == nil {
+		c.running = map[string]bool{}
+	}
+	c.running[id] = true
+	started := time.Now()
+	c.trackPlay(id, started.UnixMilli(), 0)
+	go func() {
+		_ = cmd.Wait()
+		elapsed := time.Since(started).Milliseconds()
+		c.disk.Lock()
+		defer c.disk.Unlock()
+		delete(c.running, id)
+		c.trackPlay(id, started.UnixMilli(), elapsed)
+	}()
+	return nil
 }
 func (c *Client) launchWeb(l Link, dir, entry, alias string) error {
 	c.mu.Lock()

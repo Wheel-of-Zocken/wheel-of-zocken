@@ -55,6 +55,7 @@ type Event struct {
 	Games                  []Game
 }
 type Host struct {
+	catalog          []Game
 	preparing        bool
 	preparationError string
 	mu               sync.Mutex
@@ -108,12 +109,15 @@ func loadHost(dir, storage string) (*Host, error) {
 				g.Minimum = demoMinimum()
 			}
 		}
-		return h, nil
+		return h, h.loadCatalog()
 	}
 	if !os.IsNotExist(e) {
 		return nil, e
 	}
 	h.E = Event{ID: token(), Phase: "lobby", Scheme: "flat", Round: 1, Seen: map[string]bool{}, Credentials: map[string]string{}}
+	if err := h.loadCatalog(); err != nil {
+		return nil, err
+	}
 	return h, h.persist()
 }
 func (h *Host) current() *Game {
@@ -278,7 +282,7 @@ type Card struct {
 	Available                     *bool    `json:",omitempty"`
 	SourceURL                     string   `json:",omitempty"`
 	Alias, Requirements           string
-	Name, Rules, Cover            string             `json:",omitempty"`
+	Name, Rules, Cover, Poster    string             `json:",omitempty"`
 	Teams, MinPerTeam, MaxPerTeam int                `json:",omitempty"`
 	Packages                      map[string]Package `json:",omitempty"`
 }
@@ -320,6 +324,9 @@ func (h *Host) view(platform string, member bool) View {
 			c.Name = g.Name
 			c.Rules = g.Rules
 			c.Cover = "/covers/" + e.ID + "/" + g.Alias
+			if g.Poster != "" {
+				c.Poster = "/posters/" + e.ID + "/" + g.Alias
+			}
 			c.Teams = g.Teams
 			c.MinPerTeam = g.MinPerTeam
 			c.MaxPerTeam = g.MaxPerTeam

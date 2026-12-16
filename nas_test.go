@@ -1,0 +1,73 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/syncthing/syncthing/lib/protocol"
+)
+
+func TestNASPairing(t *testing.T) {
+	cache := t.TempDir()
+	p, err := openPreshare(cache)
+	must(t, err)
+	must(t, p.identity())
+	t.Cleanup(p.stopLocked)
+	data := []byte("event block")
+	id := hash(data)
+	h := &Host{storage: t.TempDir(), E: Event{ID: "event", Games: []Game{{Packages: map[string]Package{runtime.GOOS: {Chunks: []string{id}}}}}}}
+	must(t, os.WriteFile(filepath.Join(h.storage, id), data, 0600))
+	device := protocol.NewDeviceID([]byte("stock Syncthing NAS"))
+	req := nasRequest{Op: "add", Device: device.String(), Platform: runtime.GOOS}
+	if p.configureNAS(h, req) == nil {
+		t.Fatal("missing LAN address")
+	}
+	req.Address = "192.168.10.11"
+	must(t, p.configureNAS(h, req))
+	cfg, err := p.configuration()
+	must(t, err)
+	d, _, ok := cfg.Device(device)
+	if !ok || strings.Join(d.Addresses, ",") != "tcp://192.168.10.11:22000" || cfg.Options.GlobalAnnEnabled || cfg.Options.RelaysEnabled {
+		t.Fatal("expected LAN only", d.Addresses)
+	}
+	req.Internet = true
+	must(t, p.configureNAS(h, req))
+	cfg, err = p.configuration()
+	must(t, err)
+	d, _, ok = cfg.Device(device)
+	if !ok || !cfg.Options.GlobalAnnEnabled || !cfg.Options.RelaysEnabled || !strings.Contains(strings.Join(d.Addresses, ","), "dynamic") {
+		t.Fatal("missing NAS discovery")
+	}
+	row := p.nasStatus(h).Rows[0]
+	if !row.Current || !strings.HasPrefix(row.Invite, "woz1/"+runtime.GOOS+"/"+device.String()+"/"+row.Share.ID+"/") || strings.Contains(row.Invite, req.Address) {
+		t.Fatal("invalid invitation")
+	}
+	restored, err := openPreshare(cache)
+	must(t, err)
+	if len(restored.settings.NAS) != 1 {
+		t.Fatal("NAS lost after restart")
+	}
+	h.E.Games = nil
+	if p.nasStatus(h).Rows[0].Current {
+		t.Fatal("stale snapshot marked current")
+	}
+	must(t, p.configureNAS(h, nasRequest{Op: "remove", Folder: row.Share.ID, Device: req.Device}))
+	if p.active() || len(p.settings.NAS) != 0 {
+		t.Fatal("NAS still active")
+	}
+}
+func TestNASAddresses(t *testing.T) {
+	for _, s := range []string{"http://nas", "user@nas", "nas:65536", "nas:0", "nas/something", "nas?q=1"} {
+		if _, e := nasAddress(s); e == nil {
+			t.Errorf("accepted %q", s)
+		}
+	}
+	for s, want := range map[string]string{"nas": "tcp://nas:22000", "::1": "tcp://[::1]:22000", "[::1]:23000": "tcp://[::1]:23000"} {
+		if a, e := nasAddress(s); a != want || e != nil {
+			t.Errorf("%s -> %s %v", s, a, e)
+		}
+	}
+}

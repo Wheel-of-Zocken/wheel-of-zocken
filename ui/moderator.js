@@ -145,23 +145,16 @@ function showDesk(view) {
   const desk = local.Desk,
     games = desk.Games || [],
     phase = view.Phase;
-  const replace =
-    phase === "lobby" &&
-    view.Round === 1 &&
-    !view.Players?.length &&
-    !view.Games?.some((x) => x.Name);
   changed(
     "libraryEditor",
-    desk.Preparing
-      ? '<p role="status">Die Regie lädt und verschlüsselt die Spielpakete …</p>'
-      : (desk.Error ? '<p role="alert">' + esc(desk.Error) + "</p>" : "") +
-          (replace
-            ? '<label>Sammlung<select id="libraryMode"><option value="file">Eigene portable PC-Spiele</option><option value="native">Teeworlds &amp; Lix · PC-Beispiele</option><option value="demo">Offline-Funktionstest · Browserspiele</option></select></label><div id="libraryHelp"></div><button id="prepareCollection">Sammlung vorbereiten</button>'
-            : "<p>" +
-              games.length +
-              " Spiele im Event. Die Sammlung wird vor dem ersten Beitritt vorbereitet.</p>"),
+    "<p>" +
+      games.length +
+      " Spiele für dieses Event ausgewählt.</p>" +
+      '<button class="primary" data-lib="catalog">Event-Auswahl öffnen</button>' +
+      (desk.Preparing
+        ? '<p role="status">Die Regie bereitet Spiele vor …</p>'
+        : "<p>Füge deiner Bibliothek Spiele hinzu und wähle vor dem ersten Beitritt die Titel für das Glücksrad.</p>"),
   );
-  if ($("libraryMode") && !$("libraryHelp").dataset.mode) libraryHelp();
   const choice = games
     .map(
       (x) =>
@@ -271,19 +264,9 @@ function showDesk(view) {
       : "<p>Nach der Enthüllung kannst du die Serveradresse an alle Spieler senden.</p>",
   );
 }
-function libraryHelp() {
-  const mode = $("libraryMode").value;
-  $("libraryHelp").dataset.mode = mode;
-  $("libraryHelp").innerHTML =
-    mode === "file"
-      ? '<label>Pfad zur Sammlungs-JSON auf dem Controller<input id="libraryPath" placeholder="…/collection.json"></label><p>Der Controller packt die angegebenen Spielordner und Startdateien. Separate Pakete sind für Windows, Linux und macOS möglich.</p>'
-      : mode === "native"
-        ? '<p>Einmaliger Download der offiziellen Windows-x64-ZIPs von <a href="https://github.com/teeworlds/teeworlds/releases/tag/0.7.5" target="_blank" rel="noopener">Teeworlds 0.7.5</a> und <a href="https://github.com/SimonN/LixD/releases/tag/v0.10.36" target="_blank" rel="noopener">Lix 0.10.36</a> (zusammen ca. 36 MB). Windows startet die EXE direkt, Linux nutzt vorhandenes Proton. Für macOS eigene native Pakete importieren.</p>'
-        : "<p>Signaljagd und Codeknacker sind im Client enthalten und testen den Ablauf ohne Internet.</p>";
-}
 document.addEventListener("change", (e) => {
   const el = e.target;
-  if (el.id === "libraryMode") libraryHelp();
+
   if (el.id === "editGame") {
     editedGame = el.value;
     showDesk(v);
@@ -297,20 +280,6 @@ document.addEventListener("change", (e) => {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.id === "prepareCollection") {
-    const mode = $("libraryMode").value,
-      path = $("libraryPath")?.value || "";
-    if (mode === "file" && !path.trim()) {
-      note("Bitte den Pfad zur Sammlungs-JSON eingeben.");
-      return;
-    }
-    if (
-      local.Desk.Games?.length &&
-      !(await ask("Sammlung dieser leeren Lobby ersetzen?"))
-    )
-      return;
-    safe(() => request("/collection", { Mode: mode, Path: path }));
-  }
   if (b.dataset.score) {
     const p = v.Players.find((x) => x.ID === b.dataset.score),
       value = await ask("Gesamtpunkte für " + p.Name, p.Points);

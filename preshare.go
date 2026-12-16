@@ -29,18 +29,19 @@ type internetShare struct {
 	Devices  []string
 }
 type internetSettings struct {
+	NAS        []nasShare
 	Enabled    bool
 	LocalRelay string            `json:",omitempty"`
 	RelayHints map[string]string `json:",omitempty"`
 	Shares     []internetShare
 }
 type preshare struct {
-	mu        sync.Mutex
-	root, id  string
-	settings  internetSettings
-	engine    syncEngine
-	lan       map[string]internetShare
-	addresses map[string]string
+	mu                  sync.Mutex
+	root, id, downloads string
+	settings            internetSettings
+	engine              syncEngine
+	lan                 map[string]internetShare
+	addresses           map[string]string
 }
 
 func validDevice(id string) bool {
@@ -62,7 +63,7 @@ func openPreshare(cache string) (*preshare, error) {
 	}
 	return p, json.Unmarshal(b, &p.settings)
 }
-func (p *preshare) folder(s internetShare) string { return filepath.Join(p.root, s.Mode, s.ID) }
+func (p *preshare) folder(s internetShare) string { return filepath.Join(p.shareRoot(), s.Mode, s.ID) }
 func (p *preshare) save() error {
 	if e := saveJSON(filepath.Join(p.root, "settings.json"), p.settings); e != nil {
 		return e
@@ -162,7 +163,7 @@ func (p *preshare) handle(a *App, w http.ResponseWriter, r *http.Request) {
 		for _, s := range p.settings.Shares {
 			rows = append(rows, p.progress(s))
 		}
-		result = map[string]any{"Enabled": p.settings.Enabled, "Shares": rows}
+		result = map[string]any{"Enabled": p.settings.Enabled, "Shares": rows, "InternetNAS": slices.ContainsFunc(p.settings.NAS, func(n nasShare) bool { return n.Internet })}
 	case "pause", "resume":
 		p.settings.Enabled = in.Op == "resume"
 		err = p.save()
@@ -290,7 +291,7 @@ func validRelay(address string) bool {
 	ip, e := netip.ParseAddrPort(u.Host)
 	return e == nil && ip.Port() != 0 && ip.Addr().IsGlobalUnicast() && !ip.Addr().IsPrivate() && ip.Addr().Zone() == "" && len(u.Query()) == 1
 }
-func (p *preshare) snapshot(h *Host, platform string) (internetShare, error) {
+func snapshotPlan(h *Host, platform string) (internetShare, []string, error) {
 	h.mu.Lock()
 	event := h.E.ID
 	ids := map[string]bool{}
@@ -309,15 +310,23 @@ func (p *preshare) snapshot(h *Host, platform string) (internetShare, error) {
 	var list []string
 	for id := range ids {
 		if !validID(id) {
-			return internetShare{}, errors.New("Ungültiger Archivblock")
+			return internetShare{}, nil, errors.New("Ungültiger Archivblock")
 		}
 		list = append(list, id)
 	}
 	slices.Sort(list)
 	if len(list) == 0 {
-		return internetShare{}, errors.New("Keine Pakete für diese Plattform vorbereitet")
+		return internetShare{}, nil, errors.New("Keine Pakete für diese Plattform vorbereitet")
 	}
 	s := internetShare{ID: hash([]byte(event + "/" + platform + "/" + strings.Join(list, "/"))), Mode: "sendonly"}
+	return s, list, nil
+}
+
+func (p *preshare) snapshot(h *Host, platform string) (internetShare, error) {
+	s, list, err := snapshotPlan(h, platform)
+	if err != nil {
+		return internetShare{}, err
+	}
 	dir := p.folder(s)
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return internetShare{}, e

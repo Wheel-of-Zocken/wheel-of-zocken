@@ -30,6 +30,9 @@ func importGame(dir, storage, file string) error {
 	if e != nil {
 		return e
 	}
+	if err := h.saveCatalog(mergeGames(h.catalog, games)); err != nil {
+		return err
+	}
 	h.E.Games = games
 	return h.persist()
 }
@@ -45,7 +48,9 @@ func compileCollection(file, storage string) ([]Game, error) {
 	if len(recipes) == 0 {
 		return nil, fmt.Errorf("Leere Sammlung")
 	}
-	base := filepath.Dir(file)
+	return compileRecipes(recipes, filepath.Dir(file), storage)
+}
+func compileRecipes(recipes []Recipe, base, storage string) ([]Game, error) {
 	path := func(s string) string {
 		if filepath.IsAbs(s) {
 			return s
@@ -79,6 +84,17 @@ func compileCollection(file, storage string) ([]Game, error) {
 			}
 		}
 		g := Game{Minimum: r.Minimum, SourceURL: r.SourceURL, Alias: r.Alias, Name: r.Name, Rules: r.Rules, Requirements: r.Requirements, Cover: imageURI(art, mime), Teams: r.Teams, MinPerTeam: r.MinPerTeam, MaxPerTeam: r.MaxPerTeam, Packages: map[string]Package{}}
+		if r.Poster != "" {
+			data, err := os.ReadFile(path(r.Poster))
+			if err != nil {
+				return nil, err
+			}
+			mime := artworkType(data)
+			if len(data) > maxArtwork || mime == "" || mime == "image/svg+xml" {
+				return nil, fmt.Errorf("Poster muss PNG, JPEG oder WebP bis 2 MiB sein")
+			}
+			g.Poster = imageURI(data, mime)
+		}
 		var shared *Package
 		if r.Common != "" {
 			p, e := pack(os.DirFS(path(r.Common)), "", storage)
