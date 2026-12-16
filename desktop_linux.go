@@ -1,0 +1,75 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+)
+
+// Load the system WebKit at runtime so headless use stays dependency-free.
+func desktopWindow(ctx context.Context, title, address string) error {
+	lib, err := purego.Dlopen("libwebkit2gtk-4.1.so.0", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+	if err != nil {
+		return err
+	}
+	var initGTK func(uintptr, uintptr) int32
+	var windowNew func(int32) uintptr
+	var setTitle func(uintptr, string)
+	var setSize func(uintptr, int32, int32)
+	var loaderNew func() uintptr
+	var loaderWrite func(uintptr, unsafe.Pointer, uintptr, uintptr) int32
+	var loaderClose func(uintptr, uintptr) int32
+	var pixbuf func(uintptr) uintptr
+	var setIcon func(uintptr, uintptr)
+	var unref func(uintptr)
+	var createView func() uintptr
+	var add func(uintptr, uintptr)
+	var connect func(uintptr, string, uintptr, uintptr, uintptr, int32) uintptr
+	var load func(uintptr, string)
+	var show func(uintptr)
+	var run, quit func()
+	var idle func(uintptr, uintptr) uint32
+	for name, target := range map[string]any{
+		"gdk_pixbuf_loader_new":        &loaderNew,
+		"gdk_pixbuf_loader_write":      &loaderWrite,
+		"gdk_pixbuf_loader_close":      &loaderClose,
+		"gdk_pixbuf_loader_get_pixbuf": &pixbuf,
+		"gtk_window_set_icon":          &setIcon,
+		"g_object_unref":               &unref,
+		"gtk_init_check":               &initGTK, "gtk_window_new": &windowNew, "gtk_window_set_title": &setTitle,
+		"gtk_window_set_default_size": &setSize, "webkit_web_view_new": &createView,
+		"gtk_container_add": &add, "g_signal_connect_data": &connect, "webkit_web_view_load_uri": &load,
+		"gtk_widget_show_all": &show, "gtk_main": &run, "gtk_main_quit": &quit, "g_idle_add": &idle,
+	} {
+		purego.RegisterLibFunc(target, lib, name)
+	}
+	if initGTK(0, 0) == 0 {
+		return errors.New("Keine grafische Sitzung")
+	}
+	window := windowNew(0)
+	setTitle(window, title)
+	setSize(window, 1220, 800)
+	if icon, err := assets.ReadFile("ui/mark.svg"); err == nil && len(icon) > 0 {
+		loader := loaderNew()
+		loaderWrite(loader, unsafe.Pointer(&icon[0]), uintptr(len(icon)), 0)
+		runtime.KeepAlive(icon)
+		if loaderClose(loader, 0) != 0 {
+			setIcon(window, pixbuf(loader))
+		}
+		unref(loader)
+	}
+	view := createView()
+	add(window, view)
+	connect(window, "destroy", purego.NewCallback(func(_ uintptr, _ uintptr) { quit() }), 0, 0, 0)
+	load(view, address)
+	show(window)
+	stop := context.AfterFunc(ctx, func() {
+		idle(purego.NewCallback(func(_ uintptr) int32 { quit(); return 0 }), 0)
+	})
+	defer stop()
+	run()
+	return nil
+}

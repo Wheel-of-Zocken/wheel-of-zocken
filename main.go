@@ -35,6 +35,8 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	desktop      context.Context
+	projector    projector
 	internet     *preshare
 	hardware     atomic.Pointer[Hardware]
 	mu           sync.Mutex
@@ -65,6 +67,7 @@ func (a *App) hostEvent() error {
 }
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
+	a.desktopRoutes(mux)
 	mux.HandleFunc("POST /preshare", func(w http.ResponseWriter, r *http.Request) { a.internet.handle(a, w, r) })
 	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { respond(w, true, nil); go a.stop() })
 	mux.HandleFunc("GET /{$}", page)
@@ -222,6 +225,7 @@ func (a *App) local() http.Handler {
 	return mux
 }
 func main() {
+	runtime.LockOSThread()
 	if e := run(); e != nil {
 		log.Fatal(e)
 	}
@@ -241,12 +245,17 @@ func run() error {
 	storage := flag.String("storage", "", "Verzeichnis für verschlüsselte Blöcke")
 	local := flag.String("local", "127.0.0.1:0", "Lokale Oberfläche")
 	host := flag.Bool("controller", false, "Controller starten")
-	headless := flag.Bool("no-browser", false, "Browser nicht öffnen")
+	headless := flag.Bool("no-browser", false, "Ohne Fenster starten")
+	web := flag.Bool("browser", false, "Im Standardbrowser öffnen")
+	stage := flag.Bool("projector", false, "Nur die öffentliche Bühne öffnen")
 	recipe := flag.String("import", "", "Spielbeschreibung (JSON) importieren, dann beenden")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return nil
+	}
+	if *stage {
+		return desktopWindow(context.Background(), windowTitle+" · Beamer", stageURL)
 	}
 	if *storage == "" {
 		*storage = filepath.Join(*dir, "blocks")
@@ -296,9 +305,7 @@ func run() error {
 	}
 	address := "http://" + ln.Addr().String()
 	fmt.Println("Wheel of Zocken ·", address)
-	if !*headless {
-		_ = browser(address)
-	}
+
 	syncCtx, cancelSync := context.WithCancel(context.Background())
 	var syncing sync.WaitGroup
 	syncing.Go(func() { c.syncLoop(syncCtx) })
@@ -315,8 +322,27 @@ func run() error {
 		case <-stopped:
 		}
 	}()
+	if !*headless && !*web {
+		a.desktop = ctx
+	}
 	server.Handler = guard(a.local(), strings.TrimPrefix(address, "http://"))
-	e = server.Serve(ln)
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(ln); cleanup() }()
+	if a.desktop != nil {
+		if err := desktopWindow(ctx, windowTitle, address+"?desktop=1"); err == nil {
+			a.stop()
+		} else {
+			log.Printf("Desktop nicht verfügbar (%v), öffne Browser", err)
+			*web = true
+		}
+	}
+	if *web && !*headless {
+		if err := browser(address); err != nil {
+			a.stop()
+			return err
+		}
+	}
+	e = <-served
 	if errors.Is(e, http.ErrServerClosed) {
 		<-stopped
 		return nil

@@ -1,6 +1,6 @@
 # Wheel of Zocken
 
-Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv, Team-Auslosung und eigener Beameransicht. Die Oberfläche läuft im Standardbrowser. Der lokale Client übernimmt Discovery, Downloads, Entpacken und Spielstart.
+Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv, Team-Auslosung und eigener Beameransicht. **fun & games** – das farbenfrohe Disco-Club-Design begleitet euch von der Lobby bis zur Siegerehrung. Die App startet in einem eigenen Desktopfenster. Der lokale Client übernimmt Discovery, Downloads, Entpacken und Spielstart.
 
 ## In fünf Minuten zur ersten Runde
 
@@ -9,6 +9,12 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 3. Eine Person klickt **Controller starten**. In der privaten **Regie** wählt sie eine eigene PC-Sammlung oder die nativen Beispielspiele. **Sammlung vorbereiten** packt die Dateien vor dem ersten Beitritt. Unter **Live → Beamer öffnen** lässt sich das Bühnenfenster auf einen zweiten Bildschirm ziehen. Dort erscheinen nur öffentlich freigegebene Informationen.
 4. Alle Spieler starten ihren eigenen Client. Er sucht im Hintergrund nach LAN-Events. Bei einem Treffer genügt der Spielername und **Beitreten**. Der Moderator kann selbst beitreten. Die Demos benötigen mindestens zwei Spieler.
 5. Die Regie wählt das Punktesystem, dreht das Rad und erklärt nach der Enthüllung die Regeln. Über **Countdown starten** beginnt die Taktikpause. Die Spieler öffnen **Spiel starten** für das Training. Nach Ablauf startet die Regie das Match, trägt den Sieger ein und kündigt die nächste Runde an.
+
+### Desktop und Beamer
+
+Das Hauptfenster verwendet WebView2 unter Windows, WebKit unter macOS und WebKitGTK 4.1 unter Linux. Wenn die benötigte Laufzeit fehlt, öffnet der Client den Standardbrowser. Die App installiert keine Systempakete. Mit `-browser` öffnest du die Browseransicht direkt. Mit `-no-browser` läuft der Client ohne Fenster.
+
+**Beamer öffnen** zeigt die öffentliche Ansicht in einem eigenen Fenster. Du kannst es unabhängig von der Regie verschieben, maximieren, schließen und erneut öffnen. Wenn du das Hauptfenster schließt, enden auch der lokale Controller, das Beamerfenster und die Übertragungen. Im Browsermodus verwendest du dazu **Client beenden**.
 
 ### Vor der Party über das Internet laden
 
@@ -92,6 +98,6 @@ go vet -tags noassets ./...
 go run -tags noassets . -controller
 ```
 
-GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Nach dem Merge liegen die sechs Downloads als Snapshot-Artefakte mit kurzem Git-Hash im zugehörigen Workflow-Lauf auf main. Dateiname und `-version` verwenden denselben kurzen Hash. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Zum lokalen Paketbau unter Linux/macOS dient z. B. `scripts/package.sh windows amd64`.
+GitHub Actions testet auf Windows, macOS und Linux und baut portable ZIPs für x64 und ARM64. Nach dem Merge liegen die sechs Downloads als Snapshot-Artefakte mit kurzem Git-Hash im zugehörigen Workflow-Lauf auf main. Dateiname und `-version` verwenden denselben kurzen Hash. Die CI-Konfiguration liegt unter `.github/workflows/ci.yml`. Zum lokalen Paketbau unter Linux/macOS dient z. B. `scripts/package.sh windows amd64`. Die macOS-Pakete werden auf macOS mit CGO und dem Apple SDK gebaut und lokal signiert (Ad-hoc-Signatur).
 
 Der Anwendungscode und die integrierten Demos stehen unter der MIT-Lizenz. Für separat heruntergeladene Spiele gelten die mitgelieferten Projektlizenzen.

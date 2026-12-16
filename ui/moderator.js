@@ -294,7 +294,7 @@ document.addEventListener("change", (e) => {
   if (el.dataset.seat)
     safe(() => act("seat", { ID: el.dataset.seat, Team: Number(el.value) }));
 });
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.id === "prepareCollection") {
@@ -306,14 +306,14 @@ document.addEventListener("click", (e) => {
     }
     if (
       local.Desk.Games?.length &&
-      !confirm("Sammlung dieser leeren Lobby ersetzen?")
+      !(await ask("Sammlung dieser leeren Lobby ersetzen?"))
     )
       return;
     safe(() => request("/collection", { Mode: mode, Path: path }));
   }
   if (b.dataset.score) {
     const p = v.Players.find((x) => x.ID === b.dataset.score),
-      value = prompt("Gesamtpunkte für " + p.Name, p.Points);
+      value = await ask("Gesamtpunkte für " + p.Name, p.Points);
     if (value === null) return;
     if (!/^-?\d+$/.test(value)) {
       note("Bitte eine ganze Punktzahl eingeben.");

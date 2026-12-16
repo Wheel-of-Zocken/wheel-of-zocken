@@ -1,5 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const desktop = new URLSearchParams(location.search).has("desktop");
 const stage = location.pathname === "/stage";
 document.body.classList.toggle("stage", stage);
 const esc = (value) =>
@@ -142,7 +143,8 @@ function render() {
     previous = display;
   }
   showDesk(v);
-  $("internet").hidden = stage || (local.Host && tab !== "desk") || (!local.Host && tab !== "live");
+  $("internet").hidden =
+    stage || (local.Host && tab !== "desk") || (!local.Host && tab !== "live");
   $("makeOffer").hidden = !local.Host;
   $("nav").hidden = !v || stage;
   $("live").hidden = tab !== "live" && !stage;
@@ -167,7 +169,8 @@ function render() {
         games.length > 0 &&
         !local.Desk?.Preparing));
   $("below").hidden = !join;
-  $("hostBox").hidden = !!v;
+  document.body.classList.toggle("welcome", !v && !stage);
+  $("hostBtn").hidden = !!v || stage;
   $("session").hidden = !v;
   if (local.Host && join) {
     $("discovered").hidden = true;
@@ -177,10 +180,14 @@ function render() {
   }
   if (!v) {
     wheelLabels = [
-      "VICIOUS-RABBIT",
-      "VELVET-VIPER",
-      "WHEEL OF ZOCKEN",
-      "LAN PARTY",
+      "Magic Mango",
+      "Party Cat",
+      "Funky Fox",
+      "Pizza Boss",
+      "Turbo Tofu",
+      "Ninja Kiwi",
+      "Disco Duck",
+      "Pixel Panda",
     ];
     return;
   }
@@ -302,9 +309,12 @@ function render() {
     controls +=
       "<p>LAN-Adresse <b>" +
       esc(local.LAN) +
-      '</b></p><a class="button" target="woz-projector" rel="noopener" href="http://' +
-      esc(local.LAN) +
-      '/stage">Beamer öffnen ↗</a>';
+      "</b></p>" +
+      (desktop
+        ? '<button data-projector="1">Beamer öffnen ↗</button>'
+        : '<a class="button" target="woz-projector" rel="noopener" href="http://' +
+          esc(local.LAN) +
+          '/stage">Beamer öffnen ↗</a>');
   }
   $("leftLabel").textContent = stage
     ? "BÜHNE / SPIEL"
@@ -475,11 +485,11 @@ function render() {
 function wheel() {
   if (!$("wheel")) return;
   const ctx = $("wheel").getContext("2d"),
-    names = wheelLabels.length ? wheelLabels : ["WHEEL OF ZOCKEN"],
+    names = wheelLabels.length ? wheelLabels : Array(8).fill("✦"),
     n = names.length,
     tau = 2 * Math.PI;
   const i = names.indexOf(v?.Selected),
-    end = i < 0 ? 0 : tau * 6 - ((i + 0.5) * tau) / n;
+    end = i < 0 ? Math.PI / n : tau * 6 - ((i + 0.5) * tau) / n;
   let progress = 1;
   if (v?.Phase === "spin")
     progress = Math.min(
@@ -501,14 +511,14 @@ function wheel() {
       ctx.lineWidth = width;
       ctx.stroke();
     }
-    ring(295, "#88957b", 2);
-    ring(278, "#151a13", 19);
-    for (let j = 0; j < 90; j++) {
-      ctx.save();
-      ctx.rotate((j * tau) / 90);
-      ctx.fillStyle = j % 5 === 0 ? "#b9cb9f" : "#69765e";
-      ctx.fillRect(282, -1, j % 5 === 0 ? 10 : 4, 2);
-      ctx.restore();
+    ring(283, "#231634", 36);
+    ring(283, "#fff5e3", 23);
+    for (let j = 0; j < 32; j++) {
+      ctx.rotate(tau / 32);
+      ctx.beginPath();
+      ctx.arc(283, 0, 5, 0, tau);
+      ctx.fillStyle = j % 2 ? "#ff5539" : "#231634";
+      ctx.fill();
     }
     ctx.rotate(wheelAngle);
     for (let j = 0; j < n; j++) {
@@ -518,34 +528,44 @@ function wheel() {
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, 269, a, b);
       ctx.closePath();
-      ctx.fillStyle = ["#d4fd55", "#353f30", "#819268", "#222b20", "#a6b981"][
-        j % 5
-      ];
+      ctx.fillStyle = ["#e5ff66", "#ffa9d5", "#ff9055", "#fff5e3"][j % 4];
       ctx.fill();
-      ctx.strokeStyle = "#161b14";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#231634";
+      ctx.lineWidth = 4;
       ctx.stroke();
       ctx.save();
-      ctx.rotate((a + b) / 2);
-      ctx.fillStyle = [0, 2, 4].includes(j % 5) ? "#1c2419" : "#d9e3cb";
-      ctx.font = "bold 16px monospace";
-      ctx.textAlign = "right";
-      ctx.fillText(names[j].toUpperCase(), 249, 5, 162);
+      const mid = (a + b) / 2;
+      ctx.rotate(mid);
+      ctx.translate(176, 0);
+      if (Math.sin(mid + wheelAngle) < 0) ctx.rotate(Math.PI);
+      ctx.fillStyle = "#231634";
+      ctx.font = "800 22px DM, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(names[j], 0, 7, 159);
       ctx.restore();
     }
-    ring(237, "#0e160d33", 1);
     ctx.restore();
+    ctx.save();
+    ctx.translate(320, 320);
+    ctx.rotate(-0.2);
     ctx.beginPath();
-    ctx.arc(320, 320, 58, 0, tau);
-    ctx.fillStyle = "#192017";
+    ctx.arc(0, 0, 82, 0, tau);
+    ctx.fillStyle = "#fff5e3";
     ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#8c9a76";
+    ctx.strokeStyle = "#231634";
+    ctx.lineWidth = 7;
     ctx.stroke();
-    ctx.fillStyle = "#d4fd55";
-    ctx.font = "italic 900 48px system-ui";
-    ctx.textAlign = "center";
-    ctx.fillText("W", 317, 337);
+    ctx.lineCap = "round";
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    for (const x of [-27, 27]) {
+      ctx.moveTo(x, -35);
+      ctx.lineTo(x, -9);
+    }
+    ctx.moveTo(-44, 13);
+    ctx.quadraticCurveTo(0, 73, 44, 13);
+    ctx.stroke();
+    ctx.restore();
   }
   if ($("wheel")) requestAnimationFrame(wheel);
 }
@@ -646,15 +666,21 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "scheme")
     safe(() => act("scheme", { Scheme: e.target.value }));
 });
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
+  const link = e.target.closest('a[target="_blank"]');
+  if (desktop && link) {
+    e.preventDefault();
+    return safe(() => request("/external", { URL: link.href }));
+  }
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if (d.projector) return safe(() => request("/projector", {}));
   if (d.tab) {
     tab = d.tab;
     render();
   }
-  if (d.ask && !confirm(d.ask)) return;
+  if (d.ask && !(await ask(d.ask))) return;
   if (d.op)
     safe(() =>
       act(
@@ -669,18 +695,18 @@ document.addEventListener("click", (e) => {
   if (d.team) safe(() => act("win", { Team: Number(d.team) }));
   if (d.launch) safe(() => request("/launch", { Alias: d.launch }));
   if (d.rename) {
-    const name = prompt("Neuer Spielername");
+    const name = await ask("Neuer Spielername", "");
     if (name) safe(() => act("rename", { ID: d.rename, Name: name }));
   }
 });
 $("quit").hidden = stage;
 $("quit").onclick = async () => {
   if (
-    !confirm(
+    !(await ask(
       local.Host
         ? "Controller beenden? Der Eventstand wird beim nächsten Start fortgesetzt."
         : "Client beenden?",
-    )
+    ))
   )
     return;
   await request("/quit", {});
@@ -690,6 +716,34 @@ $("quit").onclick = async () => {
     }),
   );
 };
+// WKWebView does not supply JavaScript prompt panels by default.
+function ask(message, value) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.innerHTML =
+      '<form method="dialog"><h3></h3><input><div class="actions"><button value="ok" class="primary">OK</button><button value="cancel">Abbrechen</button></div></form>';
+    dialog.querySelector("h3").textContent = message;
+    const input = dialog.querySelector("input");
+    input.hidden = value === undefined;
+    input.value = value ?? "";
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(
+        dialog.returnValue === "ok"
+          ? input.hidden
+            ? true
+            : input.value
+          : null,
+      );
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    if (!input.hidden) input.select();
+  });
+}
+document.fonts.ready.then(() => {
+  wheelFrame = "";
+});
 poll();
 wheel();
 if (!stage) {
