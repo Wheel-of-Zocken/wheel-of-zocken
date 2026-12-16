@@ -253,7 +253,11 @@ function showDesk(view) {
         '<button data-edit="settings">Spielregeln speichern</button>',
     );
   } else changed("gameEditor", "<p>Bereite zuerst eine Sammlung vor.</p>");
-  $("hostStatus").textContent = desk.MatchStatus || "";
+  $("hostStatus").innerHTML = launchStatus(
+    desk.MatchProgress,
+    desk.MatchStatus,
+  );
+  $("hostLog").hidden = !desk.MatchStatus;
   changed(
     "hostEditor",
     desk.Managed
@@ -392,13 +396,11 @@ function updateFreePlay() {
       }
     }
     if (same || pause) {
-      html +=
-        '<div role="status">' +
-        [state.ServerStatus, state.ClientStatus]
-          .filter(Boolean)
-          .map((s) => "<p>" + esc(s) + "</p>")
-          .join("") +
-        "</div>";
+      html += '<div class="sessionStatus"></div>';
+      if (state.ServerStatus)
+        html += '<button data-log="server">Serverprotokoll</button>';
+      if (state.ClientStatus)
+        html += '<button data-log="client">Spielprotokoll</button>';
       if (same && state.Ready && !state.Client)
         html += button("join", "Server beitreten ↗", true);
       if (busy)
@@ -410,6 +412,16 @@ function updateFreePlay() {
     if (panel.dataset.html !== html) {
       panel.innerHTML = html;
       panel.dataset.html = html;
+    }
+    const status = panel.querySelector(".sessionStatus");
+    if (status) {
+      const current =
+        launchStatus(state.ServerProgress, state.ServerStatus) +
+        launchStatus(state.ClientProgress, state.ClientStatus);
+      if (status.dataset.value !== current) {
+        status.innerHTML = current;
+        status.dataset.value = current;
+      }
     }
   });
 }
@@ -466,3 +478,87 @@ document.addEventListener("click", async (e) => {
     b.disabled = false;
   }
 });
+
+function launchStatus(progress, status) {
+  if (
+    !progress ||
+    progress.Step === "Spiel läuft" ||
+    status?.includes("wird beendet")
+  )
+    return status ? "<p>" + esc(status) + "</p>" : "";
+  const { Step, Seconds, File, Done, Total } = progress;
+  const time =
+    Math.floor(Seconds / 60) + ":" + String(Seconds % 60).padStart(2, "0");
+  return (
+    '<div class="launchStatus"><strong>' +
+    esc(Step) +
+    "</strong> · " +
+    time +
+    (Total
+      ? '<progress max="' +
+        Total +
+        '" value="' +
+        Done +
+        '"></progress>' +
+        Math.floor((100 * Done) / Total) +
+        " % · " +
+        formatBytes(Done) +
+        " / " +
+        formatBytes(Total)
+      : "<progress></progress>") +
+    (File ? "<small>" + esc(File) + "</small>" : "") +
+    "</div>"
+  );
+}
+
+let logKind = "",
+  logTimer;
+async function readLaunchLog() {
+  const panel = $("launchLog"),
+    kind = logKind,
+    output = $("logOutput");
+  if (!panel.open) return;
+  try {
+    const text = await request("/launchlog", { Kind: kind });
+    if (!panel.open || logKind !== kind) return;
+    const follow =
+      output.scrollHeight - output.scrollTop - output.clientHeight < 24;
+    if (output.textContent !== text) {
+      output.textContent = text;
+      if (follow) output.scrollTop = output.scrollHeight;
+    }
+    const progress =
+      kind === "match"
+        ? local.Desk?.MatchProgress
+        : kind === "server"
+          ? local.Free?.ServerProgress
+          : local.Free?.ClientProgress;
+    $("logStep").innerHTML = launchStatus(progress, "");
+    $("logFolder").hidden =
+      kind === "client" ||
+      !(kind === "server"
+        ? local.Free?.ServerLog
+        : local.Desk?.Server?.ReadyLog);
+  } catch (err) {
+    output.textContent = err.message;
+  }
+  if (panel.open && logKind === kind)
+    logTimer = setTimeout(readLaunchLog, 1000);
+}
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-log]");
+  if (!button || stage) return;
+  logKind = button.dataset.log;
+  $("logTitle").textContent = button.textContent;
+  $("logStep").textContent = "";
+  $("logOutput").textContent = "Protokoll wird geladen …";
+  $("logFolder").hidden = true;
+  $("launchLog").showModal();
+  readLaunchLog();
+});
+document.getElementById("launchLog").addEventListener("close", () => {
+  clearTimeout(logTimer);
+  logKind = "";
+});
+document.getElementById("logFolder").onclick = () =>
+  safe(() => request("/launchlog", { Kind: logKind, Folder: true }));

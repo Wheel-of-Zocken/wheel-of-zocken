@@ -40,3 +40,5 @@ Use **Bibliothek → Spiel hinzufügen** for individual games. To import several
 - Each argument is one string, or one line in the UI. Zockrad passes arguments directly without shell evaluation. Joining adds `JoinArgs` with `{host}`, `{port}` or `{address}` (host and port). Server arguments can also use `{choice}` from the configured list.
 - A server requires an entry and port. Use `tcp` or `udp`. With a readiness log, all markers must appear within 120 seconds. Omit both log fields to check only that the process stays alive for half a second.
 - Reference an earlier alias with `Base` to reuse its encrypted game files, artwork, requirements and team sizes. Variants have separate installations. Supply each variant's complete profile and any server directory again.
+
+During startup, **Serverprotokoll** shows preparation stages and the last 32 KiB of the configured readiness log. **Logordner öffnen** opens its directory. The projector and other players do not receive these diagnostics.

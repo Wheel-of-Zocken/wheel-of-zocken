@@ -211,7 +211,10 @@
           <article>
             <h2>Matchserver</h2>
             <div id="hostEditor"></div>
-            <p id="hostStatus" role="status"></p>
+            <div id="hostStatus" role="status"></div>
+            <button id="hostLog" data-log="match" hidden>
+              Serverprotokoll
+            </button>
             <div id="serverEditor"></div>
           </article>
         </div>
@@ -262,6 +265,15 @@
       </details>
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
+    <dialog id="launchLog" aria-labelledby="logTitle">
+      <form method="dialog">
+        <h2 id="logTitle">Startprotokoll</h2>
+        <button>Schließen</button>
+      </form>
+      <div id="logStep"></div>
+      <pre id="logOutput" tabindex="0"></pre>
+      <button id="logFolder" hidden>Logordner öffnen ↗</button>
+    </dialog>
     <dialog id="lanPanel" aria-labelledby="lanTitle">
       <div class="lanTop">
         <span class="sectionLabel">EASYTIER / PRIVAT</span

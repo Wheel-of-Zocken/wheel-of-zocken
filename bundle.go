@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 
 	"crypto/aes"
 	"crypto/cipher"
@@ -168,9 +169,11 @@ func pack(src fs.FS, entry, storage string) (Package, error) {
 	}
 	return p, nil
 }
-func validID(s string) bool                         { _, e := hex.DecodeString(s); return len(s) == 64 && e == nil }
-func install(p Package, cache, target string) error { return installWithExtra(p, cache, target, nil) }
-func installWithExtra(p Package, cache, target string, extra *Package) error {
+func validID(s string) bool { _, e := hex.DecodeString(s); return len(s) == 64 && e == nil }
+func install(p Package, cache, target string) error {
+	return installWithExtra(context.Background(), nil, p, cache, target, nil)
+}
+func installWithExtra(ctx context.Context, trace *launchTrace, p Package, cache, target string, extra *Package) error {
 	if !fs.ValidPath(p.Entry) || !filepath.IsLocal(filepath.FromSlash(p.Entry)) {
 		return fmt.Errorf("Ungültige Startdatei")
 	}
@@ -180,25 +183,25 @@ func installWithExtra(p Package, cache, target string, extra *Package) error {
 	}
 	defer os.RemoveAll(dir)
 	if p.Shared != nil {
-		if e = extract(*p.Shared, cache, dir); e != nil {
+		if e = extract(ctx, trace, "Basisdateien", *p.Shared, cache, dir); e != nil {
 			return e
 		}
 	}
 	if len(p.Chunks) > 0 {
-		if e = extract(p, cache, dir); e != nil {
+		if e = extract(ctx, trace, "Plattformdateien", p, cache, dir); e != nil {
 			return e
 		}
 	}
 	if p.Runtime != nil {
-		if e = extract(*p.Runtime, cache, dir); e != nil {
+		if e = extract(ctx, trace, "Laufzeitarchiv", *p.Runtime, cache, dir); e != nil {
 			return e
 		}
-		if e = expandRuntime(dir, p.Runner); e != nil {
+		if e = expandRuntimeContext(ctx, trace, dir, p.Runner); e != nil {
 			return e
 		}
 	}
 	if extra != nil {
-		if err := extract(*extra, cache, dir); err != nil {
+		if err := extract(ctx, trace, "Serverzusätze", *extra, cache, dir); err != nil {
 			return err
 		}
 	}
@@ -208,7 +211,7 @@ func installWithExtra(p Package, cache, target string, extra *Package) error {
 	}
 	return os.Rename(dir, target)
 }
-func extract(p Package, cache, dir string) error {
+func extract(ctx context.Context, trace *launchTrace, label string, p Package, cache, dir string) error {
 	reader, e := newBlockReader(p, cache)
 	if e != nil {
 		return e
@@ -217,7 +220,15 @@ func extract(p Package, cache, dir string) error {
 	if e != nil {
 		return e
 	}
+	trace.step(label + " entschlüsseln und entpacken")
+	meter := unpackProgress{ctx: ctx, trace: trace}
 	for _, f := range z.File {
+		meter.total += int64(f.UncompressedSize64)
+	}
+	for _, f := range z.File {
+		if err := meter.advance(0, f.Name); err != nil {
+			return err
+		}
 		rel := filepath.FromSlash(f.Name)
 		if !fs.ValidPath(f.Name) || !filepath.IsLocal(rel) || strings.Contains(f.Name, "\\") || !f.Mode().IsRegular() {
 			return fmt.Errorf("Ungültiger Archivpfad")
@@ -236,7 +247,11 @@ func extract(p Package, cache, dir string) error {
 			if e != nil {
 				return e
 			}
-			_, e = io.Copy(w, r)
+			var dst io.Writer = w
+			if trace != nil {
+				dst = io.MultiWriter(w, &meter)
+			}
+			_, e = io.Copy(dst, r)
 			ce := w.Close()
 			if e != nil {
 				return e

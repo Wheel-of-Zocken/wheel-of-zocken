@@ -53,7 +53,13 @@ async function check(browser) {
     }
     view.Now = Date.now();
     return route.fulfill({
-      json: { "/local": state, "/event": view, "/library": library }[p] || {},
+      json:
+        {
+          "/local": state,
+          "/event": view,
+          "/library": library,
+          "/launchlog": "Starting <test>",
+        }[p] || {},
     });
   });
   await page.goto("http://desktop.test/?desktop=1");
@@ -71,6 +77,24 @@ async function check(browser) {
   assert.match(await page.innerText("#library"), /Secret game/);
   await page.click(".pending");
   await page.waitForSelector("#library [data-free=server]");
+  state.Free = {
+    Key: "catalog:neon-fox",
+    Server: true,
+    ServerStatus: "Start",
+    ServerProgress: {
+      Step: "Entpacken",
+      Seconds: 64,
+      Done: 42,
+      Total: 100,
+      File: "data/path.bin",
+    },
+  };
+  await page.waitForSelector("#library .launchStatus progress");
+  assert.match(await page.innerText("#library .launchStatus"), /42 %/);
+  await page.click("#library [data-log=server]");
+  await page.getByText("Starting <test>", { exact: true }).waitFor();
+  await page.click("#launchLog button:first-of-type");
+  delete state.Free;
   await page.click("#eventBtn");
   assert(await page.isVisible("#desk"));
   state.Host = false;

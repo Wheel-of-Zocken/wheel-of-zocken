@@ -117,6 +117,9 @@ func runtimeFiles(runner string) ([]component, string) {
 	return nil, ""
 }
 func expandRuntime(dir, runner string) error {
+	return expandRuntimeContext(context.Background(), nil, dir, runner)
+}
+func expandRuntimeContext(ctx context.Context, trace *launchTrace, dir, runner string) error {
 	parts, entry := runtimeFiles(runner)
 	if parts == nil {
 		return nil
@@ -135,10 +138,12 @@ func expandRuntime(dir, runner string) error {
 	defer os.RemoveAll(temp)
 	for _, part := range parts {
 		file := filepath.Join(base, part.file)
+		trace.step(runner + " · " + part.file + " prüfen")
 		if e = part.verify(file); e != nil {
 			return e
 		}
-		if out, err := exec.Command("tar", "-xf", file, "-C", temp).CombinedOutput(); err != nil {
+		trace.step(runner + " · " + part.file + " entpacken")
+		if out, err := exec.CommandContext(ctx, "tar", "-xf", file, "-C", temp).CombinedOutput(); err != nil {
 			return fmt.Errorf("Laufzeit entpacken: %w %.250s", err, out)
 		}
 	}

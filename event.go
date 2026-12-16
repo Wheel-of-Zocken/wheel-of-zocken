@@ -58,6 +58,7 @@ type Event struct {
 type Host struct {
 	match            *matchServer
 	matchError       string
+	matchTrace       *launchTrace
 	overlay          *overlay
 	catalog          []Game
 	preparing        bool

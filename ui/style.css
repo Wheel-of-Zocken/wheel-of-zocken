@@ -1632,3 +1632,42 @@ select {
 .hardware li {
   margin-block: 5px;
 }
+
+.launchStatus {
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.launchStatus progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 8px 0;
+  accent-color: var(--lime);
+}
+.launchStatus small {
+  display: block;
+  opacity: 0.8;
+  margin-top: 4px;
+}
+#launchLog {
+  width: 760px;
+  max-width: 92vw;
+}
+#launchLog form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#logOutput {
+  height: min(45vh, 420px);
+  overflow: auto;
+  padding: 16px;
+  background: #12131c;
+  color: #e4e6f4;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 monospace;
+}

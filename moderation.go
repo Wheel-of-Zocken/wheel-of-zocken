@@ -13,13 +13,14 @@ type GameSettings struct {
 	Teams, MinPerTeam, MaxPerTeam int
 }
 type Desk struct {
-	Catalog     []catalogItem
-	Managed     bool
-	Server      *ServerProfile
-	MatchStatus string
-	Games       []GameSettings
-	Preparing   bool
-	Error       string
+	Catalog       []catalogItem
+	Managed       bool
+	Server        *ServerProfile
+	MatchStatus   string
+	MatchProgress *launchProgress
+	Games         []GameSettings
+	Preparing     bool
+	Error         string
 }
 
 func (h *Host) desk() Desk {
@@ -31,6 +32,9 @@ func (h *Host) desk() Desk {
 	if h.match != nil {
 		d.MatchStatus = h.match.status
 		d.Managed = true
+		if !h.match.ready {
+			d.MatchProgress = h.matchTrace.snapshot()
+		}
 	}
 	for _, g := range h.E.Games {
 		d.Games = append(d.Games, GameSettings{g.Alias, g.Name, g.Rules, g.Teams, g.MinPerTeam, g.MaxPerTeam})

@@ -44,6 +44,7 @@ func (h *Host) matchAction(op, choice string) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &matchServer{alias: g.Alias, choice: choice, status: "Serverdateien werden vorbereitet …", cancel: cancel, done: make(chan struct{}), address: g.localPackage().server().address()}
+	h.matchTrace = newTrace("Matchserver · " + g.Name)
 	h.match = m
 	h.matchError = ""
 	go h.runMatch(ctx, m, *g)
@@ -66,20 +67,21 @@ func (h *Host) runMatch(ctx context.Context, m *matchServer, g Game) {
 		if err != nil && ctx.Err() == nil {
 			h.matchError = err.Error()
 		}
+		h.matchTrace.finish(err, ctx)
 		m.cancel()
 		h.match = nil
 		close(m.done)
 		h.mu.Unlock()
 	}()
 	var dir string
-	dir, err = serverFiles(h.dir, h.storage, g)
+	dir, err = serverFiles(ctx, h.matchTrace, h.dir, h.storage, g)
 	if err != nil || ctx.Err() != nil {
 		return
 	}
 	h.mu.Lock()
 	m.status = "Starte " + g.Name + " · " + m.choice
 	h.mu.Unlock()
-	err = runServer(ctx, dir, g.localPackage(), m.choice, func() {
+	err = runServer(ctx, h.matchTrace, dir, g.localPackage(), m.choice, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if ctx.Err() == nil {
@@ -89,7 +91,7 @@ func (h *Host) runMatch(ctx context.Context, m *matchServer, g Game) {
 	})
 }
 
-func serverFiles(home, store string, g Game) (string, error) {
+func serverFiles(ctx context.Context, trace *launchTrace, home, store string, g Game) (string, error) {
 	p := g.localPackage()
 	if err := p.server().validate(); err != nil {
 		return "", err
@@ -108,13 +110,14 @@ func serverFiles(home, store string, g Game) (string, error) {
 	}
 	target := filepath.Join(base, hash(b))
 	if s, e := os.Stat(target); e == nil && s.IsDir() {
+		trace.step("Vorhandene Serverdateien verwenden")
 		return target, nil
 	}
 	p.Entry = p.server().Entry
-	return target, installWithExtra(p, store, target, g.Mods)
+	return target, installWithExtra(ctx, trace, p, store, target, g.Mods)
 }
 
-func runServer(ctx context.Context, dir string, p Package, choice string, ready func()) error {
+func runServer(ctx context.Context, trace *launchTrace, dir string, p Package, choice string, ready func()) error {
 	s := p.server()
 	if !s.allows(choice) {
 		return errors.New("Ungültiges Serverprofil oder ungültige Auswahl")
@@ -133,6 +136,7 @@ func runServer(ctx context.Context, dir string, p Package, choice string, ready 
 	p.Entry = s.Entry
 	p.Profile = nil
 	args := expandArgs(s.Args, lanAddress(), s.port(), choice)
+	trace.step("Starte " + s.Entry + " · " + choice)
 	cmd, err := gameCommand(dir, filepath.Join(dir, filepath.FromSlash(s.Entry)), p, "", args...)
 	if err != nil {
 		return err
@@ -165,6 +169,10 @@ func runServer(ctx context.Context, dir string, p Package, choice string, ready 
 	if err = cmd.Start(); err != nil {
 		return err
 	}
+	if s.ReadyLog != "" {
+		trace.serverLog(dir, s.ReadyLog)
+		trace.step("Warte auf Bereitschaft · " + s.ReadyLog)
+	}
 	ended := make(chan error, 1)
 	go func() { ended <- cmd.Wait() }()
 	tick := time.NewTicker(500 * time.Millisecond)
@@ -187,6 +195,7 @@ func runServer(ctx context.Context, dir string, p Package, choice string, ready 
 			if s.ReadyLog == "" {
 				tick.Stop()
 				limit.Stop()
+				trace.step("Server bereit · " + s.address())
 				ready()
 				continue
 			}
@@ -211,6 +220,7 @@ func runServer(ctx context.Context, dir string, p Package, choice string, ready 
 			if err == nil && !slices.ContainsFunc(markers, func(marker string) bool { return !bytes.Contains(data, []byte(marker)) }) {
 				tick.Stop()
 				limit.Stop()
+				trace.step("Server bereit · " + s.address())
 				ready()
 			}
 		}

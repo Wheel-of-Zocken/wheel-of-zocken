@@ -75,6 +75,7 @@ func (a *App) local() http.Handler {
 	mux.HandleFunc("POST /distribution", a.nodeHandler)
 	mux.HandleFunc("POST /matchserver", a.matchHandler)
 	mux.HandleFunc("POST /freeplay", a.freeHandler)
+	mux.HandleFunc("POST /launchlog", a.launchLog)
 	mux.HandleFunc("POST /overlay", a.overlayHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)
 	mux.HandleFunc("POST /library/art/{id}", a.client.uploadArt)

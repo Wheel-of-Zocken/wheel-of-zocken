@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -48,13 +49,48 @@ exec sleep 20
 	r := Recipe{Alias: "fixture", Name: "Fixture", Rules: "Play", Requirements: "64-bit", Cover: "cover.png", Teams: 2, MinPerTeam: 1, MaxPerTeam: 2, Platforms: map[string]Source{runtime.GOOS: {Directory: "client", Entry: "play"}}, ServerDirectory: "extra", Profile: &LaunchProfile{Server: s}}
 	games, err := compileRecipes([]Recipe{r}, dir, store)
 	must(t, err)
-	target, err := serverFiles(dir, store, games[0])
+	trace := newTrace("Test")
+	target, err := serverFiles(context.Background(), trace, dir, store, games[0])
 	must(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	ready := false
-	must(t, runServer(ctx, target, games[0].localPackage(), "first choice", func() { ready = true; cancel() }))
+	must(t, runServer(ctx, trace, target, games[0].localPackage(), "first choice", func() { ready = true; cancel() }))
+	text, err := trace.details(false)
+	must(t, err)
+	if !strings.Contains(text, "first choice") || !strings.Contains(text, "Serverzusätze") || !strings.Contains(text, "Server bereit") {
+		t.Fatal(text)
+	}
 	if !ready {
 		t.Fatal("packaged server never became ready")
+	}
+}
+
+func TestLaunchProgressAndCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	trace := newTrace("test")
+	meter := unpackProgress{ctx: ctx, trace: trace, total: 100}
+	must(t, meter.advance(42, "data/archive"))
+	first := trace.snapshot()
+	trace.step("next")
+	if first.Done != 42 || first.Total != 100 || first.File != "data/archive" || trace.snapshot().Done != 0 {
+		t.Fatal("incorrect progress snapshot")
+	}
+	cancel()
+	if _, err := meter.Write([]byte("next")); err != context.Canceled {
+		t.Fatal("ignored cancellation")
+	}
+}
+
+func TestLaunchLogBounded(t *testing.T) {
+	dir := t.TempDir()
+	trace := newTrace("start")
+	must(t, os.WriteFile(filepath.Join(dir, "ready.log"), []byte("discard-me"+strings.Repeat("x", 32768)+"latest"), 0600))
+	trace.serverLog(dir, "ready.log")
+	text, err := trace.details(false)
+	must(t, err)
+	if !strings.HasSuffix(text, "latest") || strings.Contains(text, "discard-me") {
+		t.Fatal("expected only log tail")
 	}
 }

@@ -18,11 +18,14 @@ import (
 type freeView struct {
 	Key, Name, ClientStatus, ServerStatus string
 	Client, Server, Ready                 bool
+	ServerProgress, ClientProgress        *launchProgress
+	ServerLog                             bool
 }
 type freeSession struct {
 	mu sync.Mutex
 	freeView
-	client, server *trial
+	client, server           *trial
+	clientTrace, serverTrace *launchTrace
 }
 type trial struct {
 	cancel context.CancelFunc
@@ -33,7 +36,14 @@ type freeRequest struct{ Op, Alias, ID, Choice string }
 func (r *freeSession) view() freeView {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.freeView
+	v := r.freeView
+	if r.Server && !r.Ready {
+		v.ServerProgress = r.serverTrace.snapshot()
+	}
+	if r.Client {
+		v.ClientProgress = r.clientTrace.snapshot()
+	}
+	return v
 }
 func (r *freeSession) stop() {
 	if r.client != nil {
@@ -135,15 +145,18 @@ func (r *freeSession) start(key, home, storage string, g Game, in freeRequest) e
 		return errors.New("Unbekannte Startaktion")
 	}
 	if !r.Server {
+		r.serverTrace, r.clientTrace = nil, nil
 		r.freeView = freeView{Key: key, Name: g.Name}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &trial{cancel, make(chan struct{})}
 	if in.Op == "server" {
+		r.serverTrace = newTrace("Serverstart · " + g.Name)
 		r.server = t
 		r.Server = true
 		r.ServerStatus = "Serverdateien werden vorbereitet …"
 	} else {
+		r.clientTrace = newTrace("Spielstart · " + g.Name)
 		r.client = t
 		r.Client = true
 		r.ClientStatus = "Spieldateien werden vorbereitet …"
@@ -160,9 +173,13 @@ func (r *freeSession) runTrial(ctx context.Context, t *trial, g Game, dir, stora
 	server := op == "server"
 	if server {
 		var root string
-		root, err = serverFiles(dir, storage, g)
+		trace := r.serverTrace
+		root, err = serverFiles(ctx, trace, dir, storage, g)
 		if err == nil && ctx.Err() == nil {
-			err = runServer(ctx, root, p, choice, func() {
+			r.mu.Lock()
+			r.ServerLog = p.server().ReadyLog != ""
+			r.mu.Unlock()
+			err = runServer(ctx, trace, root, p, choice, func() {
 				r.mu.Lock()
 				defer r.mu.Unlock()
 				if ctx.Err() == nil {
@@ -172,7 +189,7 @@ func (r *freeSession) runTrial(ctx context.Context, t *trial, g Game, dir, stora
 			})
 		}
 	} else {
-		err = trialClient(ctx, dir, storage, p, op == "join", func() {
+		err = trialClient(ctx, r.clientTrace, dir, storage, p, op == "join", func() {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			if ctx.Err() == nil {
@@ -187,18 +204,20 @@ func (r *freeSession) runTrial(ctx context.Context, t *trial, g Game, dir, stora
 		status = err.Error()
 	}
 	if server {
+		r.serverTrace.finish(err, ctx)
 		r.server = nil
 		r.Server = false
 		r.Ready = false
 		r.ServerStatus = status
 	} else {
+		r.clientTrace.finish(err, ctx)
 		r.client = nil
 		r.Client = false
 		r.ClientStatus = status
 	}
 }
 
-func trialClient(ctx context.Context, home, storage string, p Package, join bool, started func()) error {
+func trialClient(ctx context.Context, trace *launchTrace, home, storage string, p Package, join bool, started func()) error {
 	if !fs.ValidPath(p.Entry) || !filepath.IsLocal(filepath.FromSlash(p.Entry)) || strings.Contains(p.Entry, "\\") {
 		return errors.New("Ungültige Startdatei")
 	}
@@ -215,7 +234,7 @@ func trialClient(ctx context.Context, home, storage string, p Package, join bool
 	}
 	dir := filepath.Join(base, hash(b))
 	if _, err = os.Stat(dir); os.IsNotExist(err) {
-		if err = install(p, storage, dir); err != nil {
+		if err = installWithExtra(ctx, trace, p, storage, dir, nil); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -228,6 +247,7 @@ func trialClient(ctx context.Context, home, storage string, p Package, join bool
 	if join {
 		args = p.joinArgs(lanAddress(), p.server().port())
 	}
+	trace.step("Starte " + p.Entry)
 	cmd, err := gameCommand(dir, filepath.Join(dir, filepath.FromSlash(p.Entry)), p, "", args...)
 	if err != nil {
 		return err
@@ -239,6 +259,7 @@ func trialClient(ctx context.Context, home, storage string, p Package, join bool
 	if err = cmd.Start(); err != nil {
 		return err
 	}
+	trace.step("Spiel läuft")
 	started()
 	ended := make(chan error, 1)
 	go func() { ended <- cmd.Wait() }()
