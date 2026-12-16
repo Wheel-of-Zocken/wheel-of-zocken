@@ -161,7 +161,7 @@ go run -tags noassets . -controller
 
 ### Versionen und Downloads
 
-GitHub Actions testet Windows, macOS und Linux. Jeder erfolgreiche Build auf `main` veröffentlicht eine nummerierte Vorschau, z. B. `v0.2.0-alpha.42`. Die zehn neuesten Vorschauen bleiben verfügbar. Pull Requests veröffentlichen nichts. Für eine stabile Ausgabe zuerst die gewünschte neue Versionsnummer in `VERSION` auf main bringen und dann unter **Actions → Build and verify → Run workflow** auf main **Publish VERSION as the stable release** aktivieren. Erst nach der Prüfung der Downloads wird diese Ausgabe als aktuell markiert.
+GitHub Actions testet Windows, macOS und Linux. Jeder erfolgreiche Build auf `main` veröffentlicht eine nummerierte Vorschau, z. B. `v0.0.0-alpha.42`. Die Basis `0.0.0` sperrt stabile Veröffentlichungen. Die zehn neuesten Vorschauen bleiben verfügbar. Pull Requests veröffentlichen nichts. Für eine stabile Ausgabe zuerst die gewünschte neue Versionsnummer in `VERSION` auf main bringen und dann unter **Actions → Build and verify → Run workflow** auf main **Publish VERSION as the stable release** aktivieren. Erst nach der Prüfung der Downloads wird diese Ausgabe als aktuell markiert.
 
 Neben den portablen ZIPs gibt es ein Windows-Setup für das eigene Benutzerkonto, macOS-Disk-Images, DEB- und RPM-Pakete. Jede Ausgabe enthält signierte SHA-256-Prüfsummen. Der öffentliche Schlüssel liegt unter [packaging/zockrad.asc](packaging/zockrad.asc) und hat den Fingerabdruck `86D6 F662 01BE 3709 B922 F764 CA88 2CE7 91A3 4EEE`. Die Signatur des Paketarchivs ist unabhängig von der Betriebssystemsignatur.
 
