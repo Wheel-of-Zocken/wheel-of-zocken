@@ -471,6 +471,20 @@ function render() {
   );
   if (phase === "winner" && !win) return;
   changed(
+    "pool",
+    v.RemainingPoints == null
+      ? ""
+      : "<strong>" +
+          v.RemainingPoints +
+          (v.RemainingPoints === 1 ? " Punkt" : " Punkte") +
+          "</strong> noch pro Spieler zu gewinnen<small>" +
+          scoringNames[v.Scheme] +
+          " · " +
+          v.RemainingRounds +
+          (v.RemainingRounds === 1 ? " offene Runde" : " offene Runden") +
+          "</small>",
+  );
+  changed(
     "scores",
     [...players]
       .sort((a, b) => b.Points - a.Points || a.Name.localeCompare(b.Name))

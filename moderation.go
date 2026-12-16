@@ -83,6 +83,33 @@ func (e *Event) roundValue() int {
 	}
 	return 1
 }
+
+// remainingPool counts each round once per potential winner. A game leaves
+// the draw on reveal, but remains winnable until the result is recorded.
+// Simulate future rounds on a copy so a custom prize only applies once.
+func (e Event) remainingPool() (rounds, points int) {
+	if e.Phase == "finished" {
+		return 0, 0
+	}
+	for _, g := range e.Games {
+		if !e.Seen[g.Alias] {
+			rounds++
+		}
+	}
+	if e.Phase == "winner" {
+		e.Round++
+		e.Prize = 0
+	} else if e.Selected != "" && e.Seen[e.Selected] {
+		rounds++ // includes a manually selected replay
+	}
+	for range rounds {
+		points += e.roundValue()
+		e.Round++
+		e.Prize = 0
+	}
+	return rounds, points
+}
+
 func (e *Event) validTeams(g *Game) error {
 	counts := make([]int, g.Teams)
 	for _, p := range e.Players {

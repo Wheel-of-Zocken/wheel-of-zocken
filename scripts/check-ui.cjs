@@ -14,7 +14,10 @@ async function check(browser) {
   const view = {
     ID: "party",
     Phase: "lobby",
-    Round: 1,
+    Round: 3,
+    Scheme: "rising",
+    RemainingRounds: 1,
+    RemainingPoints: 3,
     Games: [game],
     Players: [],
   };
@@ -40,6 +43,14 @@ async function check(browser) {
     });
   });
   await page.goto("http://desktop.test/?desktop=1");
+  await page.click('[data-tab="players"]');
+  assert.match(await page.innerText("#pool"), /3 Punkte.*pro Spieler/);
+  view.Scheme = "flat";
+  view.RemainingPoints = 1;
+  await page
+    .locator("#pool strong")
+    .getByText("1 Punkt", { exact: true })
+    .waitFor();
   await page.click("#deskTab");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
@@ -68,6 +79,7 @@ async function check(browser) {
   assert.equal(await page.locator(".libTile").count(), 1);
   await page.goto("http://desktop.test/stage");
   await page.waitForSelector("#session");
+  assert.match(await page.innerText("#pool"), /1 Punkt pro Sieg/);
   assert(!(await page.isVisible("#workspace")));
   assert(!(await page.isVisible("#desk")));
   assert.deepEqual(errors, []);

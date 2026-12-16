@@ -68,6 +68,8 @@ Die Option **Virtuelles LAN** ist für Freunde gedacht, die von außerhalb mitsp
 
 Unter **Live** kann die Regie den Countdown pausieren, fortsetzen, mit neuer Dauer starten, abbrechen oder überspringen. Ein laufendes Match lässt sich neu starten oder ohne Wertung abbrechen. **Ergebnis zurücknehmen** zieht die ursprünglich vergebenen Siegpunkte bei den damaligen Empfängern ab. Anschließend kann die Regie das Ergebnis neu erfassen. Den Prop-Hunt-Server startet die Regie unter **Matchserver**. Andere native Spielserver bedient sie separat im jeweiligen Spiel oder auf dessen Host. Die Controlleraktionen steuern den Eventablauf und die eingebauten Testarenen.
 
+Neue Events starten mit **Steigende Punkte**. Jeder Spieler des Siegerteams bekommt in Runde 1 einen Punkt, in Runde 2 zwei Punkte und so weiter. Bei **1 Punkt pro Sieg** zählt jeder Sieg gleich. Die Rangliste zeigt, wie viele Punkte eine Person durch Siege in allen noch offenen Runden maximal gewinnen kann. Ein eigener Rundenwert ersetzt nur den Wert der aktuellen Runde. Bereits vergebene Punkte bleiben bei einem Wechsel der Wertung erhalten.
+
 Unter **Spieler & Punkte** lassen sich Namen, Gesamtpunkte, Teamzugehörigkeit und Ersatzbank ändern. Die **Regie** verwaltet Rundennummer, Wertung, individuellen Rundenwert, Nachmeldungen, Spielauswahl, Wiederholungen, Regeln, Teamgrößen, Neuverlosung und Serveradresse. Aktive Teams müssen beim Matchstart das festgelegte Format erfüllen. Eine abgebrochene Runde vergibt keine Punkte. Bereits enthüllte Spiele können erneut gewählt werden. Der Eventstand bleibt bei einem Neustart erhalten.
 
 ## Spiele und Hosting

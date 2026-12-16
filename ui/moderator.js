@@ -27,17 +27,33 @@ function numberInput(id, label, value, min, max) {
     '" required></label>'
   );
 }
+const scoringNames = { rising: "Steigende Punkte", flat: "1 Punkt pro Sieg" };
+function scoringSelect(id, scheme) {
+  return (
+    '<label>Punktesystem<select id="' +
+    id +
+    '">' +
+    Object.entries(scoringNames)
+      .map(
+        ([key, label]) =>
+          '<option value="' +
+          key +
+          '"' +
+          (key === scheme ? " selected" : "") +
+          ">" +
+          label +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
 function liveControls(phase, g, games, win) {
   let html = "";
   if (phase === "lobby") {
     if (!games.length)
       return '<p>Wähle eine Spielsammlung in der Regie.</p><button data-tab="desk">Spielarchiv vorbereiten</button>';
-    html +=
-      '<label>Punktesystem<select id="scheme"><option value="flat" ' +
-      (v.Scheme === "flat" ? "selected" : "") +
-      '>1 Sieg · 1 Punkt</option><option value="rising" ' +
-      (v.Scheme === "rising" ? "selected" : "") +
-      ">Schlag den Star · steigende Punkte</option></select></label>";
+    html += scoringSelect("scheme", v.Scheme);
     html += '<button class="primary" data-op="spin">Rad drehen ↗</button>';
   }
   if (phase === "spin") html += opButton("cancelRound", "Auslosung abbrechen");
@@ -173,11 +189,7 @@ function showDesk(view) {
     (phase === "winner"
       ? ""
       : '<button data-edit="round">Rundennummer setzen</button>') +
-    '<label>Wertung<select id="deskScheme"><option value="flat" ' +
-    (view.Scheme === "flat" ? "selected" : "") +
-    '>1 Punkt pro Sieg</option><option value="rising" ' +
-    (view.Scheme === "rising" ? "selected" : "") +
-    ">Punkte nach Rundennummer</option></select></label>" +
+    scoringSelect("deskScheme", view.Scheme) +
     '<label><input class="inlineCheck" type="checkbox" id="lateJoin" ' +
     (view.LateJoin ? "checked" : "") +
     "> Beitritt während der Runde auf die Ersatzbank erlauben</label>";

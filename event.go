@@ -122,7 +122,7 @@ func loadHost(dir, storage string) (*Host, error) {
 	if !os.IsNotExist(e) {
 		return nil, e
 	}
-	h.E = Event{ID: token(), Phase: "lobby", Scheme: "flat", Round: 1, Seen: map[string]bool{}, Credentials: map[string]string{}}
+	h.E = Event{ID: token(), Phase: "lobby", Scheme: "rising", Round: 1, Seen: map[string]bool{}, Credentials: map[string]string{}}
 	if err := h.loadCatalog(); err != nil {
 		return nil, err
 	}
@@ -307,26 +307,28 @@ type Card struct {
 	Packages                      map[string]Package `json:",omitempty"`
 }
 type View struct {
-	PropServer                  bool   `json:",omitempty"`
-	LANOffer                    []byte `json:",omitempty"`
-	MatchStart                  int64
-	Prize, DemoSeconds          int
-	Revision                    int64
-	Server                      string
-	LateJoin                    bool
-	PausedMS                    int64
-	PracticeSeconds, Award      int
-	ID, Phase, Scheme, Selected string
-	Round, Winner               int
-	Start, Until, Now           int64
-	Players                     []Player
-	Games                       []Card
+	RemainingRounds, RemainingPoints int
+	PropServer                       bool   `json:",omitempty"`
+	LANOffer                         []byte `json:",omitempty"`
+	MatchStart                       int64
+	Prize, DemoSeconds               int
+	Revision                         int64
+	Server                           string
+	LateJoin                         bool
+	PausedMS                         int64
+	PracticeSeconds, Award           int
+	ID, Phase, Scheme, Selected      string
+	Round, Winner                    int
+	Start, Until, Now                int64
+	Players                          []Player
+	Games                            []Card
 }
 
 func (h *Host) view(platform string, member bool) View {
 	e := h.E
 	v := View{MatchStart: e.MatchStart,
 		Prize: e.Prize, DemoSeconds: e.DemoSeconds, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
+	v.RemainingRounds, v.RemainingPoints = e.remainingPool()
 	if h.match != nil && h.match.ready && h.match.alias == e.Selected {
 		v.Server = net.JoinHostPort(lanAddress(), "27015")
 		v.PropServer = true

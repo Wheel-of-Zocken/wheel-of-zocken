@@ -118,3 +118,51 @@ func TestOfficialPCArchive(t *testing.T) {
 		}
 	}
 }
+
+func TestRemainingPool(t *testing.T) {
+	dir, storage := t.TempDir(), t.TempDir()
+	h, err := loadHost(dir, storage)
+	must(t, err)
+	if h.E.Scheme != "rising" {
+		t.Fatal("new events must use increasing points")
+	}
+	must(t, h.act(Action{Op: "scheme", Scheme: "flat"}))
+	h, err = loadHost(dir, storage)
+	must(t, err)
+	if h.E.Scheme != "flat" {
+		t.Fatal("existing scheme was overwritten")
+	}
+	h.E.Games = []Game{{Alias: "a"}, {Alias: "b"}, {Alias: "c"}}
+	check := func(rounds, points int) {
+		t.Helper()
+		for _, member := range []bool{false, true} {
+			v := h.view("linux", member)
+			if v.RemainingRounds != rounds || v.RemainingPoints != points {
+				t.Fatalf("%s %s: got %d rounds, %d points, want %d, %d", v.Scheme, v.Phase, v.RemainingRounds, v.RemainingPoints, rounds, points)
+			}
+		}
+	}
+	check(3, 3)
+	h.E.Scheme = "rising"
+	check(3, 6)
+	h.E.Phase, h.E.Selected = "spin", "a"
+	check(3, 6)
+	h.E.Phase, h.E.Seen["a"] = "match", true
+	check(3, 6)
+	h.E.Prize = 10
+	check(3, 15)
+	h.E.Phase = "winner"
+	check(2, 5)
+	h.E.Scheme = "flat"
+	check(2, 2)
+	must(t, h.act(Action{Op: "undoWin"}))
+	check(3, 12)
+	must(t, h.act(Action{Op: "cancelRound"}))
+	check(2, 2)
+	h.E.Round, h.E.Scheme = 5, "rising"
+	check(2, 11)
+	h.E.Selected, h.E.Phase = "a", "spin"
+	check(3, 18)
+	h.E.Phase = "finished"
+	check(0, 0)
+}
