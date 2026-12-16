@@ -157,7 +157,7 @@ func (c *Client) check(id string, p Package, repair bool) (checkResult, error) {
 		if err != nil {
 			return result, err
 		}
-		z, err := zip.NewReader(reader, reader.size)
+		z, err := gameArchive(reader, reader.size)
 		if err != nil {
 			return result, fmt.Errorf("Download-Cache prüfen: %w", err)
 		}

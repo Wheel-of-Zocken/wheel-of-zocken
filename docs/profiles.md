@@ -42,3 +42,7 @@ Use **Bibliothek → Spiel hinzufügen** for individual games. To import several
 - Reference an earlier alias with `Base` to reuse its encrypted game files, artwork, requirements and team sizes. Variants have separate installations. Supply each variant's complete profile and any server directory again.
 
 During startup, **Serverprotokoll** shows preparation stages and the last 32 KiB of the configured readiness log. **Logordner öffnen** opens its directory. The projector and other players do not receive these diagnostics.
+
+## Archive format
+
+Zockrad compresses each file with Zstandard (ZIP method 93, Better preset) before encrypting the archive in blocks. The ZIP index lets verification and repair read individual files. All participants need a Zstandard-capable Zockrad build. Reimport collections created with older compression methods from their source directories and renew distribution shares. Repacked games require a new download.

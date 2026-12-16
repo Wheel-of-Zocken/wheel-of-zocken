@@ -3,7 +3,6 @@ package main
 import (
 	"archive/zip"
 	"context"
-
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -16,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 const chunkSize = 2 << 20
@@ -95,18 +96,39 @@ func gcm(key []byte) (cipher.AEAD, error) {
 	}
 	return cipher.NewGCM(b)
 }
+
+// Retain ZIP's per-file index for random access during verify and repair.
+// Register codecs on each archive, never on the process-wide ZIP registry.
+var encodeGameFile = zstd.ZipCompressor(zstd.WithEncoderLevel(zstd.SpeedBetterCompression), zstd.WithEncoderConcurrency(1), zstd.WithZeroFrames(true))
+var decodeGameFile = zstd.ZipDecompressor(zstd.WithDecoderMaxMemory(128 << 20))
+
+func gameArchive(reader io.ReaderAt, size int64) (*zip.Reader, error) {
+	z, err := zip.NewReader(reader, size)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range z.File {
+		if f.Method != zstd.ZipMethodWinZip {
+			return nil, fmt.Errorf("Nur Zstandard-Spielpakete werden unterstützt. Bitte die Sammlung neu packen.")
+		}
+	}
+	z.RegisterDecompressor(zstd.ZipMethodWinZip, decodeGameFile)
+	return z, nil
+}
+
 func pack(src fs.FS, entry, storage string) (Package, error) {
 	p := Package{Key: randomBytes(32), Entry: entry}
 	if st, e := fs.Stat(src, entry); entry != "" && (e != nil || !st.Mode().IsRegular()) {
 		return p, fmt.Errorf("Startdatei fehlt: %s", entry)
 	}
-	tmp, e := os.CreateTemp("", "woz-*.zip")
+	tmp, e := os.CreateTemp("", "zockrad-*.zip")
 	if e != nil {
 		return p, e
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	z := zip.NewWriter(tmp)
+	z.RegisterCompressor(zstd.ZipMethodWinZip, encodeGameFile)
 	e = fs.WalkDir(src, ".", func(path string, d fs.DirEntry, e error) error {
 		if e != nil || d.IsDir() {
 			return e
@@ -123,10 +145,7 @@ func pack(src fs.FS, entry, storage string) (Package, error) {
 			return e
 		}
 		h.Name = path
-		h.Method = zip.Deflate
-		if strings.HasPrefix(path, ".woz-runtime/") {
-			h.Method = zip.Store
-		}
+		h.Method = zstd.ZipMethodWinZip
 		w, e := z.CreateHeader(h)
 		if e != nil {
 			return e
@@ -216,7 +235,7 @@ func extract(ctx context.Context, trace *launchTrace, label string, p Package, c
 	if e != nil {
 		return e
 	}
-	z, e := zip.NewReader(reader, reader.size)
+	z, e := gameArchive(reader, reader.size)
 	if e != nil {
 		return e
 	}
