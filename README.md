@@ -6,7 +6,7 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 
 1. Öffne angemeldet den jüngsten erfolgreichen [Build auf main](https://github.com/Wheel-of-Zocken/wheel-of-zocken/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush), lade unter **Artifacts** den passenden Snapshot herunter und entpacke das enthaltene Client-ZIP auf jeden Rechner. Wähle **windows**, **darwin** (macOS) oder **linux** und **amd64** (Intel/AMD x64) oder **arm64** (z. B. Apple Silicon).
 2. Entpacke es in deinen Benutzerordner. Öffne unter Windows die EXE, unter macOS die App, unter Linux die ausführbare Datei. Die Builds sind nicht mit einem kommerziellen Herausgeberzertifikat signiert. Bei zentral verwalteten Geräten gelten die lokalen Ausführungsrichtlinien.
-3. Eine Person klickt **Controller starten**. In der privaten **Regie** wählt sie eine eigene PC-Sammlung oder die nativen Beispielspiele. **Sammlung vorbereiten** packt die Dateien vor dem ersten Beitritt. Unter **Live → Beamer öffnen** lässt sich das Bühnenfenster auf einen zweiten Bildschirm ziehen. Dort erscheinen nur öffentlich freigegebene Informationen.
+3. Eine Person klickt **Controller starten**. Unter **Regie → Event-Auswahl öffnen → Spiel hinzufügen** packt sie eigene Spiele oder die nativen Beispiele. Danach die gewünschten Karten über **+ Hinzufügen** ins Event aufnehmen. Die Auswahl wird beim ersten Beitritt gesperrt. Unter **Live → Beamer öffnen** lässt sich das Bühnenfenster auf einen zweiten Bildschirm ziehen. Dort erscheinen nur öffentlich freigegebene Informationen.
 4. Alle Spieler starten ihren eigenen Client. Er sucht im Hintergrund nach LAN-Events. Bei einem Treffer genügt der Spielername und **Beitreten**. Der Moderator kann selbst beitreten. Die Demos benötigen mindestens zwei Spieler.
 5. Die Regie wählt das Punktesystem, dreht das Rad und erklärt nach der Enthüllung die Regeln. Über **Countdown starten** beginnt die Taktikpause. Die Spieler öffnen **Spiel starten** für das Training. Nach Ablauf startet die Regie das Match, trägt den Sieger ein und kündigt die nächste Runde an.
 
@@ -20,6 +20,7 @@ Das Hauptfenster verwendet WebView2 unter Windows, WebKit unter macOS und WebKit
 
 Öffne **Bibliothek** oben im Fenster, auch ohne LAN-Verbindung. Nach der Enthüllung und dem Download findest du das Spiel dort und unter **Spielarchiv → Spiel verwalten**. Bereits installierte Spiele aus älteren Versionen werden beim nächsten Kontakt mit dem zugehörigen Event zugeordnet. Native Spiele kannst du anschließend auch offline starten. Die Browserdemos benötigen das laufende Event.
 
+* Durchsuche die Bibliothek, markiere Favoriten oder filtere nach installierten Spielen. Cover und Poster bleiben nach der Enthüllung offline verfügbar. **Eigenes Poster** ändert das Bild nur auf diesem PC. Die Spielzeit entspricht der Laufzeit des gestarteten Prozesses. Bei separaten Launchern kann sie abweichen.
 * **Speicherort ändern** verschiebt alle Spiele oder den Download-Cache unabhängig voneinander. Wähle einen Zielordner oder gib seinen vollständigen Pfad ein. Der Client erstellt darin `WoZ-Spiele` bzw. `WoZ-Downloads`. Schließe vorher alle Spiele und lasse beide Laufwerke verbunden. Die Quelle bleibt erhalten, bis die Kopien geprüft und die neuen Einstellungen gespeichert sind. Der Cache enthält auch die Syncthing-Transferordner. Geräteidentität, private Bibliotheksdaten und das zentrale Archiv der Regie bleiben an ihrem bisherigen Ort.
 * **Ordner öffnen** zeigt das Spiel im Dateimanager. Unter **Startbefehl** ergänzt z. B. `%command% -windowed` den Standardstart inklusive Proton. Du kannst auch einen eigenen Programmaufruf wie `"D:\Meine Spiele\Launcher.exe" -play` hinterlegen. Der Client startet das Programm ohne Shell. **Zurücksetzen** stellt den Standard wieder her. Startbefehle gelten nur lokal für diese Installation.
 * **Dateien prüfen** vergleicht die Originaldateien per SHA-256 mit dem authentifizierten Archiv. **Reparieren** ersetzt fehlende oder veränderte Originaldateien, auch selbst bearbeitete Konfigurationen. Sichere solche Änderungen vorher. Zusätzliche Dateien bleiben erhalten. Bei beschädigtem Cache benötigt der Client einen verbundenen Teilnehmer oder Controller mit den passenden Blöcken.
@@ -28,12 +29,26 @@ Halte das Clientprofil privat. Es enthält die Startbefehle und die zum Prüfen 
 
 ### Vor der Party über das Internet laden
 
-1. Der Spieler öffnet **Internet-Vorabladen → Eigenen Gerätecode anzeigen** und schickt den Code privat an die Moderation. Das geht bereits vor dem LAN-Beitritt.
-2. Nach **Sammlung vorbereiten** öffnet die Moderation **Regie → Internet-Vorabladen**, fügt den Gerätecode ein und klickt auf **Einladung für diesen Gerätecode erstellen**. Sie schickt die Einladung zurück.
-3. Der Spieler fügt die Einladung unter **Internet-Vorabladen** ein und klickt auf **Einladung annehmen**. Dort stehen der lokale Fortschritt und die Pausentaste. Beide Clients müssen zeitweise gleichzeitig laufen. Kopplung und heruntergeladene Blöcke bleiben nach dem Beenden erhalten.
+1. Der Spieler öffnet **Spiele vorab laden → Eigenen Gerätecode anzeigen** und schickt den Code privat an die Moderation. Das geht bereits vor dem LAN-Beitritt.
+2. Nach der Event-Auswahl öffnet die Moderation **Regie → Spiele vorab laden**, fügt den Gerätecode ein und klickt auf **Einladung für diesen Gerätecode erstellen**. Sie schickt die Einladung zurück.
+3. Der Spieler fügt die Einladung unter **Spiele vorab laden** ein und klickt auf **Einladung annehmen**. Dort stehen der lokale Fortschritt und die Pausentaste. Beide Clients müssen zeitweise gleichzeitig laufen. Kopplung und heruntergeladene Blöcke bleiben nach dem Beenden erhalten.
 4. Am Veranstaltungsort tritt der Spieler normal bei. Der Client prüft die vorab geladenen Blöcke per SHA-256 und holt fehlende oder beschädigte Blöcke im LAN. Der Schlüssel kommt bei der Enthüllung.
 
 Der Client enthält die Go-Bibliothek von [Syncthing 2.2.0](https://github.com/syncthing/syncthing/tree/v2.2.0) und steuert sie direkt im eigenen Prozess. LAN und Internet verwenden das Block Exchange Protocol. Beim LAN-Beitritt vermittelt die Regie die Geräte-IDs und lokalen Adressen der Teilnehmer automatisch. Für die LAN-Verteilung verwenden alle Teilnehmer den neuen Client. Bestehende Gerätecodes, Einladungen und verschlüsselte Downloads bleiben verwendbar. Die Geräte verwenden ein eigenes Syncthing-Profil und tauschen verschlüsselte Archivblöcke über eine direkte Verbindung oder über ein [Syncthing-Relay](https://docs.syncthing.net/users/relaying.html) aus. Dafür ist kein eigener Internetserver erforderlich. Wegen eines Fehlers beim Beenden von Syncthing 2.2.0 ist STUN vorerst deaktiviert. Automatische Portfreigaben bleiben aktiv. Hinter manchen Routern kommt dadurch häufiger ein Relay zum Einsatz. Die Controller- und Beamerports bleiben im LAN. Jede Einladung gilt für den vorbereiteten Stand der Sammlung und enthält gemeinsame sowie passende plattformspezifische Daten. Nach einer Änderung der Sammlung erstellt die Moderation eine neue Einladung.
+
+### NAS als Verteiler über LAN und Internet
+
+Auf dem NAS genügt ein normales [Syncthing](https://docs.syncthing.net/intro/getting-started.html). Getestet mit 2.2.0. Die NAS-Oberfläche bleibt privat. Du brauchst weder einen API-Schlüssel noch einen zusätzlichen Wheel-of-Zocken-Client auf dem NAS.
+
+1. **NAS verbinden.** Kopiere in Syncthing unter **Aktionen → Eigene ID** die Geräte-ID. Öffne in der Regie **NAS als Verteiler → Syncthing verbinden**. Füge die ID ein und wähle das Betriebssystem der Spieler. Für die Party trägst du die im LAN erreichbare NAS-Adresse ein, z. B. `192.168.1.12` (TCP-Port 22000) oder `nas.local:22001`.
+2. **Internet optional einschalten.** Aktiviere für Vorabdownloads **Internet**. Dann darf die LAN-Adresse leer bleiben. Lass am NAS globale Gerätesuche, [Relays](https://docs.syncthing.net/users/relaying.html) und die Geräteadresse `dynamic` aktiviert. Klicke **NAS verbinden**. Für ein rein lokales Event genügt die LAN-Adresse ohne Häkchen.
+3. **Regie bestätigen.** Füge am NAS die angezeigte Geräte-ID der Regie als entferntes Gerät hinzu. Nimm das Ordnerangebot mit der passenden Ordner-ID an. Wähle je Freigabe einen eigenen leeren Ordner und [Nur empfangen](https://docs.syncthing.net/users/foldertypes.html). Syncthing verteilt die empfangenen Blöcke weiter. Die Spiele sind bereits verschlüsselt. Wiederhole die Ordnerfreigabe für jede benötigte Spielerplattform. Warte, bis Syncthing den Ordner als aktuell meldet.
+4. **Spieler zulassen.** Jeder Spieler schickt dir unter **Spiele vorab laden → Eigenen Gerätecode anzeigen** seinen Code. Bei `woz1/linux/GERÄTE-ID` ist der letzte Teil die Syncthing-ID. Füge diese auf dem NAS als Gerät hinzu und teile nur den passenden Ordner. Alternativ kann ein vertrauenswürdiger Controller als [Verteiler (Introducer)](https://docs.syncthing.net/users/introducer.html) auf dem NAS die bereits mit ihm gekoppelten Geräte für gemeinsame Ordner automatisch bekannt machen.
+5. **Vorab laden.** Sende den zugelassenen Spielern über **Einladung kopieren** die NAS-Einladung für ihr System. Sie fügen sie unter **Spiele vorab laden → Einladung annehmen** ein. Der Controller darf nach vollständiger Übertragung auf das NAS ausgeschaltet bleiben. Im LAN vermittelt die laufende Regie beim Beitritt die eingetragene NAS-Adresse automatisch.
+
+**Keine Verbindung?** Kontrolliere Geräte-ID, beidseitige Freigabe, Plattform und globale Suche. Falls die Suche verzögert ist, kannst du unter **Erweitert** die aktuelle vollständige öffentliche Relay-Adresse des NAS (`relay://…/?id=…`) einfügen, die Freigabe erneut speichern und den neuen Code schicken. Direkte Verbindungen und Relays verwenden dieselbe Syncthing-Geräteidentität. Bei aktivierter Internetsuche werden unter anderem Geräte-ID und Netzwerkadressen an die Suchdienste übermittelt.
+
+**Nach Änderungen** bleibt der bisherige Stand separat verfügbar. Erstelle für die neue Auswahl eine neue Freigabe. **Internet pausieren** gilt für alle Internetübertragungen dieses Clients. Lokale Verbindungen bleiben möglich. **Regie trennen** beendet die Kopplung der Regie für diesen Ordner. Entferne nicht mehr gewünschte Spielerfreigaben auch auf dem NAS. Bereits übertragene Dateien bleiben auf den Geräten.
 
 ### Während des Events
 
@@ -43,15 +58,19 @@ Unter **Spieler & Punkte** lassen sich Namen, Gesamtpunkte, Teamzugehörigkeit u
 
 ## Spiele und Hosting
 
-Eine neue Lobby beginnt mit einem leeren Archiv. Im Controller stehen drei Wege zur Auswahl.
+Die private Bibliothek der Regie darf mehr Spiele enthalten als die aktuelle Runde oder das Event. Nur ausgewählte Karten erscheinen unter ihrem Alias im Spielarchiv, am Rad und in neuen Downloads. Wiederholte Starts laden den Katalog aus `catalog.json` im Event-Verzeichnis. Halte dieses Verzeichnis mit Titeln und Schlüsseln privat. Gib auf dem NAS ausschließlich die von Syncthing angebotenen Ordner frei.
 
-* **Eigene portable PC-Spiele** liest die Sammlungs-JSON direkt auf dem Moderatorrechner. Der Controller komprimiert und verschlüsselt die angegebenen Ordner. Alternativ funktioniert der CLI-Import weiter.
+* **Portables PC-Spiel** packt einen vorhandenen Spielordner. Gib den Einstiegspunkt relativ zu diesem Ordner an, etwa `bin/game.exe`. Verwende für jedes Spiel einen eindeutigen Alias. Für mehrere Plattformen pro Spiel nutze die JSON-Datei.
+
+* **Sammlungs-JSON** liest die Sammlungs-JSON direkt auf dem Moderatorrechner. Der Controller komprimiert und verschlüsselt die angegebenen Ordner. Alternativ funktioniert der CLI-Import weiter.
 * **Teeworlds & Lix** lädt die originalen Windows-x64-ZIPs einmalig vom jeweiligen Projekt, prüft die fest hinterlegte SHA-256-Prüfsumme und packt die Spiele samt Lizenzdateien. Auf Windows startet der Spieler die entpackte EXE direkt. Linux kann dieselben Blöcke mit vorhandenem Steam-Proton verwenden. Für macOS oder eine native Linux-Version hinterlegt die eigene Sammlung ein passendes Paket. [Teeworlds 0.7.5](https://github.com/teeworlds/teeworlds/releases/tag/0.7.5) · [Lix 0.10.36](https://github.com/SimonN/LixD/releases/tag/v0.10.36)
-* **Offline-Funktionstest** packt die beiden mitgelieferten Browserspiele Signaljagd und Codeknacker aus `demo/`. Damit lässt sich der Ablauf auch ohne Internet und Originalarchive testen.
+* **Signaljagd & Codeknacker** packt die beiden mitgelieferten Browserspiele Signaljagd und Codeknacker aus `demo/`. Damit lässt sich der Ablauf auch ohne Internet und Originalarchive testen.
 
 Der Controller speichert die verschlüsselten Blöcke unter `event/blocks` oder auf der mit `-storage` gewählten Freigabe. Spieler laden diese Blöcke im Voraus vom Controller oder von Peers. Nach der Enthüllung entschlüsselt und entpackt der Client das Spiel. Ein Klick startet die konfigurierte Datei. Für einen neuen Abend wähle ein neues Verzeichnis mit `-event`.
 
 ### Eigene Sammlung
+
+Für die breite Ansicht dient `Cover`. Optional ergänzt `"Poster": "poster.webp"` ein Hochformat im Verhältnis 2:3 (z. B. 600 × 900 Pixel). Für beide gilt dieselbe Größenbegrenzung.
 
 Eine Sammlung ist ein JSON-Array. Pfade sind relativ zur JSON-Datei. Pro Spiel sind Alias, Name, sichtbare Hardwareanforderungen, Regeln, Cover (PNG/JPEG/WebP bis 2 MiB), Anzahl der Teams sowie minimale und maximale Spielerzahl je Team erforderlich.
 

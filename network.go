@@ -63,7 +63,7 @@ func call(method, address, auth string, in, out any) error {
 func (h *Host) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /sync/lan", h.registerLAN)
-	mux.HandleFunc("GET /covers/{event}/{alias}", func(w http.ResponseWriter, r *http.Request) {
+	art := func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		var uri string
 		alias := r.PathValue("alias")
@@ -71,6 +71,9 @@ func (h *Host) handler() http.Handler {
 			for _, g := range h.E.Games {
 				if g.Alias == alias {
 					uri = g.Cover
+					if strings.HasPrefix(r.URL.Path, "/posters/") {
+						uri = g.Poster
+					}
 					break
 				}
 			}
@@ -84,7 +87,9 @@ func (h *Host) handler() http.Handler {
 		w.Header().Set("Content-Type", strings.TrimPrefix(meta, "data:"))
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		_, _ = io.Copy(w, base64.NewDecoder(base64.StdEncoding, strings.NewReader(data)))
-	})
+	}
+	mux.HandleFunc("GET /covers/{event}/{alias}", art)
+	mux.HandleFunc("GET /posters/{event}/{alias}", art)
 	mux.HandleFunc("GET /identify", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()

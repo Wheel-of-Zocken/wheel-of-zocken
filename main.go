@@ -68,7 +68,11 @@ func (a *App) hostEvent() error {
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
+	a.catalogRoutes(mux)
+	mux.HandleFunc("POST /nas", a.nasHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)
+	mux.HandleFunc("POST /library/art/{id}", a.client.uploadArt)
+	mux.HandleFunc("GET /library/art/{id}/{kind}", a.client.serveArt)
 	mux.HandleFunc("POST /preshare", func(w http.ResponseWriter, r *http.Request) { a.internet.handle(a, w, r) })
 	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { respond(w, true, nil); go a.stop() })
 	mux.HandleFunc("GET /{$}", page)
@@ -293,7 +297,7 @@ func run() error {
 	if e = c.loadLibrary(); e != nil {
 		return e
 	}
-	if internet.settings.Enabled {
+	if internet.active() {
 		if e = internet.apply(); e != nil {
 			log.Print(e)
 		}

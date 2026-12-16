@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 )
 
 func start(cmd *exec.Cmd) error {
@@ -77,7 +78,11 @@ func (c *Client) startGame(l Link, event, alias string, p Package) error {
 		return errors.New("Installation läuft noch")
 	}
 	if p.Runner == "web" {
-		return c.launchWeb(l, dir, p.Entry, alias)
+		err := c.launchWeb(l, dir, p.Entry, alias)
+		if err == nil {
+			c.trackPlay(id, now(), 0)
+		}
+		return err
 	}
 	cmd := exec.Command(file)
 	cmd.Dir = filepath.Dir(file)
@@ -137,7 +142,16 @@ func (c *Client) startGame(l Link, event, alias string, p Package) error {
 		c.running = map[string]bool{}
 	}
 	c.running[id] = true
-	go func() { _ = cmd.Wait(); c.disk.Lock(); delete(c.running, id); c.disk.Unlock() }()
+	started := time.Now()
+	c.trackPlay(id, started.UnixMilli(), 0)
+	go func() {
+		_ = cmd.Wait()
+		elapsed := time.Since(started).Milliseconds()
+		c.disk.Lock()
+		defer c.disk.Unlock()
+		delete(c.running, id)
+		c.trackPlay(id, started.UnixMilli(), elapsed)
+	}()
 	return nil
 }
 func (c *Client) launchWeb(l Link, dir, entry, alias string) error {

@@ -10,41 +10,141 @@ if (!stage) {
     try {
       const status = await syncAction("status");
       enabled = status.Enabled;
-      $("toggleShare").hidden = !status.Shares.length;
-      $("toggleShare").textContent = enabled ? "Übertragung pausieren" : "Übertragung fortsetzen";
-      $("shareStatus").replaceChildren(...status.Shares.map(s => {
-        const row = document.createElement("p");
-        const role = s.Mode === "sendonly" ? "Freigegeben" : "Vorabdownload";
-        row.textContent = role + " · " + s.State;
-        if (status.Enabled) row.textContent += " · " + formatBytes(s.Have) + " / " + formatBytes(s.Total);
-        return row;
-      }));
-    } catch (e) { $("shareFeedback").textContent = e.message; }
+      $("toggleShare").hidden = !status.Shares.length && !status.InternetNAS;
+      $("toggleShare").textContent = enabled
+        ? "Internet pausieren"
+        : "Internet fortsetzen";
+      $("shareStatus").replaceChildren(
+        ...status.Shares.map((s) => {
+          const row = document.createElement("p");
+          const role = s.Mode === "sendonly" ? "Freigegeben" : "Vorabdownload";
+          row.textContent = role + " · " + s.State;
+          if (status.Enabled)
+            row.textContent +=
+              " · " + formatBytes(s.Have) + " / " + formatBytes(s.Total);
+          return row;
+        }),
+      );
+    } catch (e) {
+      $("shareFeedback").textContent = e.message;
+    }
   }
   $("copyShare").onclick = async () => {
     $("shareCode").select();
     try {
       await navigator.clipboard.writeText($("shareCode").value);
       $("shareFeedback").textContent = "Code kopiert.";
-    } catch { $("shareFeedback").textContent = "Markierten Code kopieren."; }
+    } catch {
+      $("shareFeedback").textContent = "Markierten Code kopieren.";
+    }
   };
-  for (const [id, op] of [["deviceCode","device"],["makeOffer","offer"],["takeOffer","accept"],["toggleShare","toggle"]]) {
+  for (const [id, op] of [
+    ["deviceCode", "device"],
+    ["makeOffer", "offer"],
+    ["takeOffer", "accept"],
+    ["toggleShare", "toggle"],
+  ]) {
     $(id).onclick = async () => {
       $(id).disabled = true;
-      if (op === "offer") $("shareFeedback").textContent = "Archiv und Internetverbindung werden vorbereitet …";
+      if (op === "offer")
+        $("shareFeedback").textContent =
+          "Archiv und Internetverbindung werden vorbereitet …";
       try {
-        const value = await syncAction(op === "toggle" ? (enabled ? "pause" : "resume") : op, $("remoteCode").value.trim());
+        const value = await syncAction(
+          op === "toggle" ? (enabled ? "pause" : "resume") : op,
+          $("remoteCode").value.trim(),
+        );
         if (typeof value === "string") {
           $("codeLabel").hidden = false;
           $("shareCode").value = value;
           $("shareCode").select();
         }
-        $("shareFeedback").textContent = {device:"Sende den Gerätecode an die Moderation.",offer:"Sende diese Einladung an den Spieler.",accept:"Einladung angenommen."}[op] || "";
+        $("shareFeedback").textContent =
+          {
+            device: "Sende den Gerätecode an die Moderation.",
+            offer: "Sende diese Einladung an den Spieler.",
+            accept: "Einladung angenommen.",
+          }[op] || "";
         await refreshShares();
-      } catch (e) { $("shareFeedback").textContent = e.message; }
-      finally { $(id).disabled = false; }
+      } catch (e) {
+        $("shareFeedback").textContent = e.message;
+      } finally {
+        $(id).disabled = false;
+      }
     };
   }
   panel.ontoggle = refreshShares;
   setInterval(refreshShares, 4000);
+}
+
+if (!stage) {
+  const panel = $("nasPanel"),
+    form = $("nasForm");
+  let busy = false;
+  async function updateNAS(Op = "status", fields = {}) {
+    if (!panel.open || $("desk").hidden || busy) return;
+    busy = true;
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try {
+      const status = await request("/nas", { Op, ...fields });
+      $("nasController").value = status.Controller;
+      changed(
+        "nasRows",
+        (status.Rows || [])
+          .map(
+            (n) => `<hr>
+ <h3>${esc(n.Platform === "darwin" ? "macOS" : n.Platform)} · ${esc(n.State)}</h3>
+ ${!n.Current ? "<strong>Alte Auswahl · neue Freigabe erstellen</strong>" : ""}
+ <p>${esc(n.Address)} ${n.Internet ? "Internet" : ""} · ${formatBytes(n.Share.Bytes)}</p>
+ <label>NAS<input readonly value="${esc(n.Device)}"></label>
+ <label>Ordner-ID<input readonly value="${esc(n.Share.ID)}"></label>
+ ${n.Invite && n.Current ? `<label>NAS-Einladung für Spieler<input readonly value="${esc(n.Invite)}"></label><button data-copy>Einladung kopieren</button>` : ""}
+ <button data-folder="${esc(n.Share.ID)}" data-device="${esc(n.Device)}">Regie trennen</button>`,
+          )
+          .join(""),
+      );
+      if (Op !== "status")
+        $("nasFeedback").textContent =
+          Op === "add"
+            ? "Freigabe gespeichert. Ordner auf dem NAS bestätigen."
+            : "Regie getrennt. Spielerfreigaben direkt am NAS entfernen.";
+    } catch (e) {
+      $("nasFeedback").textContent = e.message;
+    } finally {
+      busy = false;
+      submit.disabled = false;
+    }
+  }
+  panel.ontoggle = () => updateNAS();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    updateNAS("add", {
+      Device: $("nasID").value,
+      Platform: $("nasPlatform").value,
+      Address: $("nasAddress").value,
+      Internet: $("nasInternet").checked,
+      Relay: $("nasInternet").checked ? $("nasRelay").value : "",
+    });
+  };
+  panel.onclick = async (e) => {
+    const b = e.target;
+    if (b.readOnly) b.select();
+    if (b.hasAttribute("data-copy")) {
+      const input = b.previousElementSibling.querySelector("input");
+      input.select();
+      try {
+        await navigator.clipboard.writeText(input.value);
+        $("nasFeedback").textContent = "Einladung kopiert.";
+      } catch {
+        $("nasFeedback").textContent = "Markierte Einladung kopieren.";
+      }
+    }
+    if (b.dataset.folder)
+      updateNAS("remove", {
+        Device: b.dataset.device,
+        Folder: b.dataset.folder,
+      });
+  };
+  setInterval(() => updateNAS(), 4000);
 }

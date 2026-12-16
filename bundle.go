@@ -27,20 +27,20 @@ type Package struct {
 	Shared        *Package `json:",omitempty"`
 }
 type Game struct {
-	Minimum                                 map[string]Minimum
-	SourceURL                               string
-	Alias, Name, Requirements, Rules, Cover string
-	Teams, MinPerTeam, MaxPerTeam           int
-	Packages                                map[string]Package
+	Minimum                                         map[string]Minimum
+	SourceURL                                       string
+	Alias, Name, Requirements, Rules, Cover, Poster string
+	Teams, MinPerTeam, MaxPerTeam                   int
+	Packages                                        map[string]Package
 }
 type Source struct{ Directory, Entry, Runner string }
 type Recipe struct {
-	Minimum                                 map[string]Minimum
-	SourceURL                               string
-	Alias, Name, Requirements, Rules, Cover string
-	Teams, MinPerTeam, MaxPerTeam           int
-	Common                                  string
-	Platforms                               map[string]Source
+	Minimum                                         map[string]Minimum
+	SourceURL                                       string
+	Alias, Name, Requirements, Rules, Cover, Poster string
+	Teams, MinPerTeam, MaxPerTeam                   int
+	Common                                          string
+	Platforms                                       map[string]Source
 }
 
 func randomBytes(n int) []byte {

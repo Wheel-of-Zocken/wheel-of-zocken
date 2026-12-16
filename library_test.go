@@ -158,7 +158,7 @@ func TestLocalLaunchCommand(t *testing.T) {
 	if _, err = launchArgs(`"bad`, nil); err == nil {
 		t.Fatal("invalid quoting")
 	}
-	out, err := c.info()
+	out, err := c.info(true)
 	must(t, err)
 	b, err := json.Marshal(out)
 	must(t, err)

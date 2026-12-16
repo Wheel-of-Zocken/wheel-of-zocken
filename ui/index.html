@@ -105,7 +105,7 @@
         <h1>Regie<span>.</span></h1>
         <div class="below">
           <article>
-            <h2>Spielarchiv vorbereiten</h2>
+            <h2>Event-Auswahl</h2>
             <div id="libraryEditor"></div>
           </article>
           <article>
@@ -115,6 +115,67 @@
           <article>
             <h2>Spiel &amp; Regeln</h2>
             <div id="gameEditor"></div>
+          </article>
+          <article>
+            <h2>NAS als Verteiler</h2>
+            <details id="nasPanel">
+              <summary>Syncthing verbinden</summary>
+              <p>
+                1. Auf dem NAS unter „Aktionen → Eigene ID“ die Geräte-ID
+                kopieren. Pro Plattform einen Ordner anlegen.
+              </p>
+              <form id="nasForm">
+                <label
+                  >Geräte-ID des NAS<input
+                    required
+                    id="nasID"
+                    autocomplete="off"
+                    spellcheck="false"
+                /></label>
+                <label
+                  >Plattform der Spieler<select id="nasPlatform">
+                    <option value="windows">Windows</option>
+                    <option value="linux">Linux</option>
+                    <option value="darwin">macOS</option>
+                  </select></label
+                >
+                <label
+                  >LAN-Adresse des NAS (optional mit Port)<input
+                    id="nasAddress"
+                    placeholder="192.168.1.12:22000"
+                /></label>
+                <label
+                  ><input type="checkbox" id="nasInternet" /> Internet über
+                  globale Suche und Relays aktivieren (auch ohne
+                  LAN-Adresse)</label
+                >
+                <details>
+                  <summary>Erweitert</summary>
+                  <label
+                    >Aktuelles öffentliches Relay des NAS (optional)<input
+                      id="nasRelay"
+                      placeholder="relay://…/?id=…"
+                  /></label>
+                </details>
+                <button class="primary">NAS verbinden</button>
+              </form>
+              <p>
+                2. In Syncthing diese Regie als Gerät hinzufügen und den
+                angebotenen Ordner als „Nur empfangen“ in einem leeren
+                Verzeichnis annehmen.
+              </p>
+              <label
+                >Geräte-ID der Regie<input readonly id="nasController"
+              /></label>
+              <p>
+                3. Spieler unter „Spiele vorab laden“ ihren Gerätecode anzeigen
+                lassen. Die letzte Zeichenfolge nach / als Gerät auf dem NAS
+                hinzufügen und den passenden Ordner freigeben. Für
+                Internet-Downloads die NAS-Einladung senden.
+              </p>
+              <div id="nasRows"></div>
+              <p role="status" id="nasFeedback"></p>
+            </details>
           </article>
           <article>
             <h2>Matchserver</h2>
@@ -137,8 +198,8 @@
         <summary>↓　Spiele vorab laden</summary>
         <article>
           <p>
-            Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Beide
-            Geräte müssen dafür gleichzeitig online sein.
+            Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Dein PC
+            und die Quelle (Regie oder NAS) müssen gleichzeitig online sein.
           </p>
           <button id="deviceCode">Eigenen Gerätecode anzeigen</button>
           <div id="codeLabel" hidden>
@@ -160,13 +221,36 @@
       </details>
       <p id="notice" role="status" aria-live="polite"></p>
     </main>
-    <dialog id="library" aria-labelledby="libraryTitle">
+    <dialog id="library" aria-label="Bibliothek">
       <div class="libHead">
-        <h2 id="libraryTitle">Meine Bibliothek</h2>
-        <button id="libClose" aria-label="Schließen">✕</button>
+        <img src="/ui/mark.svg" alt="" width="34" />
+        <button data-lib="reload">Bibliothek</button>
+        <button data-lib="catalog" id="libCatalog">Event-Auswahl</button>
+        <button data-lib="downloads">Downloads</button>
+        <button data-lib="storage">Speicher</button>
+        <button id="libClose">Zurück zur LAN →</button>
       </div>
-      <div id="libStatus" role="status"></div>
-      <div id="libContent"></div>
+      <div class="libLayout">
+        <div class="libRail">
+          <input
+            type="search"
+            id="libSearch"
+            placeholder="Spiele suchen"
+            aria-label="Spiele suchen"
+          />
+          <div class="libFilters">
+            <button data-lib="all">Alle Spiele</button>
+            <button data-lib="favorites">★ Favoriten</button>
+            <button data-lib="installed">Installiert</button>
+          </div>
+          <div id="libList"></div>
+          <button data-lib="add" id="libAdd">＋ Spiel hinzufügen</button>
+        </div>
+        <div class="libMain">
+          <div id="libStatus" role="status"></div>
+          <div id="libContent"></div>
+        </div>
+      </div>
     </dialog>
     <footer>
       <span>Wheel of Zocken · fun &amp; games</span

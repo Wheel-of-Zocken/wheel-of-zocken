@@ -16,15 +16,11 @@ if (!stage) {
     '">' +
     label +
     "</button>";
-  function show(title, html) {
-    $("libraryTitle").textContent = title;
-    content.innerHTML = html;
-    panel.scrollTop = 0;
-  }
   async function perform(task, message = "Bitte warten …") {
     if (busy) return;
     busy = true;
     content.inert = true;
+    $("libSearch").disabled = true;
     $("libClose").disabled = true;
     status.textContent = message;
     let active = true;
@@ -51,11 +47,230 @@ if (!stage) {
       clearInterval(timer);
       busy = false;
       content.inert = false;
+      $("libSearch").disabled = false;
       $("libClose").disabled = false;
     }
   }
+  let game,
+    kind,
+    folder,
+    screen = "home",
+    filter = "all",
+    ordering = "name",
+    catalog;
+  const list = () => info.Items || [];
+  const active = () =>
+    list().filter(
+      (g) =>
+        (filter === "all" ||
+          (filter === "favorites" ? g.Favorite : g.Installed)) &&
+        (g.Name + " " + g.Alias)
+          .toLowerCase()
+          .includes($("libSearch").value.trim().toLowerCase()),
+    );
+  function show(title, html, where) {
+    screen = where || "browse";
+    panel
+      .querySelectorAll(".libHead [data-lib]")
+      .forEach((b) =>
+        b.classList.toggle(
+          "current",
+          b.dataset.lib ===
+            (["home", "details"].includes(screen)
+              ? "reload"
+              : screen === "add"
+                ? "catalog"
+                : screen),
+        ),
+      );
+    content.innerHTML = (title ? "<h2>" + esc(title) + "</h2>" : "") + html;
+    content.parentElement.scrollTop = 0;
+    rail();
+  }
+  function rail() {
+    $("libList").innerHTML = active()
+      .map(
+        (g) =>
+          '<button class="' +
+          (screen === "details" && g.ID === game?.ID ? "current" : "") +
+          '" data-lib="item" data-id="' +
+          g.ID +
+          '"><img alt="" loading="lazy" src="' +
+          esc(g.Custom || g.Cover || g.Poster || "/ui/mark.svg") +
+          '"><span>' +
+          esc(g.Name) +
+          "</span>" +
+          (g.Favorite ? "★" : "") +
+          "</button>",
+      )
+      .join("");
+    panel
+      .querySelectorAll(".libFilters button")
+      .forEach((b) => b.classList.toggle("current", b.dataset.lib === filter));
+  }
+  function art(g) {
+    const poster = g.Custom || g.Poster;
+    if (poster)
+      return (
+        '<img class="libPoster" alt="" loading="lazy" src="' +
+        esc(poster) +
+        '">'
+      );
+    return (
+      '<span class="libIllustration"><small>✦　fun &amp; games</small>' +
+      (g.Cover
+        ? '<img loading="lazy" alt="" src="' + esc(g.Cover) + '">'
+        : '<img alt="" src="/ui/mark.svg">') +
+      "<b>" +
+      esc(g.Name) +
+      "</b></span>"
+    );
+  }
+  function tile(g) {
+    return (
+      '<button data-lib="item" data-id="' +
+      g.ID +
+      '" class="libTile">' +
+      art(g) +
+      "<span>" +
+      (g.Favorite ? "★ " : "") +
+      esc(g.Name) +
+      "</span><small>" +
+      esc(g.Running ? "Läuft" : g.Installed ? g.Alias : "Dateien fehlen") +
+      "</small></button>"
+    );
+  }
   function home() {
-    const storage = (label, kind, data) =>
+    const games = active();
+    const recent = games
+      .filter((g) => g.LastPlayed)
+      .sort((a, b) => b.LastPlayed - a.LastPlayed);
+    if (ordering === "recent")
+      games.sort((a, b) => b.LastPlayed - a.LastPlayed);
+    const recentRow =
+      recent.length && filter === "all" && !$("libSearch").value
+        ? '<h3>Zuletzt gespielt</h3><div class="recentRow">' +
+          recent
+            .slice(0, 4)
+            .map(
+              (g) =>
+                '<button data-lib="item" data-id="' +
+                g.ID +
+                '"><img alt="" src="' +
+                esc(g.Cover || g.Custom || "/ui/mark.svg") +
+                '"><span>' +
+                esc(g.Name) +
+                "</span></button>",
+            )
+            .join("") +
+          "</div>"
+        : "";
+    show(
+      "",
+      recentRow +
+        '<div class="libLine"><h2>' +
+        {
+          all: "Alle Spiele",
+          favorites: "Favoriten",
+          installed: "Installiert",
+        }[filter] +
+        " <small>" +
+        games.length +
+        '</small></h2><select aria-label="Sortierung" id="libSort"><option value="name">Name A–Z</option><option value="recent">Zuletzt gespielt</option></select></div>' +
+        (games.length
+          ? '<div class="shelf">' + games.map(tile).join("") + "</div>"
+          : list().length
+            ? "<p>Keine passenden Spiele gefunden.</p>"
+            : '<div class="emptyShelf"><img alt="" src="/ui/mark.svg" width="72"><h3>Dein Regal wartet auf die erste Runde.</h3><p>Nach der Enthüllung und dem Download findest du deine Spiele hier.</p>' +
+              (local.Host
+                ? btn("Event-Auswahl öffnen", "catalog", true)
+                : btn("Downloads anzeigen", "downloads", true)) +
+              "</div>"),
+      "home",
+    );
+    $("libSort").value = ordering;
+    $("libSort").onchange = (e) => {
+      ordering = e.target.value;
+      home();
+    };
+  }
+  function details(g) {
+    game = g;
+    const played = g.LastPlayed
+      ? new Date(g.LastPlayed).toLocaleDateString("de-DE")
+      : "Noch nie";
+    const duration =
+      g.PlayedMS < 60000
+        ? g.LastPlayed
+          ? "< 1 Min."
+          : "–"
+        : Math.round(g.PlayedMS / 60000) + " Min.";
+    const cover = g.Cover || g.Custom || g.Poster;
+    show(
+      "",
+      '<div class="libBanner">' +
+        (cover ? '<img alt="" src="' + esc(cover) + '">' : "") +
+        "<div><small>" +
+        esc(g.Alias) +
+        "</small><h2>" +
+        esc(g.Name) +
+        "</h2></div></div>" +
+        '<div class="libPlay">' +
+        (g.Running
+          ? "<button disabled>Spiel läuft</button>"
+          : g.Installed
+            ? btn("▶　Spielen", "play", true)
+            : btn("Reparieren", "repair", true)) +
+        "<span>Zuletzt gespielt<b>" +
+        played +
+        "</b></span>" +
+        (g.Runner === "web"
+          ? ""
+          : "<span>Spielzeit<b>" + duration + "</b></span>") +
+        btn(g.Favorite ? "★ Favorit" : "☆ Favorit", "favorite") +
+        "</div>" +
+        '<h3>Eigenschaften</h3><div class="libBlock"><h3>Installierte Dateien</h3><p>' +
+        esc(g.Path) +
+        '</p><div class="actions">' +
+        btn("Ordner öffnen", "open") +
+        btn("Dateien prüfen", "verify") +
+        btn("Reparieren", "repair") +
+        '</div><p>Reparieren ersetzt geänderte Originaldateien und stellt fehlende Dateien wieder her. Zusätzliche Dateien bleiben erhalten.</p><div id="checkedFiles"></div></div>' +
+        (g.Runner === "web"
+          ? ""
+          : '<div class="libBlock"><h3>Startoptionen</h3><p>Standard: ' +
+            esc((g.Runner === "proton" ? "Proton · " : "") + g.Entry) +
+            '</p><label>Startbefehl auf diesem PC<input id="libCommand" spellcheck="false" maxlength="2048" placeholder="%command%"></label><p><code>%command% -windowed</code> ergänzt den Standardstart. Alternativ einen Programmpfad mit Argumenten eingeben. Pfade mit Leerzeichen in Anführungszeichen setzen. Keine Shell.</p><div class="actions">' +
+            btn("Speichern", "save", true) +
+            btn("Zurücksetzen", "reset") +
+            "</div></div>") +
+        '<div class="libBlock posterEdit">' +
+        art(g) +
+        '<div><h3>Eigenes Poster</h3><p>Nur auf diesem PC · empfohlen 600 × 900 px · PNG, JPEG oder WebP bis 2 MiB</p><input aria-label="Poster wählen" type="file" id="posterFile" accept="image/png,image/jpeg,image/webp">' +
+        (g.Custom ? btn("Original verwenden", "resetArt") : "") +
+        "</div></div>",
+      "details",
+    );
+    if ($("libCommand")) $("libCommand").value = g.Command;
+    $("posterFile").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      perform(async () => {
+        if (file.size > 2 * 1024 * 1024) throw Error("Maximal 2 MiB");
+        const res = await fetch("/library/art/" + g.ID, {
+          method: "POST",
+          headers: { "X-WOZ": "1" },
+          body: file,
+        });
+        if (!res.ok) throw Error((await res.json()).error);
+        g.Custom = "/library/art/" + g.ID + "/custom?" + Date.now();
+        details(g);
+        return "Poster gespeichert.";
+      });
+    };
+  }
+  function storage() {
+    const row = (label, key, data) =>
       "<section><h3>" +
       label +
       "</h3><span>" +
@@ -65,87 +280,259 @@ if (!stage) {
       "</span><p>" +
       esc(data.Path) +
       "</p>" +
-      btn("Speicherort ändern", "move-" + kind) +
+      btn("Speicherort ändern", "move-" + key) +
       "</section>";
     show(
-      "Meine Bibliothek",
+      "Speicher",
       '<div class="libStorage">' +
-        storage("Spiele", "games", info.Games) +
-        storage("Download-Cache", "downloads", info.Downloads) +
-        "</div><h3>Meine Spiele</h3>" +
-        (info.Items?.map(
-          (g) =>
-            '<button class="libGame" data-lib="item" data-id="' +
-            g.ID +
-            '"><span>' +
-            esc(g.Name) +
-            "<small>" +
-            esc(g.Alias) +
-            "</small></span><span>" +
-            (g.Running
-              ? "Läuft"
-              : g.Installed
-                ? "Verwalten →"
-                : "Reparieren →") +
-            "</span></button>",
-        ).join("") ||
-          "<p>Hier erscheinen deine Spiele nach der Enthüllung und dem Download. Verschlüsselte Spiele findest du im Spielarchiv.</p>") +
-        '<div class="actions">' +
-        btn("Aktualisieren", "reload") +
-        "</div>",
+        row("Spiele", "games", info.Games) +
+        row("Download-Cache", "downloads", info.Downloads) +
+        "</div><p>Alle Dateien des gewählten Bereichs werden zusammen verschoben. Geräteidentität und Regiedaten bleiben an ihrem bisherigen Ort.</p>",
+      "storage",
     );
   }
-  let game, kind, folder;
-  function details(g) {
-    game = g;
+  function downloads() {
+    const items = (local.View?.Games || []).filter(
+      (g) => local.Status?.[g.Alias],
+    );
     show(
-      g.Name,
-      btn("← Bibliothek", "back") +
-        '<div class="libBlock"><h3>' +
-        esc(g.Alias) +
-        "</h3><p>" +
-        esc(g.Path) +
-        '</p><div class="actions">' +
-        (g.Installed && !g.Running ? btn("Spiel starten", "play", true) : "") +
-        btn("Ordner öffnen", "open") +
-        "</div></div>" +
-        '<div class="libBlock"><h3>Spieldateien</h3><p>Mit dem Original im Download-Cache vergleichen. Reparieren ersetzt fehlende oder veränderte Originaldateien. Zusätzliche Dateien bleiben erhalten.</p><div class="actions">' +
-        btn("Dateien prüfen", "verify") +
-        btn("Reparieren", "repair") +
-        '</div><div id="checkedFiles"></div></div>' +
-        (g.Runner === "web"
-          ? ""
-          : '<div class="libBlock"><h3>Startbefehl</h3><p>Standard: ' +
-            esc((g.Runner === "proton" ? "Proton · " : "") + g.Entry) +
-            '</p><label>Eigener Befehl für diesen PC<input id="libCommand" spellcheck="false" placeholder="%command%" maxlength="2048"></label><p><code>%command% -windowed</code> ergänzt den Standardstart. Alternativ einen Programmpfad mit Argumenten eingeben. Pfade mit Leerzeichen in Anführungszeichen setzen. Keine Shell.</p><div class="actions">' +
-            btn("Speichern", "save", true) +
-            btn("Zurücksetzen", "reset") +
-            "</div></div>"),
+      "Downloads",
+      items
+        .map((g) => {
+          const s = local.Status[g.Alias];
+          return (
+            '<div class="libBlock"><h3>' +
+            esc(g.Name || g.Alias) +
+            '</h3><progress value="' +
+            s.Have +
+            '" max="' +
+            (s.Total || 1) +
+            '"></progress><p>' +
+            formatBytes(s.Have) +
+            " / " +
+            formatBytes(s.Total) +
+            " · " +
+            esc(
+              s.Error ||
+                (s.Ready
+                  ? "Spielbereit"
+                  : s.Have < s.Total
+                    ? "Wird geladen"
+                    : g.Name
+                      ? "Wird entpackt"
+                      : "Versiegelt"),
+            ) +
+            "</p></div>"
+          );
+        })
+        .join("") || "<p>Keine laufenden LAN-Downloads.</p>",
+      "downloads",
     );
-    if ($("libCommand")) $("libCommand").value = g.Command;
   }
-  async function load(alias) {
+  function eventShelf(state) {
+    catalog = state;
+    const games = state.Items || [];
+    const count = games.filter((g) => g.Selected).length;
+    show(
+      "",
+      '<div class="libLine"><h2>Event-Auswahl</h2>' +
+        (state.Editable ? btn("＋ Spiel hinzufügen", "add", true) : "") +
+        "</div>" +
+        "<p>" +
+        count +
+        " von " +
+        games.length +
+        " Spielen im Event · Nur ausgewählte Spiele werden mit den Spielern geteilt.</p>" +
+        (state.Error ? '<p role="alert">' + esc(state.Error) + "</p>" : "") +
+        (state.Preparing
+          ? "<p>Die Regie bereitet Spiele vor …</p>"
+          : !state.Editable
+            ? "<p>Die Auswahl ist nach dem ersten Beitritt gesperrt.</p>"
+            : "<p>Nach Änderungen eine neue Einladung zum Vorabladen erstellen.</p>") +
+        '<div class="shelf">' +
+        games
+          .map(
+            (g) =>
+              '<button data-lib="toggle" data-alias="' +
+              esc(g.Alias) +
+              '" aria-pressed="' +
+              g.Selected +
+              '" class="libTile" ' +
+              (state.Editable ? "" : "disabled") +
+              ">" +
+              art(g) +
+              "<span>" +
+              esc(g.Name) +
+              "</span><small>" +
+              esc(g.Alias) +
+              "</small><strong>" +
+              (g.Selected ? "✓ Im Event" : "＋ Hinzufügen") +
+              "</strong></button>",
+          )
+          .join("") +
+        "</div>",
+      "catalog",
+    );
+  }
+  function addGame() {
+    show(
+      "Spiel hinzufügen",
+      btn("← Event-Auswahl", "catalog") +
+        '<form class="libBlock" id="addGameForm"><label>Quelle<select id="gameSource"><option value="game">Portables PC-Spiel</option><option value="file">Sammlungs-JSON</option><option value="native">Teeworlds &amp; Lix · PC-Beispiele</option><option value="demo">Signaljagd &amp; Codeknacker · Browserdemos</option></select></label><div id="recipe"></div><button class="primary">Zur Bibliothek hinzufügen</button></form>',
+      "add",
+    );
+    function fields() {
+      const field = (key, label, hint = "", required = true) =>
+        "<label>" +
+        label +
+        '<input name="' +
+        key +
+        '" placeholder="' +
+        hint +
+        '" ' +
+        (required ? "required" : "") +
+        "></label>";
+      const num = (key, label, value, max) =>
+        "<label>" +
+        label +
+        '<input type="number" min="1" max="' +
+        max +
+        '" required name="' +
+        key +
+        '" value="' +
+        value +
+        '"></label>';
+      $("recipe").innerHTML = {
+        game:
+          '<div class="recipeGrid">' +
+          field("Name", "Spielname") +
+          field(
+            "Alias",
+            "Alias · Kleinbuchstaben, Zahlen, Bindestrich",
+            "silver-fox",
+          ) +
+          field("Directory", "Spielordner · vollständiger Pfad") +
+          field("Entry", "Startdatei relativ zum Spielordner", "bin/game.exe") +
+          '<label>Plattform<select name="Platform"><option value="windows">Windows</option><option value="proton">Windows + Linux über Proton</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></label>' +
+          field("Requirements", "Hardwareanforderungen", "CPU, GPU, RAM") +
+          field("Cover", "Cover · Bildpfad, Querformat") +
+          field(
+            "Poster",
+            "Poster · Bildpfad, optional",
+            "600 × 900 px",
+            false,
+          ) +
+          '</div><label>Spielregeln<textarea required name="Rules"></textarea></label><div class="recipeGrid">' +
+          num("Teams", "Teams", 2, 32) +
+          num("MinPerTeam", "Mindestens je Team", 1, 256) +
+          num("MaxPerTeam", "Höchstens je Team", 8, 256) +
+          "</div><p>Der gesamte Spielordner wird gepackt. Verwende einen eigenen Ordner ohne persönliche Dateien. Für mehrere native Pakete und detaillierte Hardwarechecks nutze den JSON-Import.</p>",
+        file: field("Path", "Vollständiger Pfad zur Sammlungs-JSON"),
+        demo: "<p>Enthält zwei Offline-Testspiele.</p>",
+        native:
+          "<p>Lädt die offiziellen Archive für Windows x64 und Linux mit vorhandenem Proton herunter.</p>",
+      }[$("gameSource").value];
+    }
+    fields();
+    $("gameSource").onchange = fields;
+    $("addGameForm").onsubmit = (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(e.target)),
+        Mode = $("gameSource").value;
+      const body = { Mode, CatalogOnly: true, Path: data.Path };
+      if (Mode === "game") {
+        const { Directory, Entry, Platform, ...recipe } = data;
+        for (const key of ["Teams", "MinPerTeam", "MaxPerTeam"])
+          recipe[key] = Number(recipe[key]);
+        const file = Entry.replaceAll("\\", "/");
+        if (Platform === "proton") {
+          recipe.Common = Directory;
+          recipe.Platforms = {
+            windows: { Entry: file },
+            linux: { Entry: file, Runner: "proton" },
+          };
+        } else recipe.Platforms = { [Platform]: { Directory, Entry: file } };
+        body.Game = recipe;
+      }
+      perform(async () => {
+        await request("/collection", body);
+        let state;
+        do {
+          await new Promise((r) => setTimeout(r, 500));
+          state = await request("/catalog", {});
+        } while (state.Preparing);
+        if (state.Error) throw Error(state.Error);
+        eventShelf(state);
+        return "Hinzugefügt. Wähle jetzt die Spiele für das Event.";
+      }, "Spiele werden vorbereitet …");
+    };
+  }
+  async function load(alias, section) {
+    $("libCatalog").hidden = $("libAdd").hidden = !local.Host;
     info = await api("list");
+    if (section === "catalog") return eventShelf(await request("/catalog", {}));
     const g = alias && info.Items?.find((x) => x.Alias === alias && x.Current);
     if (g) details(g);
     else home();
     if (alias && !g)
       return "Nach dem vollständigen Download kannst du dieses Spiel verwalten.";
   }
-  function openLibrary(alias) {
-    panel.showModal();
+  function openLibrary(alias, section) {
+    panel.show();
+    document.body.classList.add("libraryOpen");
+    $("libSearch").value = "";
+    filter = "all";
     content.replaceChildren();
-    perform(() => load(alias), "Bibliothek wird eingelesen …");
+    perform(() => load(alias, section), "Bibliothek wird eingelesen …");
   }
   $("libraryBtn").hidden = false;
   $("libraryBtn").onclick = () => openLibrary();
   $("libClose").onclick = () => panel.close();
+  panel.onclose = () => document.body.classList.remove("libraryOpen");
+  document.addEventListener("keydown", (e) => {
+    if (
+      panel.open &&
+      !busy &&
+      e.key === "Escape" &&
+      !document.querySelector("dialog:modal")
+    )
+      panel.close();
+  });
+  $("libSearch").oninput = () => {
+    if (!busy) home();
+  };
+  setInterval(async () => {
+    if (!panel.open || busy) return;
+    if (screen === "downloads") downloads();
+    if (screen === "details" && game?.Running) {
+      try {
+        const id = game.ID;
+        if (
+          !(await api("running", { ID: id })) &&
+          panel.open &&
+          screen === "details" &&
+          game.ID === id &&
+          !busy
+        ) {
+          const updated = await api("list");
+          if (screen !== "details" || game.ID !== id || busy) return;
+          info = updated;
+          game = list().find((g) => g.ID === id);
+          const launch = $("libContent").querySelector(".libPlay button");
+          if (launch) launch.outerHTML = btn("▶　Spielen", "play", true);
+          rail();
+        }
+      } catch {}
+    }
+  }, 1500);
   panel.oncancel = (e) => {
     if (busy) e.preventDefault();
   };
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-library]");
     if (button) openLibrary(button.dataset.library);
+    if (!panel.open && e.target.closest('[data-lib="catalog"]'))
+      openLibrary(null, "catalog");
   });
   async function browse(Path) {
     folder = await api("browse", { Path });
@@ -186,7 +573,7 @@ if (!stage) {
       perform(() => browse($("libPath").value));
     };
   }
-  content.onclick = async (e) => {
+  panel.onclick = async (e) => {
     const b = e.target.closest("[data-lib]");
     if (!b || busy) return;
     e.preventDefault();
@@ -209,7 +596,29 @@ if (!stage) {
       return;
     perform(async () => {
       if (op === "reload") return load();
-      if (op === "back") return home();
+      if (op === "back" || op === "storage") {
+        info = await api("storage");
+        return storage();
+      }
+      if (op === "downloads") return downloads();
+      if (op === "catalog") return eventShelf(await request("/catalog", {}));
+      if (op === "toggle") {
+        const response = await request("/catalog", {
+          Alias: b.dataset.alias,
+          Selected: b.getAttribute("aria-pressed") !== "true",
+        });
+        eventShelf(response);
+        return;
+      }
+      if (op === "add") {
+        const state = await request("/catalog", {});
+        if (!state.Editable) return eventShelf(state);
+        return addGame();
+      }
+      if (["all", "installed", "favorites"].includes(op)) {
+        filter = op;
+        return home();
+      }
       if (op === "item")
         return details(info.Items.find((x) => x.ID === b.dataset.id));
       if (op.startsWith("move-")) {
@@ -221,7 +630,8 @@ if (!stage) {
       if (op === "home") return browse("");
       if (op === "move") {
         await api("move", { Kind: kind, Path: folder.Path });
-        await load();
+        info = await api("storage");
+        storage();
         return "Speicherort geändert und Dateien geprüft.";
       }
       const ID = game.ID;
@@ -251,7 +661,22 @@ if (!stage) {
               : "Alle Dateien in Ordnung.")
         );
       }
-      if (op === "play") return "Spiel gestartet.";
+      if (op === "favorite") {
+        game.Favorite = result;
+        details(game);
+        return;
+      }
+      if (op === "resetArt") {
+        game.Custom = "";
+        details(game);
+        return;
+      }
+      if (op === "play") {
+        game.LastPlayed = Date.now();
+        game.Running = game.Runner !== "web";
+        details(game);
+        return "Spiel gestartet.";
+      }
     }, { move: "Dateien werden kopiert und geprüft …", verify: "Spieldateien werden geprüft …", repair: "Spieldateien werden repariert …" }[op]);
   };
 }
