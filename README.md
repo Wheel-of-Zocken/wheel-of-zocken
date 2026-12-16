@@ -14,7 +14,7 @@ Ein portabler LAN-Party-Controller mit Glücksrad, verschlüsseltem Spielarchiv,
 
 Das Hauptfenster verwendet WebView2 unter Windows, WebKit unter macOS und WebKitGTK 4.1 unter Linux. Wenn die benötigte Laufzeit fehlt, öffnet der Client den Standardbrowser. Die App installiert keine Systempakete. Mit `-browser` öffnest du die Browseransicht direkt. Mit `-no-browser` läuft der Client ohne Fenster.
 
-**Beamer öffnen** zeigt die öffentliche Ansicht in einem eigenen Fenster. Du kannst es unabhängig von der Regie verschieben, maximieren, schließen und erneut öffnen. Wenn du das Hauptfenster schließt, enden auch der lokale Controller, das Beamerfenster und die Übertragungen. Im Browsermodus verwendest du dazu **Client beenden**.
+**Beamer öffnen** zeigt die öffentliche Ansicht in einem eigenen Fenster. Du kannst es unabhängig von der Regie verschieben, maximieren, schließen und erneut öffnen. Beim Schließen des Hauptfensters laufen die Regie, das Beamerfenster und die Übertragungen weiter. Wähle am Symbol von Wheel of Zocken im Infobereich oder in der macOS-Menüleiste **Öffnen** oder **Beenden**. Unter Linux ohne unterstützten Infobereich (StatusNotifier) beendet das Schließen des Hauptfensters die App. Im Browser- und Terminalmodus beendest du sie im Terminal mit Strg+C.
 
 ### Bibliothek auf deinem PC
 

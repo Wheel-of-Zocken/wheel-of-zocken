@@ -708,23 +708,6 @@ document.addEventListener("click", async (e) => {
     if (name) safe(() => act("rename", { ID: d.rename, Name: name }));
   }
 });
-$("quit").hidden = stage;
-$("quit").onclick = async () => {
-  if (
-    !(await ask(
-      local.Host
-        ? "Controller beenden? Der Eventstand wird beim nächsten Start fortgesetzt."
-        : "Client beenden?",
-    ))
-  )
-    return;
-  await request("/quit", {});
-  document.body.replaceChildren(
-    Object.assign(document.createElement("h2"), {
-      textContent: "Client beendet. Dieses Fenster kann geschlossen werden.",
-    }),
-  );
-};
 // WKWebView does not supply JavaScript prompt panels by default.
 function ask(message, value) {
   return new Promise((resolve) => {

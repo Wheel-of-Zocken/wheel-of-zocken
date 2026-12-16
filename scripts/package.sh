@@ -28,7 +28,7 @@ case "$platform" in
     mkdir -p "$work/Wheel of Zocken.app/Contents/MacOS"
     sed "s/@REVISION@/$revision/g" scripts/Info.plist > "$work/Wheel of Zocken.app/Contents/Info.plist"
     ;;
-  linux) ;;
+  linux) cp ui/mark.svg "$work/wheel-of-zocken.svg" ;;
   *) exit 2 ;;
 esac
 helperdir=$(dirname "$work/$exe")

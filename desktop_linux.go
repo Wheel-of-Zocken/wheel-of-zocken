@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"runtime"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -15,6 +15,7 @@ func desktopWindow(ctx context.Context, title, address string) error {
 	if err != nil {
 		return err
 	}
+	var setProgram, setAppName func(string)
 	var initGTK func(uintptr, uintptr) int32
 	var defaultScreen func() uintptr
 	var resolution func(uintptr) float64
@@ -32,10 +33,11 @@ func desktopWindow(ctx context.Context, title, address string) error {
 	var add func(uintptr, uintptr)
 	var connect func(uintptr, string, uintptr, uintptr, uintptr, int32) uintptr
 	var load func(uintptr, string)
-	var show func(uintptr)
+	var show, hide, present func(uintptr)
 	var run, quit func()
 	var idle func(uintptr, uintptr) uint32
 	for name, target := range map[string]any{
+		"g_set_prgname": &setProgram, "g_set_application_name": &setAppName,
 		"gdk_screen_get_default":       &defaultScreen,
 		"gdk_screen_get_resolution":    &resolution,
 		"gdk_screen_set_resolution":    &setResolution,
@@ -48,10 +50,13 @@ func desktopWindow(ctx context.Context, title, address string) error {
 		"gtk_init_check":               &initGTK, "gtk_window_new": &windowNew, "gtk_window_set_title": &setTitle,
 		"gtk_window_set_default_size": &setSize, "webkit_web_view_new": &createView,
 		"gtk_container_add": &add, "g_signal_connect_data": &connect, "webkit_web_view_load_uri": &load,
+		"gtk_widget_hide": &hide, "gtk_window_present": &present,
 		"gtk_widget_show_all": &show, "gtk_main": &run, "gtk_main_quit": &quit, "g_idle_add": &idle,
 	} {
 		purego.RegisterLibFunc(target, lib, name)
 	}
+	setProgram("wheel-of-zocken")
+	setAppName(windowTitle)
 	if initGTK(0, 0) == 0 {
 		return errors.New("Keine grafische Sitzung")
 	}
@@ -63,18 +68,36 @@ func desktopWindow(ctx context.Context, title, address string) error {
 	window := windowNew(0)
 	setTitle(window, title)
 	setSize(window, 1220, 800)
-	if icon, err := assets.ReadFile("ui/mark.svg"); err == nil && len(icon) > 0 {
-		loader := loaderNew()
-		loaderWrite(loader, unsafe.Pointer(&icon[0]), uintptr(len(icon)), 0)
-		runtime.KeepAlive(icon)
-		if loaderClose(loader, 0) != 0 {
-			setIcon(window, pixbuf(loader))
-		}
-		unref(loader)
+	// Use the embedded PNG even on systems without the optional SVG loader.
+	loader := loaderNew()
+	loaderWrite(loader, unsafe.Pointer(&trayPNG[0]), uintptr(len(trayPNG)), 0)
+	if loaderClose(loader, 0) != 0 {
+		setIcon(window, pixbuf(loader))
 	}
+	unref(loader)
 	view := createView()
 	add(window, view)
 	connect(window, "destroy", purego.NewCallback(func(_ uintptr, _ uintptr) { quit() }), 0, 0, 0)
+	if address != stageURL {
+		var hidden atomic.Bool
+		// Reuse callbacks. purego callback slots live for the process lifetime.
+		restore := purego.NewCallback(func(_ uintptr) int32 {
+			hidden.Store(false)
+			present(window)
+			return 0
+		})
+		exit := purego.NewCallback(func(_ uintptr) int32 { quit(); return 0 })
+		available, cleanup := linuxTray(ctx, &hidden, func() { idle(restore, 0) }, func() { idle(exit, 0) })
+		defer cleanup()
+		connect(window, "delete-event", purego.NewCallback(func(_, _, _ uintptr) int32 {
+			if !available() {
+				return 0
+			}
+			hidden.Store(true)
+			hide(window)
+			return 1
+		}), 0, 0, 0)
+	}
 	load(view, address)
 	show(window)
 	stop := context.AfterFunc(ctx, func() {

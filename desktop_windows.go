@@ -16,6 +16,9 @@ func desktopWindow(ctx context.Context, title, address string) error {
 	if w == nil {
 		return errors.New("WebView2 fehlt")
 	}
+	if address != stageURL {
+		defer windowsTray(ctx, w)()
+	}
 	w.Navigate(address)
 	stop := context.AfterFunc(ctx, w.Destroy)
 	defer stop()

@@ -5,7 +5,9 @@ go 1.26.2
 toolchain go1.26.12
 
 require (
+	fyne.io/systray v1.12.2
 	github.com/ebitengine/purego v0.11.3
+	github.com/godbus/dbus/v5 v5.1.0
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
 	github.com/libp2p/zeroconf/v2 v2.2.0
