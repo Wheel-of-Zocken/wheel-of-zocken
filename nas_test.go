@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/syncthing/syncthing/lib/protocol"
 )
@@ -32,6 +33,19 @@ func TestNASPairing(t *testing.T) {
 	d, _, ok := cfg.Device(device)
 	if !ok || strings.Join(d.Addresses, ",") != "tcp://192.168.10.11:22000" || cfg.Options.GlobalAnnEnabled || cfg.Options.RelaysEnabled {
 		t.Fatal("expected LAN only", d.Addresses)
+	}
+	// Do not reconfigure and tear down the folder while its first scan
+	// still holds a directory handle on Windows. Verify the actual block.
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		f, ok, e := p.engine.app.Internals.GlobalFileInfo(p.settings.NAS[0].Share.ID, id)
+		if e == nil && ok && f.Size == int64(len(data)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("NAS block not indexed: %v", e)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	req.Internet = true
 	must(t, p.configureNAS(h, req))

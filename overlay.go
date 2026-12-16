@@ -28,6 +28,7 @@ import (
 var helperHash string
 
 type overlay struct {
+	offers  sync.Map
 	mu      sync.Mutex
 	conn    net.Conn
 	decoder *json.Decoder
@@ -68,6 +69,7 @@ type overlayResult struct {
 	}
 }
 type overlayState struct {
+	Eligible []Player
 	Internet bool
 	overlayResult
 	Active, Hosting, Broadcast, Latency bool
@@ -160,6 +162,7 @@ func (o *overlay) close() {
 	if o.conn != nil {
 		_ = o.conn.Close()
 	}
+	o.offers.Clear()
 	o.conn = nil
 	o.decoder = nil
 	o.current = nil
@@ -459,7 +462,8 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	controller := a.host != nil
+	h := a.host
+	controller := h != nil
 	a.mu.Unlock()
 	o := &a.overlay
 	o.mu.Lock()
@@ -469,6 +473,17 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 	switch in.Op {
 	case "status":
 		err = o.refresh()
+	case "accept":
+		if controller || a.client == nil {
+			err = errors.New("Nur für Teilnehmer")
+			break
+		}
+		in.Code, err = a.client.connection().invitation()
+		if err == nil {
+			err = o.start(in, a.internet)
+		}
+	case "offer":
+		err = o.invitePlayer(h, in)
 	case "create", "join":
 		if controller != (in.Op == "create") {
 			err = errors.New("Controller erstellt das LAN, Teilnehmer verwenden einen Code")
@@ -505,6 +520,7 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		o.current = &cfg
+		o.offers.Clear()
 		o.state.Guests = nil
 		o.state.overlayResult = overlayResult{}
 		o.state.MTU = cfg.MTU
@@ -520,6 +536,12 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if _, err = o.rpc(map[string]string{"op": "revoke", "guest": in.ID}); err == nil {
+			o.offers.Range(func(k, v any) bool {
+				if v.(eventOffer).guest == in.ID {
+					o.offers.Delete(k)
+				}
+				return true
+			})
 			o.state.Guests = slices.Delete(o.state.Guests, i, i+1)
 		}
 	default:
@@ -529,6 +551,7 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 		_ = a.internet.excludeOverlay(netip.Prefix{})
 	}
 	result := o.state
+	result.Eligible = o.eligible(h)
 	result.Invite = code
 	respond(w, result, err)
 }

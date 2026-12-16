@@ -20,7 +20,16 @@ esac
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 if [[ -n ${GITHUB_ACTIONS:-} ]]; then rustup target add "$target"; fi
 cd overlay
-cargo build --release --locked --target "$target"
+if [[ $platform == windows ]]; then
+  # The upstream build script assumes EasyTier is the Cargo workspace.
+  # Resolve the import library from our pinned checkout instead.
+  libarch=$cpu
+  if [[ $arch == arm64 ]];then libarch=arm64;fi
+  easytier=$(cargo metadata --format-version 1 --locked --filter-platform "$target" | python3 -c 'import json,sys,pathlib;print(next(pathlib.Path(p["manifest_path"]).parent for p in json.load(sys.stdin)["packages"] if p["name"]=="easytier"))' | tr -d '\r')
+  cargo rustc --release --locked --target "$target" -- -L "native=$easytier/third_party/$libarch"
+else
+  cargo build --release --locked --target "$target"
+fi
 cp "target/$target/release/woz-lan$suffix" "$dest/"
 if [[ $platform == darwin ]];then codesign --force --sign - "$dest/woz-lan";fi
 mkdir -p "$root/network-source"

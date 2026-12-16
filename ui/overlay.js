@@ -2,7 +2,8 @@
 if (!stage) {
   const panel = $("lanPanel"),
     feedback = $("lanNote");
-  let current = null,
+  let autoJoin = false,
+    current = null,
     busy = false;
   $("lanBtn").hidden = false;
   const time = (seconds) =>
@@ -26,6 +27,21 @@ if (!stage) {
       }
     }
     current = s;
+    updateOffer();
+    changed(
+      "lanPeople",
+      (s.Eligible || [])
+        .filter((p) => p.ID !== local.Player)
+        .map(
+          (p) =>
+            '<button data-offer="' +
+            esc(p.ID) +
+            '">' +
+            esc(p.Name) +
+            " einladen</button>",
+        )
+        .join(""),
+    );
     $("lanBtn").textContent = active ? "● Virtuelles LAN" : "Virtuelles LAN";
     $("lanSetup").hidden = $("lanStart").hidden = active;
     $("lanReinstall").hidden =
@@ -69,6 +85,11 @@ if (!stage) {
         "</span></div>",
     );
     $("lanUse").disabled = !connected;
+    $("lanUse").hidden = host || !!local.Player;
+    if (connected && !host && autoJoin && !local.Player) {
+      autoJoin = false;
+      setTimeout(() => $("lanUse").click(), 0);
+    }
     $("lanInvite").disabled = !s.Running;
     $("lanMap").textContent = s.Mapped
       ? "Router hat " + s.Mapped + " gemeldet."
@@ -122,15 +143,19 @@ if (!stage) {
     busy = true;
     const polling = Op === "status";
     if (!polling) {
-      feedback.textContent = ["join", "create"].includes(Op)
+      feedback.textContent = ["join", "accept", "create"].includes(Op)
         ? "Bitte den Netzwerkhelfer freigeben …"
         : "Bitte warten …";
       panel.inert = true;
     }
     try {
       const s = await request("/overlay", { Op, ...fields });
+      if (Op === "join") autoJoin = !local.Player;
+      if (Op === "stop") autoJoin = false;
       showLAN(s);
       if (!polling) feedback.textContent = "";
+      if (Op === "offer")
+        feedback.textContent = "Einladung direkt an das Gerät gesendet.";
       if (s.Invite) {
         $("lanOutput").hidden = false;
         $("lanShare").value = s.Invite;
@@ -158,6 +183,19 @@ if (!stage) {
       Internet: !!local.Host && $("lanInternet").checked,
     };
   }
+  function updateOffer() {
+    $("lanOffer").hidden =
+      !local.LANOffered || !!current?.Active || !!local.Host;
+  }
+  $("lanPeople").onclick = (e) => {
+    const ID = e.target.dataset.offer;
+    if (ID) action("offer", { ID, Hours: Number($("lanHours").value) });
+  };
+  $("lanAccept").onclick = () => {
+    if (busy) return;
+    panel.showModal();
+    action("accept", options());
+  };
   $("lanBtn").onclick = () => {
     feedback.textContent = "";
     panel.showModal();
@@ -223,6 +261,7 @@ if (!stage) {
   };
   $("lanCopyIP").onclick = () => copy(current.Address);
   setInterval(() => {
-    if (panel.open) action("status");
+    updateOffer();
+    if (panel.open || current?.Active) action("status");
   }, 2500);
 }

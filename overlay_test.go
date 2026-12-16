@@ -96,6 +96,35 @@ func TestOverlayGuestLifecycle(t *testing.T) {
 	if s = post(overlayInput{Op: "revoke", ID: s.Guests[0].ID}); len(s.Guests) != 0 {
 		t.Fatal("guest remained")
 	}
+	a.host.overlay = o
+	a.host.E = Event{ID: "event", Phase: "lobby", Players: []Player{{Name: "Ella", ID: "abc"}}}
+	l := Link{ID: "abc", Event: "event"}
+	pub, err := l.publicKey()
+	must(t, err)
+	a.host.E.LANKeys = map[string][]byte{"abc": pub}
+	srv := httptest.NewServer(a.host.handler())
+	defer srv.Close()
+	l.Host = srv.URL
+	s = post(overlayInput{Op: "offer", ID: l.ID, Hours: 1, Endpoint: "party.example.org"})
+	if s.Invite != "" || len(s.Eligible) > 0 || len(s.Guests) != 1 {
+		t.Fatal("unexpected direct invitation")
+	}
+	code, err := l.invitation()
+	must(t, err)
+	invite, err = readOverlayInvite(code)
+	must(t, err)
+	if invite.Key != secret {
+		t.Fatal("wrong guest key")
+	}
+	other := l
+	other.LANSecret = [32]byte(randomBytes(32))
+	if _, err = other.invitation(); err == nil {
+		t.Fatal("other device opened invitation")
+	}
+	post(overlayInput{Op: "revoke", ID: s.Guests[0].ID})
+	if _, err = l.invitation(); err == nil {
+		t.Fatal("revoked offer still available")
+	}
 	if post(overlayInput{Op: "stop"}).Active || o.conn != nil {
 		t.Fatal("network still active")
 	}

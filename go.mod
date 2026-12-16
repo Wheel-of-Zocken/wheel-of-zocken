@@ -9,6 +9,7 @@ require (
 	github.com/libp2p/zeroconf/v2 v2.2.0
 	github.com/syncthing/syncthing v1.30.0-rc.1.0.20261208095134-4c7658921531
 	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
+	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 )
 
@@ -63,7 +64,6 @@ require (
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20261007192929-f45ad48fbe92 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

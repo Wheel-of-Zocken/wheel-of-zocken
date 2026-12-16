@@ -1460,3 +1460,17 @@ a {
     min-height: 78px;
   }
 }
+.lanJoin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--card);
+  border: 2px solid currentColor;
+  border-radius: 12px;
+  margin-bottom: 1rem;
+}
+.lanJoin span {
+  flex: 1 1 260px;
+}

@@ -29,6 +29,14 @@
       </div>
     </aside>
     <main>
+      <div class="lanJoin" id="lanOffer" hidden>
+        <span
+          >Die Regie lädt dich ins virtuelle LAN ein. Der Netzwerkhelfer
+          benötigt Administratorrechte. Nur in vertrauenswürdigen Gruppen
+          verbinden.</span
+        >
+        <button id="lanAccept" class="primary">Event-LAN beitreten</button>
+      </div>
       <nav id="nav" hidden>
         <button data-tab="live" class="selected">Live</button
         ><button data-tab="games">Spielarchiv</button
@@ -262,6 +270,7 @@
         <div id="lanGuests" hidden>
           <h3>Person einladen</h3>
           <p id="lanMap"></p>
+          <div id="lanPeople" class="actions"></div>
           <form id="lanGrant">
             <div class="lanPair">
               <label

@@ -37,6 +37,7 @@ type Player struct {
 	Benched      bool
 }
 type Event struct {
+	LANKeys                map[string][]byte `json:",omitempty"`
 	Prize, DemoSeconds     int
 	MatchStart             int64
 	Revision               int64
@@ -55,6 +56,7 @@ type Event struct {
 	Games                  []Game
 }
 type Host struct {
+	overlay          *overlay
 	catalog          []Game
 	preparing        bool
 	preparationError string
@@ -158,6 +160,12 @@ func (h *Host) nameOK(name, except string) bool {
 	return true
 }
 func (h *Host) join(name, credential string) (string, error) {
+	return h.joinDevice(name, credential, nil)
+}
+func (h *Host) joinDevice(name, credential string, pub []byte) (string, error) {
+	if len(pub) != 0 && len(pub) != 32 {
+		return "", errors.New("Ungültiger Geräteschlüssel")
+	}
 	if id := h.E.Credentials[credential]; id != "" {
 		return id, nil
 	}
@@ -175,6 +183,12 @@ func (h *Host) join(name, credential string) (string, error) {
 	return id, h.transaction(func() error {
 		h.E.Players = append(h.E.Players, Player{ID: id, Name: name, Benched: h.E.Phase != "lobby"})
 		h.E.Credentials[credential] = id
+		if len(pub) == 32 {
+			if h.E.LANKeys == nil {
+				h.E.LANKeys = map[string][]byte{}
+			}
+			h.E.LANKeys[id] = pub
+		}
 		return nil
 	})
 }
@@ -287,6 +301,7 @@ type Card struct {
 	Packages                      map[string]Package `json:",omitempty"`
 }
 type View struct {
+	LANOffer                    []byte `json:",omitempty"`
 	MatchStart                  int64
 	Prize, DemoSeconds          int
 	Revision                    int64
