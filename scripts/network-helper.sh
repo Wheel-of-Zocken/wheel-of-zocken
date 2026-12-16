@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Build the embedded EasyTier helper on the target OS.
+set -euo pipefail
+platform=$1
+arch=$2
+dest=$3
+root=$4
+cpu=x86_64
+if [[ $arch == arm64 ]];then cpu=aarch64;fi
+suffix=
+case $platform in
+  darwin) target="$cpu-apple-darwin" ;;
+  linux) target="$cpu-unknown-linux-gnu" ;;
+  windows)
+    target="$cpu-pc-windows-msvc"
+    suffix=.exe
+    export RUSTFLAGS="-C target-feature=+crt-static"
+    ;;
+esac
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+if [[ -n ${GITHUB_ACTIONS:-} ]]; then rustup target add "$target"; fi
+cd overlay
+cargo build --release --locked --target "$target"
+cp "target/$target/release/woz-lan$suffix" "$dest/"
+if [[ $platform == darwin ]];then codesign --force --sign - "$dest/woz-lan";fi
+mkdir -p "$root/network-source"
+cp -R src Cargo.lock Cargo.toml "$root/network-source/"
+cargo metadata --format-version 1 --locked --filter-platform "$target" | python3 ../scripts/network-notices.py "$root" "$arch" "$platform"
+if [[ $platform == windows ]];then
+  tmp=$(mktemp -d)
+  trap 'rm -r "$tmp"' EXIT
+  curl --retry 3 -fsSL https://www.wintun.net/builds/wintun-0.14.1.zip -o "$tmp/tun.zip"
+  echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  $tmp/tun.zip" | sha256sum --check
+  unzip -p "$tmp/tun.zip" "wintun/bin/$arch/wintun.dll" >"$dest/wintun.dll"
+  unzip -p "$tmp/tun.zip" wintun/LICENSE.txt >"$root/licenses/Wintun.txt"
+fi

@@ -26,6 +26,17 @@ jobs:
       - run: go build .
       # Build both slices with Apple's clang on the same runner. The Go
       # toolchain supplies the matching -arch flag to cgo for each GOARCH.
+      - uses: arduino/setup-protoc@v3
+        if: runner.os == 'macOS'
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: rustup update stable --no-self-update && rustup default stable
+        if: runner.os == 'macOS'
+        shell: bash
+      - uses: Swatinem/rust-cache@v2
+        if: runner.os == 'macOS'
+        with:
+          workspaces: overlay
       - name: Package macOS clients
         if: runner.os == 'macOS'
         id: mac
@@ -46,9 +57,9 @@ jobs:
           path: 'dist/*-darwin-arm64-*.zip'
           if-no-files-found: error
   portable:
-    needs: native
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || (matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest') }}
     strategy:
+      fail-fast: false
       matrix:
         os: [windows, linux]
         arch: [amd64, arm64]
@@ -58,7 +69,16 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: rustup update stable --no-self-update && rustup default stable
+        shell: bash
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: overlay
       - name: Build portable client
+        shell: bash
         id: package
         run: |
           scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}

@@ -36,6 +36,7 @@ type internetSettings struct {
 	Shares     []internetShare
 }
 type preshare struct {
+	overlay             netip.Prefix
 	mu                  sync.Mutex
 	root, id, downloads string
 	settings            internetSettings

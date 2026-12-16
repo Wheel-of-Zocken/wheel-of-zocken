@@ -31,7 +31,10 @@ case "$platform" in
   linux) ;;
   *) exit 2 ;;
 esac
-GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go build -tags noassets -ldflags "$flags -X main.version=$revision -X github.com/syncthing/syncthing/lib/build.Version=v2.2.0" -trimpath -o "$work/$exe" .
+helperdir=$(dirname "$work/$exe")
+scripts/network-helper.sh "$platform" "$arch" "$helperdir" "$work"
+helperhash=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$helperdir"/woz-lan*)
+GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go build -tags noassets -ldflags "$flags -X main.version=$revision -X main.helperHash=$helperhash -X github.com/syncthing/syncthing/lib/build.Version=v2.2.0" -trimpath -o "$work/$exe" .
 if [[ $platform == darwin ]]; then
   codesign --force --sign - "$work/Wheel of Zocken.app"
 fi
@@ -39,9 +42,13 @@ cp README.md LICENSE "$work/"
 mkdir -p "$work/licenses"
 cp scripts/licenses/Go.txt ui/fonts/*-LICENSE.txt "$work/licenses/"
 if [[ $platform == windows ]]; then
-  cp "$(go list -m -f '{{.Dir}}' github.com/jchv/go-webview2)/webviewloader/sdk/LICENSE.txt" "$work/licenses/WebView2Loader.txt"
+  webview=$(go list -m -f '{{.Dir}}' github.com/jchv/go-webview2 | tr -d '\r')
+  if command -v cygpath >/dev/null; then webview=$(cygpath -u "$webview"); fi
+  cp "$webview/webviewloader/sdk/LICENSE.txt" "$work/licenses/WebView2Loader.txt"
 fi
 while read -r module directory; do
+  directory=${directory%$'\r'}
+  if command -v cygpath >/dev/null; then directory=$(cygpath -u "$directory"); fi
   matched=false
   for license in "$directory"/LICENSE* "$directory"/COPYING* "$directory"/NOTICE*; do
     if [[ -f $license ]]; then
@@ -51,5 +58,4 @@ while read -r module directory; do
   done
   if [[ $matched != true ]]; then echo "Missing license for $module" >&2; exit 1; fi
 done < <(GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go list -tags noassets -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u)
-(cd "$work" && zip -q -r "$work/snapshot.zip" .)
-mv "$work/snapshot.zip" "$repository/dist/wheel-of-zocken-$platform-$arch-$revision.zip"
+python3 -c 'import shutil,sys;shutil.make_archive(sys.argv[1],"zip",sys.argv[2])' "$repository/dist/wheel-of-zocken-$platform-$arch-$revision" "$work"

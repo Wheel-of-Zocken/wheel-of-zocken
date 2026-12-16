@@ -35,6 +35,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	overlay      overlay
 	desktop      context.Context
 	projector    projector
 	internet     *preshare
@@ -70,6 +71,7 @@ func (a *App) local() http.Handler {
 	a.desktopRoutes(mux)
 	a.catalogRoutes(mux)
 	mux.HandleFunc("POST /nas", a.nasHandler)
+	mux.HandleFunc("POST /overlay", a.overlayHandler)
 	mux.HandleFunc("POST /library", a.client.handleLibrary)
 	mux.HandleFunc("POST /library/art/{id}", a.client.uploadArt)
 	mux.HandleFunc("GET /library/art/{id}/{kind}", a.client.serveArt)
@@ -326,6 +328,8 @@ func run() error {
 	a.stop = sync.OnceFunc(func() { defer close(stopped); _ = server.Shutdown(context.Background()) })
 	ctx, cleanup := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cleanup()
+	go a.overlay.watch(ctx.Done(), internet)
+	defer func() { a.overlay.mu.Lock(); defer a.overlay.mu.Unlock(); a.overlay.close() }()
 	go func() {
 		select {
 		case <-ctx.Done():

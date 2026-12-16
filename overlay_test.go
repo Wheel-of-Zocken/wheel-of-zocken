@@ -1,0 +1,116 @@
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/syncthing/syncthing/lib/connections"
+	"github.com/syncthing/syncthing/lib/protocol"
+)
+
+func TestLANInviteValidation(t *testing.T) {
+	good := overlayInvite{strings.Repeat("a", 32), base64.StdEncoding.EncodeToString(randomBytes(32)), "10.9.4.2", []string{"192.168.3.2:11010", "party.example.org:11010"}, time.Now().Unix() + 3600}
+	if i, e := readOverlayInvite(good.encode()); e != nil || i.Address != good.Address {
+		t.Fatal(i, e)
+	}
+	for _, change := range []func(*overlayInvite){
+		func(i *overlayInvite) { i.Expires = 1 }, func(i *overlayInvite) { i.Key = "bad" },
+		func(i *overlayInvite) { i.Address = "10.9.4.1" }, func(i *overlayInvite) { i.Address = "127.0.0.1" },
+		func(i *overlayInvite) { i.Endpoints = []string{"http://example.org:21000"} },
+		func(i *overlayInvite) { i.Endpoints = []string{"127.0.0.1:1234"} },
+		func(i *overlayInvite) { i.Network = "../escape" },
+	} {
+		i := good
+		change(&i)
+		if _, e := readOverlayInvite(i.encode()); e == nil {
+			t.Fatal("invalid invitation accepted")
+		}
+	}
+}
+func TestOverlayLocalOnly(t *testing.T) {
+	a := App{}
+	res := httptest.NewRecorder()
+	a.overlayHandler(res, httptest.NewRequest(http.MethodPost, "/overlay", strings.NewReader(`{"Op":"status"}`)))
+	if res.Code != 403 {
+		t.Fatalf("remote management status %d", res.Code)
+	}
+}
+func TestOverlayGuestLifecycle(t *testing.T) {
+	p, err := openPreshare(t.TempDir())
+	must(t, err)
+	a := App{host: &Host{}, internet: p}
+	c, helper := net.Pipe()
+	defer helper.Close()
+	o := &a.overlay
+	o.conn = c
+	o.decoder = json.NewDecoder(c)
+	o.current = &overlayConfig{Host: true, Address: "10.10.11.1", Network: strings.Repeat("1", 32), Key: "host-only", Port: 11010}
+	o.state.Hosting = true
+	o.state.Active = true
+	o.next = 2
+	secret := base64.StdEncoding.EncodeToString(randomBytes(32))
+	go func() {
+		dec := json.NewDecoder(helper)
+		enc := json.NewEncoder(helper)
+		for {
+			var op struct{ Op string }
+			if dec.Decode(&op) != nil {
+				return
+			}
+			if op.Op == "invite" {
+				_ = enc.Encode(map[string]string{"key": secret})
+			} else {
+				_ = enc.Encode(map[string]string{})
+			}
+		}
+	}()
+	post := func(in overlayInput) overlayState {
+		b, _ := json.Marshal(in)
+		req := httptest.NewRequest(http.MethodPost, "/overlay", strings.NewReader(string(b)))
+		req.RemoteAddr = "127.0.0.1:1234"
+		res := httptest.NewRecorder()
+		a.overlayHandler(res, req)
+		if res.Code != 200 || strings.Contains(res.Body.String(), "host-only") {
+			t.Fatalf("unexpected reply status %d", res.Code)
+		}
+		var state overlayState
+		must(t, json.Unmarshal(res.Body.Bytes(), &state))
+		return state
+	}
+	s := post(overlayInput{Op: "invite", Name: "Eva", Hours: 4, Endpoint: "party.example.org"})
+	invite, e := readOverlayInvite(s.Invite)
+	must(t, e)
+	if invite.Address != "10.10.11.2" || invite.Key != secret || len(s.Guests) != 1 {
+		t.Fatal("wrong guest")
+	}
+	if post(overlayInput{Op: "status"}).Invite != "" {
+		t.Fatal("invitation exposed again")
+	}
+	if s = post(overlayInput{Op: "revoke", ID: s.Guests[0].ID}); len(s.Guests) != 0 {
+		t.Fatal("guest remained")
+	}
+	if post(overlayInput{Op: "stop"}).Active || o.conn != nil {
+		t.Fatal("network still active")
+	}
+}
+func TestOverlayExcludedFromSyncthing(t *testing.T) {
+	p, e := openPreshare(t.TempDir())
+	must(t, e)
+	must(t, p.identity())
+	d := protocol.NewDeviceID([]byte("player"))
+	p.lan = map[string]internetShare{"test": {ID: "test", Mode: "receiveonly", Devices: []string{d.String()}}}
+	p.overlay = netip.MustParsePrefix("10.8.9.0/24")
+	cfg, e := p.configuration()
+	must(t, e)
+	device, _, ok := cfg.Device(d)
+	if !ok || connections.IsAllowedNetwork("10.8.9.12:22000", device.AllowedNetworks) || !connections.IsAllowedNetwork("192.168.0.1:22000", device.AllowedNetworks) || !connections.IsAllowedNetwork("[::1]:22000", device.AllowedNetworks) {
+		t.Fatal(device.AllowedNetworks)
+	}
+}

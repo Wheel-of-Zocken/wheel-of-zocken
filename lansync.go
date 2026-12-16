@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -91,6 +92,10 @@ func (h *Host) registerLAN(w http.ResponseWriter, r *http.Request) {
 	p := h.transfer
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if addr, _ := netip.ParseAddr(ip); p.overlay.Contains(addr) {
+		respond(w, nil, errors.New("Im virtuellen LAN die Spiele über Syncthing vorab laden"))
+		return
+	}
 	if err = p.identity(); err != nil {
 		respond(w, nil, err)
 		return

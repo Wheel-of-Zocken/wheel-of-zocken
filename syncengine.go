@@ -191,6 +191,9 @@ func (p *preshare) configuration() (config.Configuration, error) {
 			}
 			slices.Sort(d.Addresses)
 			d.Addresses = slices.Compact(d.Addresses)
+			if p.overlay.IsValid() {
+				d.AllowedNetworks = []string{"!" + p.overlay.String(), "0.0.0.0/0", "::/0"}
+			}
 			cfg.SetDevice(d)
 			f.Devices = append(f.Devices, config.FolderDeviceConfiguration{DeviceID: remote})
 		}

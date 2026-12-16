@@ -1373,3 +1373,90 @@ a {
   margin: 1.5rem 0;
   border: 1px solid var(--line);
 }
+#lanBtn {
+  margin-left: auto;
+  margin-right: 10px;
+}
+#lanBtn + #libraryBtn {
+  margin-left: 0;
+}
+#lanPanel {
+  width: 640px;
+  max-width: 95vw;
+  max-height: 90vh;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+}
+#lanPanel p {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.lanTop,
+.lanPeer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.lanPeer {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.lanCard {
+  display: grid;
+  gap: 3px;
+  border-radius: 12px;
+  padding: 20px;
+  background: #251830;
+  color: white;
+}
+.lanCard b {
+  font: 36px Poster;
+  color: var(--lime);
+}
+#lanPanel input[type="checkbox"] {
+  width: auto;
+  margin-right: 4px;
+}
+#lanPanel label {
+  font-size: 14px;
+}
+#lanPanel summary {
+  cursor: pointer;
+  margin: 14px 0;
+  font-weight: 700;
+}
+#lanPanel h2 {
+  font-size: 36px;
+  margin: 12px 0;
+}
+#lanPanel h3 {
+  margin: 20px 0 8px;
+}
+#lanNote:empty {
+  display: none;
+}
+#lanNote {
+  padding: 10px;
+  background: #ffe4d7;
+  border-radius: 6px;
+}
+.lanPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 820px) {
+  #lanBtn {
+    margin: 0 6px;
+    padding: 6px;
+    font-size: 12px;
+  }
+  header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 78px;
+  }
+}
