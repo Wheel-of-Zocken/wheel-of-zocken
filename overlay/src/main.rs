@@ -119,10 +119,12 @@ struct Session {
     host: bool,
     automatic: bool,
     route: Option<broadcast::Route>,
+    relay: Option<String>,
 }
 impl Session {
     fn stop(&mut self) -> Result<()> {
         self.route.take();
+        self.relay = None;
         self.manager.retain_network_instance(vec![])?;
         self.id = None;
         Ok(())
@@ -159,7 +161,8 @@ impl Session {
                 // selects an available utun number. Use the actual ready event.
                 let mut mapped = None;
                 let mut relay = None;
-                for entry in info.events {
+                // EasyTier stores the newest event first and trims older entries.
+                for entry in info.events.into_iter().rev() {
                     let Ok(item) = serde_json::from_str::<Value>(&entry) else {
                         continue;
                     };
@@ -179,6 +182,9 @@ impl Session {
                         relay = Some("relay".to_string())
                     }
                 }
+                if relay.is_some() {
+                    self.relay = relay;
+                }
                 let mut routing = if self.automatic { "pending" } else { "off" }.to_owned();
                 if self.automatic && info.running && !device.is_empty() {
                     if self.route.is_none() {
@@ -189,7 +195,7 @@ impl Session {
                     }
                     if self.route.is_some() {
                         routing = if cfg!(windows) {
-                            relay.unwrap_or_else(|| "pending".into())
+                            self.relay.clone().unwrap_or_else(|| "pending".into())
                         } else {
                             "route".into()
                         };
@@ -275,6 +281,7 @@ fn main() -> Result<()> {
         host: false,
         automatic: false,
         route: None,
+        relay: None,
     };
     loop {
         let mut line = String::new();

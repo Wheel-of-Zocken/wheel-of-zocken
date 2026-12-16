@@ -114,3 +114,25 @@ func TestOverlayExcludedFromSyncthing(t *testing.T) {
 		t.Fatal(device.AllowedNetworks)
 	}
 }
+
+func TestOverlayPreparesBroadcastBeforeReturning(t *testing.T) {
+	client, helper := net.Pipe()
+	defer helper.Close()
+	o := overlay{conn: client, decoder: json.NewDecoder(client), current: &overlayConfig{Broadcast: true}}
+	defer o.close()
+	go func() {
+		dec, enc := json.NewDecoder(helper), json.NewEncoder(helper)
+		for _, route := range []string{"pending", "route"} {
+			var msg overlayInput
+			if dec.Decode(&msg) != nil || msg.Op != "status" {
+				helper.Close()
+				return
+			}
+			_ = enc.Encode(overlayResult{Running: true, Routing: route})
+		}
+	}()
+	must(t, o.prepare(&preshare{}))
+	if o.state.Routing != "route" {
+		t.Fatal("returned before broadcast routing was ready")
+	}
+}

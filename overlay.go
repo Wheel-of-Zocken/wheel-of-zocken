@@ -331,16 +331,37 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 		return e
 	}
 	if e := p.excludeOverlay(prefix); e != nil {
+		o.close()
 		_ = p.excludeOverlay(netip.Prefix{})
 		return e
 	}
 	if _, e := o.rpc(cfg); e != nil {
+		o.close()
 		_ = p.excludeOverlay(netip.Prefix{})
 		return e
 	}
 	o.current = &cfg
 	o.state = state
-	return nil
+	return o.prepare(p)
+}
+
+// Ask the helper to configure discovery as soon as the adapter is ready.
+// Slow driver initialization continues via watch even with the panel closed.
+func (o *overlay) prepare(p *preshare) error {
+	until := time.Now().Add(3 * time.Second)
+	for {
+		err := o.refresh()
+		if err == nil && o.state.Running && o.state.Routing != "pending" {
+			return nil
+		}
+		if o.conn == nil || time.Now().After(until) {
+			if err != nil {
+				_ = o.stop(p)
+			}
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func (o *overlay) invite(in overlayInput) (string, error) {
@@ -489,6 +510,7 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 		o.state.MTU = cfg.MTU
 		o.state.Broadcast = cfg.Broadcast
 		o.state.Latency = cfg.Latency
+		err = o.prepare(a.internet)
 	case "invite":
 		code, err = o.invite(in)
 	case "revoke":
