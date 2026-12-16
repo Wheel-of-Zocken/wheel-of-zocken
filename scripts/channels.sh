@@ -4,7 +4,9 @@ set -euo pipefail
 mkdir -p site
 cp packaging/zockrad.asc site/
 cp ui/mark.svg site/
-gh release list --limit 200 --exclude-drafts --json tagName --jq '.[].tagName' > tags
+# Legacy Wheel of Zocken v0.1.0 predates channel manifests and stays untouched.
+gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+  --jq '.[] | select(.draft == false and any(.assets[]; .name == "latest.json.asc")) | .tag_name' > tags
 version=$(scripts/ci-version.sh)
 grep -Fx "v$version" tags
 for channel in alpha stable; do

@@ -16,7 +16,7 @@ else
 fi
 (
   cd dist
-  sha256sum * > ../SHA256SUMS
+  sha256sum -- * > ../SHA256SUMS
   mv ../SHA256SUMS .
   for file in SHA256SUMS latest.json; do
     gpg --batch --armor --detach-sign "$file"
