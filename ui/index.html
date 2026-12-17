@@ -214,6 +214,18 @@
         ><button id="deskTab" data-tab="desk" hidden>Regie</button>
       </nav>
       <section id="live">
+        <article id="arrival" hidden>
+          <div>
+            <small id="arrivalLabel"></small><strong id="arrivalTitle"></strong>
+            <p id="arrivalDetail"></p>
+            <progress id="arrivalProgress" max="100" hidden></progress>
+          </div>
+          <div class="actions">
+            <button id="inviteEvent" class="primary">Online einladen</button
+            ><button id="arrivalFiles">Downloads</button
+            ><button id="remotePlay">Von zu Hause mitspielen</button>
+          </div>
+        </article>
         <div class="hero">
           <div class="heroText">
             <div class="kicker">
@@ -241,7 +253,15 @@
         </div>
         <div class="below" id="below">
           <article>
-            <h2>LAN-Party beitreten</h2>
+            <h2>Event beitreten</h2>
+            <div id="joinRoute" role="group" aria-label="Verbindung">
+              <button id="viaCode" aria-pressed="true">Mit Event-Code</button>
+              <button id="viaLAN" aria-pressed="false">Vor Ort im LAN</button>
+            </div>
+            <p id="routeHint">
+              Heute beitreten und verschlüsselt vorladen. Vor Ort verbindet sich
+              Zockrad automatisch.
+            </p>
             <form id="joinForm">
               <label
                 >Spielername<input
@@ -253,6 +273,13 @@
               ><label id="discovered" hidden
                 >LAN-Event<select id="events"></select
               ></label>
+              <label id="byCode"
+                >Persönlicher Event-Code<input
+                  id="eventCode"
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder="zockrad-event1.…"
+              /></label>
               <label id="manual"
                 >Controller-Adresse<input
                   id="address"
@@ -261,7 +288,12 @@
               /></label>
               <datalist id="addresses"></datalist>
               <div class="actions">
-                <button class="primary">Beitreten →</button
+                <div id="joinInfo" hidden>
+                  Nur vertrauenswürdigen Events beitreten. STUN und Pkarr
+                  unterstützen die Direktsuche. Syncthing kann verschlüsselte
+                  Downloads über Relays übertragen.
+                </div>
+                <button class="primary" id="joinNow">Beitreten →</button
                 ><button type="button" id="find">LAN durchsuchen</button>
               </div>
             </form>
@@ -454,7 +486,7 @@
         <div id="scores"></div>
       </section>
       <details id="internet" hidden>
-        <summary>↓　Spiele vorab laden</summary>
+        <summary>Manuelle Kopplung mit Syncthing</summary>
         <article>
           <p>
             Vor der LAN-Party lädt Syncthing die verschlüsselten Spiele. Dein PC
@@ -490,6 +522,29 @@
       <pre id="logOutput" tabindex="0"></pre>
       <button id="logFolder" hidden>Logordner öffnen ↗</button>
     </dialog>
+    <dialog id="eventInvitation">
+      <form method="dialog" class="managerClose">
+        <button aria-label="Schließen">×</button>
+      </form>
+      <small>ZOCKRAD / ONLINE</small>
+      <h2>Zum Event einladen</h2>
+      <p>
+        Pro Person einen Code privat senden. Die Regie muss beim Beitritt online
+        sein.
+      </p>
+      <p>
+        STUN und Pkarr helfen bei der Direktsuche und sehen IP-Adressen.
+        Syncthing verteilt verschlüsselte Spiele bei Bedarf über Relays.
+      </p>
+      <label id="eventOutput" hidden
+        >Persönlicher Event-Code<input id="eventShare" readonly
+      /></label>
+      <p id="eventFeedback" role="status"></p>
+      <div class="actions">
+        <button id="generateEvent" class="primary">Code erstellen</button
+        ><button id="copyEvent" hidden>Code kopieren</button>
+      </div>
+    </dialog>
     <dialog id="lanPanel" aria-labelledby="lanTitle">
       <div class="lanTop">
         <span class="sectionLabel">EASYTIER / PRIVAT</span
@@ -515,9 +570,9 @@
       </section>
       <div id="lanSetup">
         <p>
-          Für Mitspieler außerhalb der Party. Spiele vorab über Syncthing laden.
-          Das virtuelle LAN ist nur für die Verbindung zum Event und zum Spielen
-          gedacht.
+          Nur wenn jemand von zu Hause mitspielt, aktiviert die ganze Gruppe das
+          virtuelle LAN. Beitritt und Vorabdownload funktionieren unabhängig
+          davon.
         </p>
         <p>
           Der Netzwerkhelfer benötigt Administratorrechte, solange das LAN aktiv
@@ -532,8 +587,9 @@
             spellcheck="false"
         /></label>
         <label id="lanInternetLabel"
-          ><input type="checkbox" id="lanInternet" checked /> Automatische
-          UDP-Portfreigabe für Internet-Gäste am Router anfragen</label
+          ><input type="checkbox" id="lanInternet" checked /> Internet-Gäste
+          direkt über STUN und verschlüsselte Adresssuche (Pkarr)
+          verbinden</label
         >
       </div>
       <div id="lanSession" hidden>

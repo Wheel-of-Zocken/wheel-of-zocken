@@ -16,7 +16,7 @@ import (
 )
 
 func TestLANInviteValidation(t *testing.T) {
-	good := overlayInvite{strings.Repeat("a", 32), base64.StdEncoding.EncodeToString(randomBytes(32)), "10.9.4.2", []string{"192.168.3.2:11010", "party.example.org:11010"}, time.Now().Unix() + 3600}
+	good := overlayInvite{0, strings.Repeat("a", 32), base64.StdEncoding.EncodeToString(randomBytes(32)), "10.9.4.2", []string{"192.168.3.2:11010", "party.example.org:11010"}, time.Now().Unix() + 3600}
 	if i, e := readOverlayInvite(good.encode()); e != nil || i.Address != good.Address {
 		t.Fatal(i, e)
 	}

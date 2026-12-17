@@ -138,6 +138,31 @@ func (c *Client) connectLAN(l Link, platform string, games []Card) error {
 		return err
 	}
 	var reply lanReply
+	if isRemote(l.Host) {
+		if c.remotePaired == l.Host {
+			return nil
+		}
+		if err = call("POST", l.Host+"/sync/internet", l.Credential, req, &reply); err != nil {
+			return err
+		}
+		if !validID(reply.Folder) || !validDevice(reply.Controller) || reply.Bytes <= 0 {
+			return errors.New("Ungültiges LAN-Archiv")
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		share := internetShare{ID: reply.Folder, Bytes: reply.Bytes, Mode: "receiveonly"}
+		if err = c.seedLocalBlocks(p.folder(share), games); err != nil {
+			return err
+		}
+		if err = p.pair(share, reply.Controller); err != nil {
+			return err
+		}
+		c.remotePaired = l.Host
+		c.activeFolder = share.ID
+		return nil
+	}
+	c.remotePaired = ""
+
 	if err = call("POST", l.Host+"/sync/lan", l.Credential, req, &reply); err != nil {
 		return err
 	}

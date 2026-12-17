@@ -28,6 +28,8 @@ import (
 var helperHash string
 
 type overlay struct {
+	links          map[string]*directLink
+	waiting        time.Time
 	serviceChecked time.Time
 	serviceIssue   string
 	missingSince   time.Time
@@ -41,7 +43,7 @@ type overlay struct {
 	next           int
 }
 type overlayConfig struct {
-	Internet  bool     `json:"internet"`
+	Internet  bool     `json:"-"`
 	Op        string   `json:"op"`
 	Network   string   `json:"network"`
 	Address   string   `json:"address"`
@@ -54,6 +56,7 @@ type overlayConfig struct {
 	Latency   bool     `json:"latency"`
 }
 type overlayInvite struct {
+	DirectUntil           int64 `json:",omitempty"`
 	Network, Key, Address string
 	Endpoints             []string
 	Expires               int64
@@ -63,10 +66,10 @@ type guest struct {
 	Expires           int64
 }
 type overlayResult struct {
-	UDPListening                   *bool
-	Device, Routing, Error, Mapped string
-	Running                        bool
-	Peers                          []struct {
+	UDPListening           *bool
+	Device, Routing, Error string
+	Running                bool
+	Peers                  []struct {
 		IP       string
 		Direct   bool
 		MS, Loss *float64
@@ -94,6 +97,7 @@ func (cfg overlayConfig) forTransport(transport string) (overlayConfig, error) {
 }
 
 type overlayState struct {
+	Failed       map[string]bool
 	ServiceIssue string
 	Checks       *lanChecks
 	LocalOnly    bool
@@ -204,7 +208,21 @@ func (o *overlay) open() error {
 		c.Close()
 	}
 }
+func (o *overlay) clearLinks() {
+	for _, l := range o.links {
+		l.close()
+	}
+	o.links = nil
+	o.waiting = time.Time{}
+}
+func (o *overlay) track(id string, l *directLink) {
+	if o.links == nil {
+		o.links = map[string]*directLink{}
+	}
+	o.links[id] = l
+}
 func (o *overlay) close() {
+	o.clearLinks()
 	if o.conn != nil {
 		_ = o.conn.Close()
 	}
@@ -302,11 +320,19 @@ func validEndpoint(s string) bool {
 }
 func (i overlayInvite) encode() string {
 	data, _ := json.Marshal(i)
-	return "woz-lan1." + base64.RawURLEncoding.EncodeToString(data)
+	prefix := "woz-lan1."
+	if i.DirectUntil != 0 {
+		prefix = "zockrad-lan2."
+	}
+	return prefix + base64.RawURLEncoding.EncodeToString(data)
 }
 func readOverlayInvite(code string) (i overlayInvite, err error) {
 	bad := errors.New("Ungültige Einladung zum virtuellen LAN")
 	raw, ok := strings.CutPrefix(strings.TrimSpace(code), "woz-lan1.")
+	direct := !ok
+	if direct {
+		raw, ok = strings.CutPrefix(strings.TrimSpace(code), "zockrad-lan2.")
+	}
 	if !ok || len(raw) > 6000 {
 		return i, bad
 	}
@@ -328,6 +354,18 @@ func readOverlayInvite(code string) (i overlayInvite, err error) {
 	for _, s := range i.Endpoints {
 		if !validEndpoint(s) {
 			return i, bad
+		}
+	}
+	if direct != (i.DirectUntil != 0) {
+		return i, bad
+	}
+	if direct {
+		addr, e := netip.ParseAddrPort(i.Endpoints[0])
+		if e != nil || !addr.Addr().Is4() || !internetEndpoint(addr.String()) || len(i.Endpoints) != 1 || i.DirectUntil > time.Now().Add(introWindow+time.Minute).Unix() {
+			return i, bad
+		}
+		if i.DirectUntil <= time.Now().Unix() {
+			return i, errExpired
 		}
 	}
 	if i.Expires <= time.Now().Unix() {
@@ -357,6 +395,7 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 	}
 	cfg := overlayConfig{Internet: in.Internet, Op: "start", Host: in.Op == "create", MTU: in.MTU, Port: in.Port, Latency: in.Latency, Broadcast: in.Broadcast, Endpoints: []string{}}
 	state := overlayState{Internet: in.Internet, Active: true, Hosting: cfg.Host, MTU: cfg.MTU, Port: cfg.Port, Broadcast: cfg.Broadcast, Latency: cfg.Latency}
+	var direct netip.AddrPort
 	if cfg.Host {
 		for range 32 {
 			b := randomBytes(2)
@@ -382,6 +421,10 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 		state.LocalOnly = !slices.ContainsFunc(invite.Endpoints, internetEndpoint)
 		state.Expires = invite.Expires
 		state.Transport = in.Transport
+		if invite.DirectUntil != 0 {
+			direct, _ = netip.ParseAddrPort(invite.Endpoints[0])
+			state.Transport = "udp"
+		}
 	}
 	request, err := cfg.forTransport(state.Transport)
 	if err != nil {
@@ -395,6 +438,18 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 	state.Controller = prefix.Addr().Next().String()
 	if e := o.open(); e != nil {
 		return e
+	}
+	if direct.IsValid() {
+		link, e := openDirect()
+		if e != nil {
+			o.close()
+			return e
+		}
+		cfg.Endpoints = []string{"udp://" + link.local.LocalAddr().String()}
+		request = cfg
+		o.track("controller", link)
+		o.waiting = time.Now()
+		link.start(cfg.Key, direct, 0)
 	}
 	if e := p.excludeOverlay(prefix); e != nil {
 		o.close()
@@ -441,6 +496,7 @@ func (o *overlay) invite(in overlayInput) (string, error) {
 		return "", errors.New("Name mit 1–40 Zeichen angeben")
 	}
 	var endpoints []string
+	var link *directLink
 	if s := strings.TrimSpace(in.Endpoint); s != "" && !in.LocalOnly {
 		if !strings.Contains(s, ":") {
 			s = net.JoinHostPort(s, strconv.Itoa(o.current.Port))
@@ -449,10 +505,14 @@ func (o *overlay) invite(in overlayInput) (string, error) {
 			return "", errors.New("Adresse als Hostname oder IP mit Port angeben")
 		}
 		endpoints = []string{s}
-	} else {
-		if !in.LocalOnly && internetEndpoint(o.state.Mapped) {
-			endpoints = append(endpoints, o.state.Mapped)
+	} else if o.current.Internet && !in.LocalOnly {
+		var err error
+		link, err = openDirect()
+		if err != nil {
+			return "", err
 		}
+		endpoints = []string{link.external.String()}
+	} else {
 		for _, s := range listenerAddresses(o.current.Port) {
 			h, _, _ := net.SplitHostPort(s)
 			if h != o.state.Address && (!in.LocalOnly || !internetEndpoint(s)) {
@@ -463,19 +523,26 @@ func (o *overlay) invite(in overlayInput) (string, error) {
 	if len(endpoints) == 0 {
 		return "", errors.New("Keine erreichbare Adresse gefunden")
 	}
-	if o.current.Internet && in.Op == "invite" && strings.TrimSpace(in.Endpoint) == "" && !in.LocalOnly && !slices.ContainsFunc(endpoints, internetEndpoint) {
-		return "", errors.New("Keine öffentliche Adresse. Routerfreigabe prüfen oder ausdrücklich nur im lokalen Netz einladen.")
-	}
+
 	addr := overlayPrefix(o.current.Address).Addr().As4()
 	addr[3] = byte(o.next)
 	g := guest{hex.EncodeToString(randomBytes(8)), name, netip.AddrFrom4(addr).String(), time.Now().Add(time.Duration(in.Hours) * time.Hour).Unix()}
 	result, e := o.rpc(map[string]any{"op": "invite", "guest": g.ID, "ttl": in.Hours * 3600})
 	if e != nil {
+		if link != nil {
+			link.close()
+		}
 		return "", e
 	}
 	o.state.Guests = append(o.state.Guests, g)
 	o.next++
-	return (overlayInvite{o.current.Network, result.Key, g.Address, endpoints, g.Expires}).encode(), nil
+	invite := overlayInvite{Network: o.current.Network, Key: result.Key, Address: g.Address, Endpoints: endpoints, Expires: g.Expires}
+	if link != nil {
+		invite.DirectUntil = time.Now().Add(introWindow).Unix()
+		o.track(g.ID, link)
+		link.start(result.Key, netip.AddrPort{}, o.current.Port)
+	}
+	return invite.encode(), nil
 }
 func (o *overlay) refresh() error {
 	if o.current == nil {
@@ -611,6 +678,7 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if cfg.Host {
 			o.next = 2
+			o.clearLinks()
 		}
 		if _, err = o.rpc(request); err != nil {
 			o.close()
@@ -643,6 +711,10 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 				}
 				return true
 			})
+			if l := o.links[in.ID]; l != nil {
+				l.close()
+				delete(o.links, in.ID)
+			}
 			o.state.Guests = slices.Delete(o.state.Guests, i, i+1)
 		}
 	default:
@@ -656,9 +728,13 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	registered := o.checkService()
 	result := o.state
+	result.Failed = map[string]bool{}
+	for id, l := range o.links {
+		result.Failed[id] = l.failed.Load()
+	}
 	result.Service = registered
 	result.ServiceIssue = o.serviceIssue
-	if result.Active && (o.diagnostics == nil || time.Since(o.diagnostics.checked) > 30*time.Second || !result.Hosting && !o.diagnostics.Event || o.diagnostics.Public != internetEndpoint(result.Mapped)) {
+	if result.Active && (o.diagnostics == nil || time.Since(o.diagnostics.checked) > 30*time.Second || !result.Hosting && !o.diagnostics.Event) {
 		o.diagnostics = inspectLAN(result)
 	}
 	result.Checks = o.diagnostics

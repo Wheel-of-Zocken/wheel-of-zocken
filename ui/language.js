@@ -1,5 +1,62 @@
 "use strict";
 const translations = {
+  "Event beitreten": "Join an event",
+  "Mit Event-Code": "Use event code",
+  "Vor Ort im LAN": "On the local network",
+  Verbindung: "Connection",
+  "Persönlicher Event-Code": "Personal event code",
+  "Heute beitreten und verschlüsselt vorladen. Vor Ort verbindet sich Zockrad automatisch.":
+    "Join now and preload encrypted games. Zockrad reconnects at the venue automatically.",
+  "Wähle die Regie im selben Netzwerk. Bestehende Anmeldungen werden automatisch erkannt.":
+    "Choose a controller on this network. Zockrad recognizes returning players.",
+  "Nur vertrauenswürdigen Events beitreten. STUN und Pkarr unterstützen die Direktsuche. Syncthing kann verschlüsselte Downloads über Relays übertragen.":
+    "Only join trusted events. STUN and Pkarr help peers connect. Syncthing can relay encrypted downloads.",
+  "Event starten": "Start event",
+  "Online einladen": "Invite online",
+  "Von zu Hause mitspielen": "Remote play",
+  "Zum Event einladen": "Invite to event",
+  "Pro Person einen Code privat senden. Die Regie muss beim Beitritt online sein.":
+    "Send a separate code privately to each player. Keep the controller online while they join.",
+  "STUN und Pkarr helfen bei der Direktsuche und sehen IP-Adressen. Syncthing verteilt verschlüsselte Spiele bei Bedarf über Relays.":
+    "STUN and Pkarr see IP addresses during discovery. Syncthing can use relays for encrypted games.",
+  "Code erstellen": "Create code",
+  "Beitreten bis": "Join by",
+  "Direktverbindung wird vorbereitet …":
+    "Setting up a direct connection \u2026",
+  "Verbinden …": "Connecting \u2026",
+  Kopiert: "Copied",
+  "LOBBY / REGIE": "LOBBY / HOST",
+  "ONLINE / VORABDOWNLOAD": "ONLINE / PRELOAD",
+  "VOR ORT / LAN": "ON SITE / LAN",
+  "Online einladen oder vor Ort über die LAN-Suche beitreten. Ein virtuelles LAN braucht ihr nur für Mitspieler zu Hause.":
+    "Invite online or join at the venue using LAN discovery. Enable the virtual LAN only if someone plays from home.",
+  "Download wird vorbereitet …": "Preparing download \u2026",
+  "Vor Ort einfach Zockrad öffnen. Dein Platz und deine Downloads bleiben erhalten.":
+    "Open Zockrad at the venue to keep your seat and downloads.",
+  "Mit der Regie im LAN verbunden.": "Connected to the controller over LAN.",
+  "Manuelle Kopplung mit Syncthing": "Manual Syncthing pairing",
+  "Nur wenn jemand von zu Hause mitspielt, aktiviert die ganze Gruppe das virtuelle LAN. Beitritt und Vorabdownload funktionieren unabhängig davon.":
+    "If someone plays from home, everyone enables the virtual LAN. Joining and preloading work independently.",
+  "Internet-Gäste direkt über STUN und verschlüsselte Adresssuche (Pkarr) verbinden":
+    "Connect remote players directly with STUN and encrypted address discovery (Pkarr)",
+  "Internet-Code innerhalb von drei Minuten verwenden. Bei Zeitüberschreitung einen neuen Code senden. Spielverkehr läuft nur direkt.":
+    "Use the internet code within three minutes. Send a new one if it expires. Game traffic is direct only.",
+  "Direktverbindung wird gesucht. Wenn sie scheitert, ausgehendes UDP prüfen und neuen Code anfordern.":
+    "Looking for a direct path. If this fails, check outbound UDP and request a new code.",
+  "Keine direkte Verbindung": "No direct connection",
+  "Direktverbindung fehlgeschlagen": "Direct connection failed",
+  "STUN nicht erreichbar. Ausgehendes UDP prüfen oder lokal verbinden.":
+    "STUN unavailable. Check outbound UDP or join over LAN.",
+  "Keine direkte UDP-Verbindung möglich. Netzwerk prüfen und neuen Code anfordern. Striktes NAT kann die Verbindung verhindern.":
+    "No direct UDP connection. Check your network and request a new code. Strict NAT can prevent a connection.",
+  "Einladung abgelaufen. Bitte neuen Code anfordern.":
+    "Invitation expired. Request a new code.",
+  "Event offline. Im LAN automatisch verbinden oder neuen Event-Code anfordern.":
+    "Event offline. Reconnect automatically over LAN or request a new event code.",
+  "Ungültige Verbindungsadresse": "Invalid connection address",
+  "Zum Mitspielen das virtuelle LAN verbinden.":
+    "Connect to the virtual LAN to play remotely.",
+
   "Verbindung prüfen": "Check connection",
   "Dienst neu starten": "Restart service",
   "Verbindung reparieren": "Troubleshooting",
@@ -29,14 +86,8 @@ const translations = {
     "System Settings → Network → Firewall → Options. Allow incoming connections for Zockrad and zockrad-lan.",
   "Firewall-Regeln der physischen und virtuellen Schnittstelle getrennt prüfen.":
     "Check the firewall rules for the physical and virtual interfaces separately.",
-  "Keine öffentliche Router-Adresse. UDP":
-    "No public router address. Forward UDP",
-  "am Router an diesen PC weiterleiten. Unter „Eigene Internetadresse der Regie“ öffentliche IPv4 oder DNS-Namen mit Port eintragen und einen neuen Code senden. Bei CGNAT ist eine erreichbare Gegenstelle nötig.":
-    "to this PC on the router. Enter the public IPv4 or hostname and port under the controller internet address and send a fresh code. With CGNAT you need a reachable endpoint.",
   "Die Einladung enthält nur lokale Adressen. Für Internet-Spiel einen neuen Code mit öffentlicher Adresse anfordern.":
     "This invitation only contains local addresses. For internet play request a new code with a public address.",
-  "Keine Verbindung zur Regie. Adresse und UDP-Port der Einladung, Routerfreigabe und Firewall auf dem Host prüfen.":
-    "Controller unreachable. Check the invitation address and UDP port, router forwarding and host firewall.",
   "Adapter verbunden, aber das Event antwortet nicht. Die Regie muss das LAN-Event starten und TCP 47831 am virtuellen Adapter erlauben.":
     "Adapter connected but the event is unreachable. The host needs to start the event and allow TCP 47831 on the virtual adapter.",
   "Event erreichbar": "Event reachable",
@@ -56,8 +107,6 @@ const translations = {
     "Virtual adapter unavailable. Reconnect.",
   "Virtueller Adapter nicht bereit. Berechtigungen und Treiber prüfen.":
     "Virtual adapter not ready. Check permissions and drivers.",
-  "Keine öffentliche Adresse. Routerfreigabe prüfen oder ausdrücklich nur im lokalen Netz einladen.":
-    "No public address. Check port forwarding or select local invitations only.",
   "Eventordner wechseln": "Switch event folder",
   "Nur eigene, vertrauenswürdige Eventordner öffnen. Die Dateien werden direkt dort verwendet.":
     "Only open trusted folders you control. Files will be used in place.",
@@ -250,13 +299,9 @@ const translations = {
   "EASYTIER / PRIVAT": "EASYTIER / PRIVATE",
   "LAN-Suche testen": "Test LAN discovery",
   "Dienst einrichten": "Set up service",
-  "Für Mitspieler außerhalb der Party. Spiele vorab über Syncthing laden. Das virtuelle LAN ist nur für die Verbindung zum Event und zum Spielen gedacht.":
-    "For remote players. Preload games with Syncthing. The virtual LAN is only for connecting to the event and playing.",
   "Der Netzwerkhelfer benötigt Administratorrechte, solange das LAN aktiv ist. Verbinde dich nur mit vertrauenswürdigen Personen. Im virtuellen LAN können auch andere freigegebene Dienste erreichbar sein.":
     "The network helper needs administrator privileges while the LAN is active. Only connect to trusted people. Other shared services may be accessible on the virtual LAN.",
   "Persönlicher Einladungscode": "Personal invitation code",
-  "Automatische UDP-Portfreigabe für Internet-Gäste am Router anfragen":
-    "Request automatic UDP port forwarding for internet guests",
   "Meine IP kopieren": "Copy my IP",
   "Zum Event →": "Go to event →",
   "Person einladen": "Invite a player",
@@ -660,10 +705,7 @@ const translations = {
     "· Elevated packet loss. Check the network.",
   "· Indirekte Verbindung. UDP-Erreichbarkeit prüfen.":
     "· Indirect connection. Check UDP reachability.",
-  "Router hat": "Router reported",
   "gemeldet.": "as address.",
-  "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen.":
-    "No public address confirmed. Enter a reachable address for internet guests if necessary.",
   "Lokale Adressen werden in der Einladung mitgesendet.":
     "Local addresses are included in the invitation.",
   Mitspieler: "Players",

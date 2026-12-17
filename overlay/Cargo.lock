@@ -5655,6 +5655,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zockrad-lan"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "easytier",
+ "rand 0.8.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "write16"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5847,22 +5861,6 @@ name = "zmij"
 version = "1.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
-
-[[package]]
-name = "zockrad-lan"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "easytier",
- "igd-next",
- "natpmp",
- "rand 0.8.5",
- "serde",
- "serde_json",
- "tokio",
- "uuid",
-]
 
 [[package]]
 name = "zopfli"

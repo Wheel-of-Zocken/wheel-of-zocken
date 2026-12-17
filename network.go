@@ -24,7 +24,7 @@ import (
 
 const port = "47831"
 
-var httpc = &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var httpc = &http.Client{Transport: &internetEvents, Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func call(method, address, auth string, in, out any) error {
 	var body io.Reader
@@ -214,6 +214,7 @@ type Status struct {
 type Client struct {
 	meter           transferMeter
 	activeFolder    string
+	remotePaired    string
 	hardware        atomic.Pointer[Hardware]
 	cancelled       atomic.Bool
 	operation       atomic.Pointer[operationProgress]

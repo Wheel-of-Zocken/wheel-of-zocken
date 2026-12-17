@@ -10,22 +10,22 @@ import (
 )
 
 // A matching rule is not proof of internet reachability. Keep listeners,
-// firewall policy, router mapping, and the guest's end-to-end check separate.
+// firewall policy, and the guest's end-to-end check separate.
 type lanChecks struct {
 	System, UDP, TCP string
-	Event, Public    bool
+	Event            bool
 	checked          time.Time
 }
 
 func inspectLAN(s overlayState) *lanChecks {
-	d := &lanChecks{System: runtime.GOOS, Public: internetEndpoint(s.Mapped), checked: time.Now()}
+	d := &lanChecks{System: runtime.GOOS, checked: time.Now()}
 	endpoint := s.Controller
 	if s.Hosting {
 		endpoint = s.Address
 	} else {
 		connected := false
 		for _, p := range s.Peers {
-			if p.IP == endpoint {
+			if p.Direct && p.IP == endpoint {
 				connected = true
 			}
 		}

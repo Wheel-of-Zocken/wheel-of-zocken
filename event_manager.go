@@ -131,6 +131,10 @@ func (a *App) unpublish() {
 	if a.live == nil {
 		return
 	}
+	for _, s := range a.remote {
+		s.close()
+	}
+	a.remote = nil
 	a.live.cancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

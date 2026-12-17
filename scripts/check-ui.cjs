@@ -69,6 +69,7 @@ async function check(browser) {
         {
           "/local": fresh ? {} : state,
           "/find": [],
+          "/invite-event": "zockrad-event1.example.1900000000.192.0.2.1:19000",
           "/events": [
             {
               Key: "main",
@@ -147,6 +148,12 @@ async function check(browser) {
   );
   await page.click('[data-start="join"]');
   await page.waitForFunction(() => document.activeElement.id === "name");
+  assert(await page.isVisible("#eventCode"));
+  assert.match(await page.innerText("#joinRoute"), /Use event code/);
+  await page.click("#viaLAN");
+  assert(await page.isVisible("#address"));
+  assert(!(await page.isVisible("#eventCode")));
+  await page.click("#viaCode");
   await page.click("#settingsBtn");
   await page.click("[data-section=support]");
   assert.match(await page.innerText("#checks"), /No active event/);
@@ -174,6 +181,11 @@ async function check(browser) {
   await page.waitForSelector("#teams .team");
   assert.match(await page.innerText("#teams"), /Nova \(du\)/);
   assert.match(await page.innerText("#teams"), /Ersatzbank/);
+  await page.click("#inviteEvent");
+  await page.click("#generateEvent");
+  await page.waitForSelector("#eventShare");
+  assert.match(await page.inputValue("#eventShare"), /^zockrad-event1/);
+  await page.click("#eventInvitation form button");
   await page.click("#hostBtn");
   await page.waitForSelector("#manager [data-event-op=stop]");
   assert.match(await page.innerText("#eventRows"), /Friday < LAN/);
@@ -209,7 +221,7 @@ async function check(browser) {
     await page.innerText("#lanSteps"),
     /allowedUDPPorts = \[ 19777 \]/,
   );
-  assert.match(await page.innerText("#lanSteps"), /neuen Code/);
+  assert.match(await page.innerText("#lanMap"), /neuen Code/);
   await page.click("#lanClose");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
@@ -302,6 +314,7 @@ async function check(browser) {
   await page.waitForSelector("#session");
   assert.match(await page.innerText("#pool"), /1 Punkt pro Sieg/);
   assert(!(await page.isVisible("#workspace")));
+  assert(!(await page.isVisible("#arrival")));
   assert(!(await page.isVisible("#desk")));
   assert(!(await page.isVisible("#hostBtn")));
   assert(!(await page.isVisible("#manager")));

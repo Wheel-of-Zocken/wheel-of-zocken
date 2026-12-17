@@ -51,6 +51,27 @@ func (o *overlay) checkSession(p *preshare) {
 	err := o.refresh()
 	if err == nil && o.state.Running && adapterPresent(o.current.Address) {
 		o.missingSince = time.Time{}
+		for _, g := range o.state.Guests {
+			if l := o.links[g.ID]; l != nil && g.Expires <= time.Now().Unix() {
+				l.close()
+				delete(o.links, g.ID)
+			}
+		}
+		if l := o.links["controller"]; l != nil {
+			for _, peer := range o.state.Peers {
+				if peer.IP == o.state.Controller && peer.Direct && !l.failed.Load() {
+					o.waiting = time.Time{}
+					return
+				}
+			}
+			if o.waiting.IsZero() {
+				o.waiting = time.Now()
+			}
+			if l.failed.Load() || time.Since(o.waiting) > time.Minute {
+				_ = o.stop(p)
+				o.state.Error = errDirect.Error()
+			}
+		}
 		return
 	}
 	if err == nil {

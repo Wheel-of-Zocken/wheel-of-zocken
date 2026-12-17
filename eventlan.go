@@ -63,6 +63,7 @@ func (o *overlay) invitePlayer(h *Host, in overlayInput) error {
 	}
 	h.mu.Lock()
 	key := h.E.LANKeys[in.ID]
+	in.LocalOnly = !h.reports[in.ID].Remote
 	in.Name = ""
 	for _, player := range h.E.Players {
 		if player.ID == in.ID {
@@ -82,7 +83,11 @@ func (o *overlay) invitePlayer(h *Host, in overlayInput) error {
 		return err
 	}
 	g := o.state.Guests[len(o.state.Guests)-1]
-	o.offers.Store(in.ID, eventOffer{g.ID, g.Expires, sealed})
+	expires := g.Expires
+	if o.links[g.ID] != nil {
+		expires = time.Now().Add(introWindow).Unix()
+	}
+	o.offers.Store(in.ID, eventOffer{g.ID, expires, sealed})
 	return nil
 }
 

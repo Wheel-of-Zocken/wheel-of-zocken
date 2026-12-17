@@ -126,24 +126,15 @@ if (!stage) {
               (s.Device || ""),
           );
       }
-      if (s.Internet && !checks.Public) {
-        steps.push(
-          t("Keine öffentliche Router-Adresse. UDP ") +
-            s.Port +
-            t(
-              " am Router an diesen PC weiterleiten. Unter „Eigene Internetadresse der Regie“ öffentliche IPv4 oder DNS-Namen mit Port eintragen und einen neuen Code senden. Bei CGNAT ist eine erreichbare Gegenstelle nötig.",
-            ),
-        );
-      }
     } else if (s.Active && !s.Hosting) {
-      if (!peers.some((p) => p.IP === s.Controller)) {
+      if (!peers.some((p) => p.IP === s.Controller && p.Direct)) {
         steps.push(
           s.LocalOnly
             ? t(
                 "Die Einladung enthält nur lokale Adressen. Für Internet-Spiel einen neuen Code mit öffentlicher Adresse anfordern.",
               )
             : t(
-                "Keine Verbindung zur Regie. Adresse und UDP-Port der Einladung, Routerfreigabe und Firewall auf dem Host prüfen.",
+                "Direktverbindung wird gesucht. Wenn sie scheitert, ausgehendes UDP prüfen und neuen Code anfordern.",
               ),
         );
       } else if (checks && !checks.Event)
@@ -247,7 +238,7 @@ if (!stage) {
       : t("LAN verlassen");
     const peers = s.Peers || [],
       grants = s.Guests || [],
-      connected = host || peers.some((p) => p.IP === s.Controller);
+      connected = host || peers.some((p) => p.IP === s.Controller && p.Direct);
     const route =
       {
         pending: t("Adapter wird vorbereitet …"),
@@ -294,14 +285,11 @@ if (!stage) {
       setTimeout(() => $("lanUse").click(), 0);
     }
     $("lanInvite").disabled = !s.Running;
-    $("lanMap").textContent =
-      s.Mapped && s.Checks?.Public
-        ? t("Router hat ") + s.Mapped + t(" gemeldet.")
-        : s.Internet
-          ? t(
-              "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen.",
-            )
-          : t("Lokale Adressen werden in der Einladung mitgesendet.");
+    $("lanMap").textContent = s.Internet
+      ? t(
+          "Internet-Code innerhalb von drei Minuten verwenden. Bei Zeitüberschreitung einen neuen Code senden. Spielverkehr läuft nur direkt.",
+        )
+      : t("Lokale Adressen werden in der Einladung mitgesendet.");
     for (const ip of samples.keys())
       if (!peers.some((p) => p.IP === ip)) samples.delete(ip);
     const rows = [
@@ -319,7 +307,7 @@ if (!stage) {
         .map((g) => {
           const p = peers.find((x) => x.IP === g.Address);
           const detail = p
-            ? (p.Direct ? t("Direkt") : t("Über Zwischenstation")) +
+            ? (p.Direct ? t("Direkt") : t("Keine direkte Verbindung")) +
               (p.Protocol ? " · " + p.Protocol.toUpperCase() : "") +
               (p.MS == null ? "" : " · " + p.MS.toFixed(1) + " ms") +
               performanceDetails(p) +
@@ -329,9 +317,11 @@ if (!stage) {
               (p.RX == null
                 ? ""
                 : " · ↓ " + formatBytes(p.RX) + " ↑ " + formatBytes(p.TX))
-            : g.Expires * 1000 < Date.now()
-              ? t("Abgelaufen")
-              : "Offline";
+            : s.Failed?.[g.ID]
+              ? t("Direktverbindung fehlgeschlagen")
+              : g.Expires * 1000 < Date.now()
+                ? t("Abgelaufen")
+                : "Offline";
           return (
             '<div class="lanPeer"><div><strong>' +
             esc(g.Name) +

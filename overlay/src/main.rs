@@ -1,7 +1,6 @@
 // The helper owns one event interface. It has no management listener, shell
 // command API, subnet routes, exit node, config-file input or persistent key.
 mod broadcast;
-mod mapping;
 use anyhow::{Context, Result, ensure};
 use easytier::{
     common::config::{
@@ -32,7 +31,6 @@ struct Request {
     address: String,
     endpoints: Vec<String>,
     host: bool,
-    internet: bool,
     broadcast: bool,
     latency: bool,
     mtu: u16,
@@ -101,7 +99,17 @@ fn config(r: &Request) -> Result<TomlConfigLoader> {
     f.default_protocol = "udp".into();
     f.enable_ipv6 = false;
     f.private_mode = true;
-    f.disable_upnp = !(r.host && r.internet);
+    f.disable_upnp = true;
+    // Let the OS route the private handoff to the user-space UDP socket.
+    if r.endpoints
+        .iter()
+        .any(|e| e.starts_with("udp://127.0.0.1:"))
+    {
+        f.bind_device = false;
+    }
+    f.p2p_only = true;
+    f.disable_relay_data = true;
+    f.need_p2p = true;
     f.relay_network_whitelist = String::new();
     f.mtu = r.mtu.into();
     f.latency_first = r.latency;
@@ -119,13 +127,11 @@ struct Session {
     id: Option<Uuid>,
     host: bool,
     automatic: bool,
-    mapping: Option<mapping::Mapping>,
     route: Option<broadcast::Route>,
     relay: Option<String>,
 }
 impl Session {
     fn stop(&mut self) -> Result<()> {
-        self.mapping.take();
         self.route.take();
         self.relay = None;
         self.manager.retain_network_instance(vec![])?;
@@ -144,9 +150,6 @@ impl Session {
                     false,
                     ConfigFileControl::STATIC_CONFIG,
                 )?);
-                if r.host && r.internet {
-                    self.mapping = Some(mapping::Mapping::start(&self.runtime, r.port));
-                }
                 Ok(json!({}))
             }
             "stop" => {
@@ -170,11 +173,6 @@ impl Session {
                 });
                 // The configured adapter name can be empty on macOS, where the OS
                 // selects an available utun number. Use the actual ready event.
-                let mapped = self
-                    .mapping
-                    .as_ref()
-                    .and_then(mapping::Mapping::address)
-                    .map(|a| a.to_string());
                 let mut relay = None;
                 // EasyTier stores the newest event first and trims older entries.
                 for entry in info.events.into_iter().rev() {
@@ -243,7 +241,7 @@ impl Session {
                     }));
                 }
                 Ok(
-                    json!({"device":device,"udpListening":listening,"mapped":mapped,"running":info.running,"routing":routing,"peers":peers}),
+                    json!({"device":device,"udpListening":listening,"running":info.running,"routing":routing,"peers":peers}),
                 )
             }
             "invite" | "revoke" => {
@@ -323,7 +321,6 @@ fn main() -> Result<()> {
         id: None,
         host: false,
         automatic: false,
-        mapping: None,
         route: None,
         relay: None,
     };

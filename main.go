@@ -34,6 +34,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	remote              map[string]*eventSession
 	eventKey, eventName string
 	planning            bool
 	live                *publication
@@ -54,6 +55,8 @@ type App struct {
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
+	mux.HandleFunc("POST /invite-event", a.inviteEvent)
+	mux.HandleFunc("GET /covers/{event}/{alias}", a.remoteCover)
 	mux.HandleFunc("POST /events", a.eventsHandler)
 	if a.client != nil {
 		a.preferenceRoutes(mux)
@@ -81,14 +84,21 @@ func (a *App) local() http.Handler {
 		respond(w, true, a.hostEvent())
 	})
 	mux.HandleFunc("POST /join", func(w http.ResponseWriter, r *http.Request) {
-		a.mu.Lock()
-		defer a.mu.Unlock()
 		var in struct{ Host, Name string }
 		if e := readBody(w, r, &in); e != nil {
 			respond(w, nil, e)
 			return
 		}
-		host, e := normalizeHost(in.Host)
+		code := strings.TrimSpace(in.Host)
+		var host string
+		var e error
+		if strings.HasPrefix(code, eventPrefix) {
+			host, e = internetEvents.connect(r.Context(), code)
+		} else {
+			host, e = normalizeHost(code)
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
 		if e != nil {
 			respond(w, nil, e)
 			return
@@ -100,6 +110,9 @@ func (a *App) local() http.Handler {
 			return
 		}
 		old := a.client.connection()
+		if old.Event == v.ID && old.ID != "" && old.Host != host && isRemote(host) && old.matches(host) {
+			old.Host = host
+		}
 		if old.Event != v.ID || old.Host != host {
 			if old.ID != "" {
 				if e = saveJSON(a.client.eventLinkFile(old.Host, old.Event), old); e != nil {
@@ -126,6 +139,9 @@ func (a *App) local() http.Handler {
 		if e == nil {
 			a.client.mu.Lock()
 			a.client.link = l
+			if !isRemote(host) {
+				internetEvents.disconnect()
+			}
 			a.client.status = map[string]Status{}
 			a.client.mu.Unlock()
 		}
@@ -146,6 +162,7 @@ func (a *App) local() http.Handler {
 			Desk                         *Desk
 			Hardware                     *Hardware
 			Compatibility                map[string]Compatibility
+			Online                       bool
 			Host, LANOffered             bool
 			LAN, Player, Platform, Error string
 			View                         *View
@@ -180,6 +197,7 @@ func (a *App) local() http.Handler {
 				out.Error = "Neues Event · bitte erneut beitreten"
 			} else {
 				out.Player = l.ID
+				out.Online = isRemote(l.Host)
 				out.LANOffered = len(v.LANOffer) > 0
 				v.LANOffer = nil
 				out.View = &v
@@ -193,6 +211,9 @@ func (a *App) local() http.Handler {
 		}
 		if out.View != nil {
 			base := l.Host
+			if isRemote(base) {
+				base = ""
+			}
 			if out.Host {
 				base = "http://127.0.0.1:" + port
 			}
@@ -386,6 +407,7 @@ func run() error {
 		defer os.RemoveAll(a.staging)
 	}
 	defer a.free.shutdown()
+	defer internetEvents.disconnect()
 	defer func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
