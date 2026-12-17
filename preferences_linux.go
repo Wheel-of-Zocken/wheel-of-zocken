@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
+	"sync/atomic"
+
 	"github.com/godbus/dbus/v5"
 )
 
@@ -18,9 +21,13 @@ type dialogRequest struct {
 	result chan string
 }
 
+var chooserReady atomic.Bool
 var chooser = make(chan dialogRequest)
 
 func pickPath(ctx context.Context, folder bool) (string, error) {
+	if !chooserReady.Load() {
+		return "", errors.New(trayText("GTK-Dateiauswahl fehlt. Pfad manuell eingeben.", "GTK file chooser unavailable. Enter the path manually."))
+	}
 	r := dialogRequest{folder, make(chan string, 1)}
 	select {
 	case chooser <- r:

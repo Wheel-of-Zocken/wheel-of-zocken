@@ -4,14 +4,25 @@ import (
 	"context"
 	"errors"
 	"golang.org/x/sys/unix"
+	"os"
 	"sync/atomic"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
 
+// Nix keeps GTK settings outside the normal system data directories.
+var gtkSchemaDir string
+
 // Load the system WebKit at runtime so headless use stays dependency-free.
 func desktopWindow(ctx context.Context, title, address string) error {
+	if gtkSchemaDir != "" {
+		data := os.Getenv("XDG_DATA_DIRS")
+		if data == "" {
+			data = "/usr/local/share:/usr/share"
+		}
+		_ = os.Setenv("XDG_DATA_DIRS", gtkSchemaDir+":"+data)
+	}
 	lib, err := purego.Dlopen("libwebkit2gtk-4.1.so.0", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 	if err != nil {
 		return err
@@ -112,9 +123,24 @@ func desktopWindow(ctx context.Context, title, address string) error {
 			return 0
 		}), 0, 0, 0)
 	} else {
-		var pending atomic.Pointer[dialogRequest]
+		// GTK aborts when its file chooser schema is absent, even on cancellation.
+		var source func() uintptr
+		var lookup func(uintptr, string, int32) uintptr
+		var release func(uintptr)
+		purego.RegisterLibFunc(&source, lib, "g_settings_schema_source_get_default")
+		purego.RegisterLibFunc(&lookup, lib, "g_settings_schema_source_lookup")
+		purego.RegisterLibFunc(&release, lib, "g_settings_schema_unref")
+		if s := source(); s != 0 {
+			if schema := lookup(s, "org.gtk.Settings.FileChooser", 1); schema != 0 {
+				release(schema)
+				chooserReady.Store(true)
+				defer chooserReady.Store(false)
+			}
+		}
+		pending := make(chan dialogRequest, 1)
+		finished := make(chan struct{}, 1)
 		dialog := purego.NewCallback(func(_ uintptr) int32 {
-			req := pending.Load()
+			req := <-pending
 			mode := int32(0)
 			if req.folder {
 				mode = 2
@@ -129,6 +155,7 @@ func desktopWindow(ctx context.Context, title, address string) error {
 			}
 			unref(d)
 			req.result <- path
+			finished <- struct{}{}
 			return 0
 		})
 		go func() {
@@ -137,8 +164,13 @@ func desktopWindow(ctx context.Context, title, address string) error {
 				case <-ctx.Done():
 					return
 				case req := <-chooser:
-					pending.Store(&req)
+					pending <- req
 					idle(dialog, 0)
+					select {
+					case <-ctx.Done():
+						return
+					case <-finished:
+					}
 				}
 			}
 		}()
