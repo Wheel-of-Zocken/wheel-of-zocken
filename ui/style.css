@@ -915,7 +915,7 @@ a {
   flex-direction: column;
   overflow: hidden;
 }
-.libraryOpen :is(main, footer, #hostBtn) {
+.libraryOpen :is(main, footer) {
   display: none;
 }
 #library {

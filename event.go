@@ -64,19 +64,19 @@ type Event struct {
 	Games                  []Game
 }
 type Host struct {
-	reports          map[string]readiness
-	match            *matchServer
-	matchError       string
-	matchTrace       *launchTrace
-	overlay          *overlay
-	catalog          []Game
-	preparing        bool
-	preparationError string
-	mu               sync.Mutex
-	E                Event
-	dir, storage     string
-	transfer         *preshare
-	archives         map[string]*lanArchive
+	reports                  map[string]readiness
+	match                    *matchServer
+	matchError               string
+	matchTrace               *launchTrace
+	overlay                  *overlay
+	catalog                  []Game
+	preparing                bool
+	preparationError         string
+	mu                       sync.Mutex
+	E                        Event
+	dir, storage, catalogDir string
+	transfer                 *preshare
+	archives                 map[string]*lanArchive
 }
 type Action struct {
 	Op, Name, ID, Scheme                                string

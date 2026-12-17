@@ -19,7 +19,10 @@ async function check(browser) {
     RemainingRounds: 1,
     RemainingPoints: 3,
     Games: [game],
-    Players: [],
+    Players: [
+      { ID: "p1", Name: "Nova", Points: 1, Team: 0 },
+      { ID: "p2", Name: "Echo", Points: 0, Benched: true },
+    ],
   };
   const state = {
     Host: true,
@@ -66,6 +69,18 @@ async function check(browser) {
         {
           "/local": fresh ? {} : state,
           "/find": [],
+          "/events": [
+            {
+              Key: "main",
+              Name: "Friday < LAN",
+              Current: true,
+              Phase: "lobby",
+              Scheme: "rising",
+              Players: 2,
+              Round: 3,
+              Games: 1,
+            },
+          ],
           "/preferences":
             route.request().method() === "POST"
               ? (prefs = route.request().postDataJSON())
@@ -128,6 +143,14 @@ async function check(browser) {
     page.waitForNavigation(),
     page.selectOption("#settings .language", "de"),
   ]);
+  await page.waitForSelector("#teams .team");
+  assert.match(await page.innerText("#teams"), /Nova \(du\)/);
+  assert.match(await page.innerText("#teams"), /Ersatzbank/);
+  await page.click("#hostBtn");
+  await page.waitForSelector("#manager [data-event-op=stop]");
+  assert.match(await page.innerText("#eventRows"), /Friday < LAN/);
+  assert(!(await page.isVisible("#manager [data-event-op=start]")));
+  await page.click("#manager .managerClose button");
   await page.click("#aboutBtn.available");
   assert.match(await page.innerText("#buildInfo"), /Portabel.*Snapshot/);
   assert.match(await page.innerText("#updateAction"), /alpha.3 herunterladen/);
@@ -239,6 +262,8 @@ async function check(browser) {
   assert.match(await page.innerText("#pool"), /1 Punkt pro Sieg/);
   assert(!(await page.isVisible("#workspace")));
   assert(!(await page.isVisible("#desk")));
+  assert(!(await page.isVisible("#hostBtn")));
+  assert(!(await page.isVisible("#manager")));
   assert.deepEqual(errors, []);
 }
 (async () => {

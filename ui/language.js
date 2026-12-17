@@ -1,5 +1,50 @@
 "use strict";
 const translations = {
+  "Eventordner wechseln": "Switch event folder",
+  "Nur eigene, vertrauenswürdige Eventordner öffnen. Die Dateien werden direkt dort verwendet.":
+    "Only open trusted folders you control. Files will be used in place.",
+  Eventordner: "Event folder",
+  "Verschlüsselte Spieldateien": "Encrypted game files",
+  "Ordner verwenden": "Use folder",
+  "Kein Zockrad-Event in diesem Ordner": "No Zockrad event in this folder",
+  "Ungültiger Eventordner": "Invalid event folder",
+  "Meine Events": "My events",
+  Eventname: "Event name",
+  "＋ Neues Event": "＋ New event",
+  "Archiv anzeigen": "Show archived",
+  "Privat · Das Event ist im LAN nicht sichtbar.":
+    "Private · This event is hidden on the LAN.",
+  "Zum Eventstart": "Go to event launch",
+  VORBEREITUNG: "PREPARATION",
+  Vorbereiten: "Prepare",
+  "LAN-Event starten": "Start LAN event",
+  "LAN-Event stoppen": "Stop LAN event",
+  Duplizieren: "Duplicate",
+  Archivieren: "Archive",
+  Wiederherstellen: "Restore",
+  "Neuer Eventname": "New event name",
+  Kopie: "Copy",
+  Privat: "Private",
+  "Privat vorbereiten, Spiele auswählen und erst zum Start im LAN sichtbar machen.":
+    "Prepare privately and choose games before making your event visible on the LAN.",
+  "Ein Event ist live. Zum Wechseln die Übertragung im LAN stoppen. Der Spielstand bleibt gespeichert.":
+    "One event is live. Stop hosting to switch events. Progress is saved.",
+  "LAN-Event stoppen? Alle Spieler werden getrennt. Der Spielstand bleibt gespeichert.":
+    "Stop hosting? All players will be disconnected. Progress is saved.",
+  "Bitte einen Eventnamen mit 1–64 Zeichen wählen.":
+    "Enter an event name with 1–64 characters.",
+  "Eventname bereits vergeben": "This event name is already in use",
+  "Zuerst ein anderes Event öffnen": "Open another event first",
+  "Zuerst Spiele auswählen": "Choose games first",
+  "Zuerst das LAN-Event starten": "Start the LAN event first",
+  "Zuerst das LAN-Event stoppen": "Stop hosting first",
+  "Zuerst Import, Auslosung, Countdown, Server oder Match beenden":
+    "Finish any import, draw, countdown, server or match first",
+  "Zuerst Generalprobe und virtuelles LAN beenden":
+    "End rehearsal and leave the virtual LAN first",
+  "Keine Events vorhanden. Gib oben einen Namen ein.":
+    "No events yet. Enter a name above.",
+
   "Speicher und LAN prüfen": "Check storage and LAN",
   "Verteiler-ID": "Distributor ID",
   "Ordner-ID": "Folder ID",

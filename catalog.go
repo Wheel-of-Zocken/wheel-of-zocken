@@ -26,8 +26,15 @@ type catalogView struct {
 	Error               string
 }
 
+func (h *Host) catalogFile() string {
+	dir := h.catalogDir
+	if dir == "" {
+		dir = h.dir
+	}
+	return filepath.Join(dir, "catalog.json")
+}
 func (h *Host) loadCatalog() error {
-	b, err := os.ReadFile(filepath.Join(h.dir, "catalog.json"))
+	b, err := os.ReadFile(h.catalogFile())
 	if err == nil {
 		if err = json.Unmarshal(b, &h.catalog); err != nil {
 			return err
@@ -51,7 +58,7 @@ func mergeGames(existing, additional []Game) []Game {
 	return out
 }
 func (h *Host) saveCatalog(games []Game) error {
-	if err := saveJSON(filepath.Join(h.dir, "catalog.json"), games); err != nil {
+	if err := saveJSON(h.catalogFile(), games); err != nil {
 		return err
 	}
 	h.catalog = games

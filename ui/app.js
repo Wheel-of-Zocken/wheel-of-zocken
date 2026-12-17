@@ -297,7 +297,9 @@ function render() {
   $("mode").textContent = stage
     ? t("BEAMER / LIVE")
     : local.Host
-      ? "CONTROLLER"
+      ? local.Planning
+        ? t("VORBEREITUNG")
+        : "CONTROLLER"
       : v
         ? t("SPIELER / LIVE")
         : "LAN CLIENT";
@@ -309,9 +311,14 @@ function render() {
         (phase === "lobby" || (v.LateJoin && phase !== "finished")) &&
         games.length > 0 &&
         !local.Desk?.Preparing));
-  $("below").hidden = !join;
+  $("below").hidden = !join || !!local.Planning;
   document.body.classList.toggle("welcome", !v && !stage);
-  $("hostBtn").hidden = !!v || stage;
+  $("hostBtn").hidden = stage || (!!v && !local.Host);
+  $("hostBtn").textContent =
+    local.Host && local.EventName
+      ? "Events · " + local.EventName + " ▾"
+      : "Events";
+  $("hostBtn").title = t("Meine Events");
   $("session").hidden = !v;
   if (local.Host && join) {
     $("discovered").hidden = true;
@@ -450,15 +457,22 @@ function render() {
   let controls = "";
   if (local.Host && !stage) {
     controls = liveControls(phase, g, games, win);
-    controls +=
-      t("<p>LAN-Adresse <b>") +
-      esc(local.LAN) +
-      "</b></p>" +
-      (desktop
-        ? t('<button data-projector="1">Beamer öffnen ↗</button>')
-        : '<a class="button" target="woz-projector" rel="noopener" href="http://' +
-          esc(local.LAN) +
-          t('/stage">Beamer öffnen ↗</a>'));
+    if (local.Planning) {
+      controls =
+        (phase === "lobby" ? scoringSelect("scheme", v.Scheme) : "") +
+        t("<p>Privat · Das Event ist im LAN nicht sichtbar.</p>") +
+        t('<button data-lib="catalog">Event-Auswahl öffnen</button>') +
+        t('<button class="primary" data-manager>Zum Eventstart</button>');
+    } else
+      controls +=
+        t("<p>LAN-Adresse <b>") +
+        esc(local.LAN) +
+        "</b></p>" +
+        (desktop
+          ? t('<button data-projector="1">Beamer öffnen ↗</button>')
+          : '<a class="button" target="woz-projector" rel="noopener" href="http://' +
+            esc(local.LAN) +
+            t('/stage">Beamer öffnen ↗</a>'));
   }
   $("leftLabel").textContent = stage
     ? t("BÜHNE / SPIEL")
@@ -483,9 +497,9 @@ function render() {
   );
   const groups = new Map();
   for (const p of players) {
-    const t = p.Benched ? -1 : p.Team || 0;
-    if (!groups.has(t)) groups.set(t, []);
-    groups.get(t).push(p);
+    const team = p.Benched ? -1 : p.Team || 0;
+    if (!groups.has(team)) groups.set(team, []);
+    groups.get(team).push(p);
   }
   changed(
     "teams",
@@ -495,9 +509,13 @@ function render() {
       ([...groups]
         .sort(([a], [b]) => a - b)
         .map(
-          ([t, list]) =>
+          ([team, list]) =>
             '<div class="team"><b>' +
-            (t < 0 ? t("Ersatzbank") : t ? "Team " + t : t("Ohne Team")) +
+            (team < 0
+              ? t("Ersatzbank")
+              : team
+                ? "Team " + team
+                : t("Ohne Team")) +
             "</b><p>" +
             list
               .map(
@@ -685,7 +703,7 @@ $("joinForm").onsubmit = (e) => {
     request("/join", { Host: $("address").value, Name: $("name").value }),
   );
 };
-$("hostBtn").onclick = () => safe(() => request("/host", {}));
+
 let searching = false,
   manual = false;
 function manualAddress() {

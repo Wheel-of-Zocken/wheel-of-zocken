@@ -1,5 +1,14 @@
 # Party controls
 
+## Plan and switch events
+
+1. Open **Events** in the top bar. Enter a name and choose **New event**, or choose **Duplicate** to reuse a lineup, scoring scheme, readiness policy and show theme. Copies start in round one without players, results, access credentials or reveals.
+2. Select **Prepare** to work privately. Choose games in **Library → Event selection**. Set scoring and rules under **Host**. Events in one controller profile share the catalog and encrypted files. Rehearsal servers and preloading use their own network connections even while event discovery is off.
+3. Choose **Start LAN event**. Only one event can be live at once. Finish the current match, stop running servers, pause any countdown and disconnect the virtual LAN before switching.
+4. Choose **Stop LAN event** to disconnect players and keep progress. Start another saved event or resume the previous one. **Archive** hides an inactive event. **Show archived → Restore** brings it back. Use a private backup for migration to another machine.
+
+To open another existing profile, choose **Events → Switch event folder**. Select the private directory containing `event.json` or `events.json`. Leave the encrypted storage field empty for its `blocks` subdirectory or select the separate storage location. This uses the files in place. The normal desktop remembers the folder. Dedicated shortcuts with explicit paths keep their own settings.
+
 ## Before the event
 
 Open **Bibliothek → Spiel hinzufügen** in controller mode. Enter a folder path or drop a folder onto the form. Dropping copies the files into temporary storage until the app exits. Use the original path for large archives and native Unix executables with special permissions. Select **Startdateien suchen** and verify the detected entry.
