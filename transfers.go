@@ -20,6 +20,7 @@ type limits struct {
 	Priority     string
 }
 type transferMeter struct {
+	samples           atomic.Pointer[[][2]int64]
 	disk, rate, saved atomic.Int64
 	peers             atomic.Pointer[map[string]int64]
 	writing           atomic.Int64
@@ -58,6 +59,12 @@ func (c *Client) measure(ctx context.Context) {
 		written := c.meter.disk.Load()
 		c.meter.writing.Store(int64(float64(written-disk) / elapsed))
 		c.meter.rate.Store(max(0, int64(float64(total-previous)/elapsed)))
+		var history [][2]int64
+		if prev := c.meter.samples.Load(); prev != nil {
+			history = append(history, (*prev)[max(0, len(*prev)-79):]...)
+		}
+		history = append(history, [2]int64{c.meter.rate.Load(), c.meter.writing.Load()})
+		c.meter.samples.Store(&history)
 		c.meter.peers.Store(&peers)
 		previous, disk, start = total, written, time.Now()
 	}
@@ -106,7 +113,7 @@ func (a *App) partyLocal(m *http.ServeMux) {
 		}
 		c.mu.RLock()
 		defer c.mu.RUnlock()
-		respond(w, map[string]any{"Preload": preload, "Extraction": c.meter.extraction.Load().snapshot(), "Settings": p.settings.Limits, "Match": p.matching, "Status": c.status, "Network": c.meter.rate.Load(), "Disk": c.meter.writing.Load(), "Saved": c.meter.saved.Load(), "Peers": c.meter.peers.Load(), "Platform": runtime.GOOS}, nil)
+		respond(w, map[string]any{"Samples": c.meter.samples.Load(), "Preload": preload, "Extraction": c.meter.extraction.Load().snapshot(), "Settings": p.settings.Limits, "Match": p.matching, "Status": c.status, "Network": c.meter.rate.Load(), "Disk": c.meter.writing.Load(), "Saved": c.meter.saved.Load(), "Peers": c.meter.peers.Load(), "Platform": runtime.GOOS}, nil)
 	})
 	m.HandleFunc("POST /backup", a.backup)
 	m.HandleFunc("POST /studio", a.studio)

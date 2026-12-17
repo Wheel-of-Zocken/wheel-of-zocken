@@ -10,7 +10,7 @@ buildGo126Module (finalAttrs: {
       (lib.fileset.fileFilter (file: file.hasExt "go") ../.)
     ];
   };
-  vendorHash = "sha256-N+080W31hCtld/Z0QOahExUS/QHDPjRkck0fCEumJgc=";
+  vendorHash = "sha256-mcCjOisby+v8VlVoSMZW3VTpQ1AejwVKyZRr6LrEUjM=";
   subPackages = [ "." ];
   tags = [ "noassets" ];
   env.CGO_ENABLED = 1;

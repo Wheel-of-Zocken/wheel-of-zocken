@@ -11,7 +11,7 @@
     const rows = (v.Players || []).map((p) => {
       const r = local.Desk?.Reports?.[p.ID];
       if (!r || v.Now - r.At > 15000)
-        return "<div><b>" + esc(p.Name) + "</b> · Offline</div>";
+        return "<div class=offline><b>" + esc(p.Name) + "</b> · Offline</div>";
       let missing = 0,
         issues = [];
       for (const g of v.Games || []) {
@@ -42,33 +42,46 @@
         if (trouble.length)
           issues.push(esc(g.Alias) + " · " + trouble.join(" · "));
       }
+      const state = p.Benched
+        ? "Bank"
+        : issues.length || r.Free === 0 || r.CacheFree === 0
+          ? "Prüfen"
+          : "Bereit";
+      const total = (v.Games || []).length;
+      const have = (v.Games || []).filter(
+        (g) => pct(r.Games?.[g.Alias]) === 100,
+      ).length;
       return (
-        "<div><strong>" +
+        '<div class="report"><b>' +
         esc(p.Name) +
-        "</strong> · " +
-        (p.Benched
-          ? "Bank"
-          : issues.length || r.Free === 0 || r.CacheFree === 0
-            ? "Prüfen"
-            : "✓ Bereit") +
-        "<small>" +
-        esc(r.Platform) +
-        " · " +
-        esc(r.Version) +
-        " · " +
-        (r.Virtual ? "Virtuelles LAN aktiv" : "LAN") +
-        " · " +
-        r.Latency +
-        " ms zur Regie · " +
+        '</b><span class="' +
+        (state === "Bereit" ? "good" : "review") +
+        '">' +
+        state +
+        "</span><span>" +
+        have +
+        " / " +
+        total +
+        " geladen · " +
         bytes(r.Speed) +
         "/s" +
         eta(missing, r.Speed) +
-        " · frei " +
+        "</span><span>" +
+        (r.Virtual ? "Virtuelles LAN" : "LAN") +
+        " · " +
+        r.Latency +
+        " ms</span><span>" +
+        esc(r.Platform) +
+        " · " +
+        esc(r.Version) +
+        "</span><small>Frei " +
         bytes(r.Free) +
         " / Cache " +
         bytes(r.CacheFree) +
         "</small>" +
-        issues.map((i) => "<small>" + i + "</small>").join("") +
+        (issues.length
+          ? "<small>" + issues.join(" &nbsp; / &nbsp; ") + "</small>"
+          : "") +
         "</div>"
       );
     });
@@ -237,7 +250,7 @@
   };
   let settings,
     busy = false;
-  const samples = [];
+
   async function downloads(change, init = false) {
     if (busy) return;
     busy = true;
@@ -282,8 +295,8 @@
           bytes(row.Total) +
           " · " +
           row.State;
-      samples.push([d.Network, d.Disk]);
-      if (samples.length > 80) samples.shift();
+      const samples = d.Samples || [[d.Network, d.Disk]];
+      if (samples.length === 1) samples.push(samples[0]);
       const ctx = $("speeds").getContext("2d"),
         max = Math.max(1, ...samples.flat());
       ctx.clearRect(0, 0, 680, 90);
@@ -291,7 +304,9 @@
         ctx.beginPath();
         ctx.strokeStyle = color;
         ctx.lineWidth = 2;
-        samples.forEach((s, j) => ctx.lineTo(j * 8.5, 88 - (s[i] * 85) / max));
+        samples.forEach((s, j) =>
+          ctx.lineTo((680 * j) / (samples.length - 1), 88 - (s[i] * 85) / max),
+        );
         ctx.stroke();
       });
       changed(
