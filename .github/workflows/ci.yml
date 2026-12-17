@@ -18,6 +18,39 @@ env:
 permissions:
   contents: read
 jobs:
+  nix:
+    name: Nix flake (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: zockrad
+          # Push explicitly after the package checks, only on main.
+          skipPush: true
+      - name: Build and verify the desktop client and LAN helper
+        run: |
+          nix build -L .#zockrad
+          result/bin/zockrad -version
+          test -x result/bin/zockrad-lan
+      - name: Publish and verify the Nix outputs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1495987786'
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CACHIX_AUTH_TOKEN" || { echo "::error::Set the Cachix write token"; exit 1; }
+          client=$(readlink -f result)
+          helper=$(dirname "$(dirname "$(readlink -f result/bin/zockrad-lan)")")
+          cachix push zockrad "$client" "$helper"
+          nix path-info --store https://zockrad.cachix.org "$client" "$helper"
   native:
     strategy:
       fail-fast: false
@@ -110,7 +143,7 @@ jobs:
           if-no-files-found: error
   packages:
     runs-on: ubuntu-latest
-    needs: [native, portable]
+    needs: [native, portable, nix]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
