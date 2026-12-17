@@ -40,6 +40,9 @@ jobs:
           nix build -L .#zockrad
           result/bin/zockrad -version
           test -x result/bin/zockrad-lan
+          test ! -L result/bin/zockrad-lan
+          digest=$(sha256sum result/bin/zockrad-lan | cut -d' ' -f1)
+          grep -aFq "$digest" result/bin/zockrad
       - name: Publish and verify the Nix outputs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1495987786'
         env:
@@ -48,7 +51,7 @@ jobs:
           set -euo pipefail
           test -n "$CACHIX_AUTH_TOKEN" || { echo "::error::Set the Cachix write token"; exit 1; }
           client=$(readlink -f result)
-          helper=$(dirname "$(dirname "$(readlink -f result/bin/zockrad-lan)")")
+          helper=$(nix build --no-link --print-out-paths .#zockrad-lan)
           cachix push zockrad "$client" "$helper"
           nix path-info --store https://zockrad.cachix.org "$client" "$helper"
   native:

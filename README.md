@@ -15,9 +15,11 @@ On x64 or ARM64 Linux, run `nix run github:Zockrad/Zockrad` or [add the flake to
 See [party controls](docs/party.md) for packaging, downloads, the readiness dashboard, projector breaks, controller handoff and optional LAN service setup.
 
 1. In **Events**, name a new event or open a saved one with **Prepare**. In **Library → Add game**, add portable games you have permission to share. Zockrad ships without games. [Configure launch commands, servers and shared game files](docs/profiles.md).
-2. Pick games in **Event selection** and rehearse from the library. Choose **Events → Start LAN event** when ready. Stop hosting to switch events.
-3. Players select the controller and enter a name. Zockrad discovers it via DNS-SD over mDNS (`_zockrad._tcp.local.`) and UDP broadcast. If discovery fails, enter the controller address manually (port 47831).
-4. Each game in **Bibliothek** has a hardware indicator, even before reveal. Select a game for details. Encrypted files sync ahead of the reveal. Spin the wheel to unlock a game, start practice and record the winning team. Players can later launch or host unlocked games from their library.
+2. Pick games in **Event selection** and rehearse from the library. Choose **Events → Start event** when ready. Stop hosting to switch events.
+3. Before the party, choose **Invite online → Create code** for each player. They choose **Use event code**, enter their name and paste the code within three minutes. Syncthing preloads encrypted games automatically.
+4. At the venue, reopen Zockrad to resume. New players choose **On the local network**. Zockrad discovers it via DNS-SD over mDNS (`_zockrad._tcp.local.`) and UDP broadcast. If discovery fails, enter the controller address manually (port 47831).
+5. If someone plays from home, everyone enables **Remote play**. The host invites each player from the virtual LAN panel.
+6. Each game in **Bibliothek** has a hardware indicator, even before reveal. Select a game for details. Encrypted files sync ahead of the reveal. Spin the wheel to unlock a game, start practice and record the winning team. Players can later launch or host unlocked games from their library.
 
 Only join trusted events. Games and scripts run with your account's permissions. The optional EasyTier virtual LAN needs elevated setup. File sharing works independently over LAN or the internet.
 

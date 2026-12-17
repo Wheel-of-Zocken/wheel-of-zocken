@@ -63,6 +63,11 @@ func (o *overlay) invitePlayer(h *Host, in overlayInput) error {
 	}
 	h.mu.Lock()
 	key := h.E.LANKeys[in.ID]
+	// Infer the route only for automatic invitations. An explicit endpoint
+	// also works when the controller has no discoverable LAN interface.
+	if in.Endpoint == "" && !h.reports[in.ID].Remote {
+		in.LocalOnly = true
+	}
 	in.Name = ""
 	for _, player := range h.E.Players {
 		if player.ID == in.ID {
@@ -82,7 +87,11 @@ func (o *overlay) invitePlayer(h *Host, in overlayInput) error {
 		return err
 	}
 	g := o.state.Guests[len(o.state.Guests)-1]
-	o.offers.Store(in.ID, eventOffer{g.ID, g.Expires, sealed})
+	expires := g.Expires
+	if o.links[g.ID] != nil {
+		expires = time.Now().Add(introWindow).Unix()
+	}
+	o.offers.Store(in.ID, eventOffer{g.ID, expires, sealed})
 	return nil
 }
 

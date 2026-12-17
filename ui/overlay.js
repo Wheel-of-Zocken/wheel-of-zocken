@@ -2,14 +2,37 @@
 if (!stage) {
   const panel = $("lanPanel"),
     feedback = $("lanNote");
-  const jitter = new Map();
-  function variation(p) {
-    if (p.MS == null) return "";
-    const prev = jitter.get(p.IP);
-    const delta = prev ? Math.abs(p.MS - prev.ms) : 0;
-    const avg = prev?.avg == null ? delta : 0.8 * prev.avg + 0.2 * delta;
-    jitter.set(p.IP, { ms: p.MS, avg: prev ? avg : null });
-    return prev ? " · Jitter ≈ " + avg.toFixed(1) + " ms" : "";
+  const samples = new Map();
+  function performanceDetails(p) {
+    const now = performance.now();
+    const prev = samples.get(p.IP);
+    const elapsed = prev ? (now - prev.time) / 1000 : 0;
+    let avg = null,
+      rate = "";
+    if (elapsed > 0 && elapsed < 10) {
+      if (p.MS != null && prev.ms != null) {
+        const delta = Math.abs(p.MS - prev.ms);
+        avg = prev.avg == null ? delta : 0.8 * prev.avg + 0.2 * delta;
+      }
+      if (
+        elapsed >= 0.5 &&
+        prev.rx != null &&
+        prev.tx != null &&
+        p.RX != null &&
+        p.TX != null &&
+        p.RX >= prev.rx &&
+        p.TX >= prev.tx
+      ) {
+        rate =
+          " · ↓ " +
+          formatBytes((p.RX - prev.rx) / elapsed) +
+          "/s ↑ " +
+          formatBytes((p.TX - prev.tx) / elapsed) +
+          "/s";
+      }
+    }
+    samples.set(p.IP, { time: now, ms: p.MS, avg, rx: p.RX, tx: p.TX });
+    return (avg == null ? "" : " · Jitter ≈ " + avg.toFixed(1) + " ms") + rate;
   }
   $("lanTest").onclick = async () => {
     const out = $("lanDiagnosis");
@@ -25,6 +48,111 @@ if (!stage) {
       out.textContent = e.message;
     }
   };
+  $("lanCheck").onclick = () => action("diagnose");
+  $("lanRestart").onclick = async () => {
+    if (await ask(t("LAN-Dienst mit Administratorrechten neu starten?")))
+      action("serviceRestart");
+  };
+  function showHealth(s, peers) {
+    const checks = s.Checks,
+      lines = [],
+      steps = [];
+    if (s.Service)
+      lines.push(s.ServiceIssue ? t(s.ServiceIssue) : t("Dienst erreichbar"));
+    if (s.ServiceIssue)
+      steps.push(
+        t(
+          "Dienst neu starten. Bei abweichender Version den Dienst entfernen und neu einrichten.",
+        ),
+      );
+    if (s.Error) lines.push(t(s.Error));
+    if (s.Active && s.Running && !s.Error) lines.push(t("Adapter aktiv"));
+    if (s.Hosting && checks) {
+      const label = (value) =>
+        ({
+          rule: t("Regel gefunden"),
+          missing: t("keine passende Regel gefunden"),
+          blocked: t("blockiert"),
+        })[value] || t("Regel nicht prüfbar");
+      lines.push(
+        "UDP " + s.Port + " · " + label(checks.UDP),
+        "TCP 47831 · " + label(checks.TCP),
+      );
+      if (s.UDPListening === false)
+        steps.push(
+          t(
+            "UDP-Listener fehlt. Einen freien Port wählen und das LAN neu erstellen.",
+          ),
+        );
+      if (!checks.Event)
+        steps.push(
+          t(
+            "Event über den Adapter nicht erreichbar. LAN-Event starten und TCP 47831 prüfen.",
+          ),
+        );
+      if (checks.UDP !== "rule" || checks.TCP !== "rule") {
+        steps.push(
+          t("Eingehend erlauben: UDP ") +
+            s.Port +
+            t(
+              " für EasyTier und TCP 47831 nur am virtuellen Adapter. Keine TCP-Freigabe am Router.",
+            ),
+        );
+        if (checks.System === "nixos")
+          steps.push(
+            "networking.firewall.allowedUDPPorts = [ " +
+              s.Port +
+              ' ];\nnetworking.firewall.interfaces."woz+".allowedTCPPorts = [ 47831 ];\n' +
+              t("NixOS-Konfiguration aktivieren und erneut prüfen."),
+          );
+        else if (checks.System === "windows")
+          steps.push(
+            t(
+              "Windows Defender Firewall → Erweiterte Einstellungen → Eingehende Regeln. Aktives Profil und den Bereich der virtuellen LAN-Adressen prüfen.",
+            ),
+          );
+        else if (checks.System === "darwin")
+          steps.push(
+            t(
+              "Systemeinstellungen → Netzwerk → Firewall → Optionen. Eingehende Verbindungen für Zockrad und zockrad-lan erlauben.",
+            ),
+          );
+        else
+          steps.push(
+            t(
+              "Firewall-Regeln der physischen und virtuellen Schnittstelle getrennt prüfen.",
+            ) +
+              " " +
+              (s.Device || ""),
+          );
+      }
+    } else if (s.Active && !s.Hosting) {
+      if (!peers.some((p) => p.IP === s.Controller && p.Direct)) {
+        steps.push(
+          s.LocalOnly
+            ? t(
+                "Die Einladung enthält nur lokale Adressen. Für Internet-Spiel einen neuen Code mit öffentlicher Adresse anfordern.",
+              )
+            : t(
+                "Direktverbindung wird gesucht. Wenn sie scheitert, ausgehendes UDP prüfen und neuen Code anfordern.",
+              ),
+        );
+      } else if (checks && !checks.Event)
+        steps.push(
+          t(
+            "Adapter verbunden, aber das Event antwortet nicht. Die Regie muss das LAN-Event starten und TCP 47831 am virtuellen Adapter erlauben.",
+          ),
+        );
+      else if (checks?.Event) lines.push(t("Event erreichbar"));
+    }
+    $("lanRestart").hidden = !!s.Active || !s.ServiceIssue;
+    $("lanHealthText").textContent = lines.join(" · ");
+    $("lanHealthText").hidden = !lines.length;
+    $("lanHealth").classList.toggle("warning", !!steps.length || !!s.Error);
+    $("lanHelp").hidden = !steps.length;
+    changed("lanSteps", steps.map((x) => "<p>" + esc(x) + "</p>").join(""));
+    return !!steps.length || !!s.Error;
+  }
   $("lanService").onclick = async () => {
     const remove = current?.Service;
     if (
@@ -58,16 +186,20 @@ if (!stage) {
         $("lanAuto").checked = s.Broadcast;
         $("lanFast").checked = s.Latency;
         $("lanMTU").value = s.MTU;
+        $("lanTransport").value = s.Transport || "";
         $("lanPort").value = s.Port;
         $("lanCode").value = "";
       }
     }
+    const warning = showHealth(s, s.Peers || []);
+    if (!current?.Error && s.Error) note(t(s.Error));
+    if (!current?.ServiceIssue && s.ServiceIssue) note(t(s.ServiceIssue));
     current = s;
     $("lanService").disabled = !!active;
     $("lanService").textContent = s.Service
       ? t("Dienst entfernen")
       : t("Dienst einrichten");
-    if (!active) jitter.clear();
+    if (!active) samples.clear();
     updateOffer();
     changed(
       "lanPeople",
@@ -83,9 +215,11 @@ if (!stage) {
         )
         .join(""),
     );
-    $("lanBtn").textContent = active
-      ? t("● Virtuelles LAN")
-      : t("Virtuelles LAN");
+    $("lanBtn").textContent = warning
+      ? t("⚠ Virtuelles LAN")
+      : active
+        ? t("● Virtuelles LAN")
+        : t("Virtuelles LAN");
     $("lanSetup").hidden = $("lanStart").hidden = active;
     $("lanReinstall").hidden =
       $("lanSession").hidden =
@@ -96,6 +230,7 @@ if (!stage) {
     $("lanStart").textContent = host
       ? t("Privates LAN erstellen")
       : t("Mit Code verbinden");
+    $("lanTransportLabel").hidden = !!host;
     $("lanPort").disabled = active;
     if (!active) return;
     $("lanStop").textContent = host
@@ -103,7 +238,7 @@ if (!stage) {
       : t("LAN verlassen");
     const peers = s.Peers || [],
       grants = s.Guests || [],
-      connected = host || peers.some((p) => p.IP === s.Controller);
+      connected = host || peers.some((p) => p.IP === s.Controller && p.Direct);
     const route =
       {
         pending: t("Adapter wird vorbereitet …"),
@@ -136,20 +271,27 @@ if (!stage) {
               : "") +
         "</span></div>",
     );
-    $("lanUse").disabled = !connected;
+    $("lanUse").disabled = !connected || s.Checks?.Event === false;
+    $("lanLocalLabel").hidden = !s.Internet;
     $("lanUse").hidden = host || !!local.Player;
-    if (connected && !host && autoJoin && !local.Player) {
+    if (
+      connected &&
+      !$("lanUse").disabled &&
+      !host &&
+      autoJoin &&
+      !local.Player
+    ) {
       autoJoin = false;
       setTimeout(() => $("lanUse").click(), 0);
     }
     $("lanInvite").disabled = !s.Running;
-    $("lanMap").textContent = s.Mapped
-      ? t("Router hat ") + s.Mapped + t(" gemeldet.")
-      : s.Internet
-        ? t(
-            "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen.",
-          )
-        : t("Lokale Adressen werden in der Einladung mitgesendet.");
+    $("lanMap").textContent = s.Internet
+      ? t(
+          "Internet-Code innerhalb von drei Minuten verwenden. Bei Zeitüberschreitung einen neuen Code senden. Spielverkehr läuft nur direkt.",
+        )
+      : t("Lokale Adressen werden in der Einladung mitgesendet.");
+    for (const ip of samples.keys())
+      if (!peers.some((p) => p.IP === ip)) samples.delete(ip);
     const rows = [
       ...grants,
       ...peers
@@ -165,18 +307,21 @@ if (!stage) {
         .map((g) => {
           const p = peers.find((x) => x.IP === g.Address);
           const detail = p
-            ? (p.Direct ? t("Direkt") : t("Über Zwischenstation")) +
+            ? (p.Direct ? t("Direkt") : t("Keine direkte Verbindung")) +
+              (p.Protocol ? " · " + p.Protocol.toUpperCase() : "") +
               (p.MS == null ? "" : " · " + p.MS.toFixed(1) + " ms") +
-              variation(p) +
+              performanceDetails(p) +
               (p.Loss == null
                 ? ""
                 : " · " + p.Loss.toFixed(1) + t(" % Verlust")) +
               (p.RX == null
                 ? ""
                 : " · ↓ " + formatBytes(p.RX) + " ↑ " + formatBytes(p.TX))
-            : g.Expires * 1000 < Date.now()
-              ? t("Abgelaufen")
-              : "Offline";
+            : s.Failed?.[g.ID]
+              ? t("Direktverbindung fehlgeschlagen")
+              : g.Expires * 1000 < Date.now()
+                ? t("Abgelaufen")
+                : "Offline";
           return (
             '<div class="lanPeer"><div><strong>' +
             esc(g.Name) +
@@ -224,7 +369,7 @@ if (!stage) {
       }
       if (Op === "stop")
         feedback.textContent = t("Virtueller Adapter entfernt.");
-      if (s.Error) feedback.textContent = s.Error;
+      if (s.Error) feedback.textContent = "";
     } catch (e) {
       feedback.textContent = e.message;
     } finally {
@@ -236,6 +381,7 @@ if (!stage) {
     return {
       Port: Number($("lanPort").value),
       MTU: Number($("lanMTU").value),
+      Transport: $("lanTransport").value,
       Broadcast: $("lanAuto").checked,
       Latency: $("lanFast").checked,
       Internet: !!local.Host && $("lanInternet").checked,
@@ -271,6 +417,7 @@ if (!stage) {
       Name: $("lanName").value,
       Hours: Number($("lanHours").value),
       Endpoint: $("lanEndpoint").value,
+      LocalOnly: $("lanLocal").checked,
     });
   };
   $("lanStop").onclick = async () => {
@@ -318,8 +465,9 @@ if (!stage) {
     copy($("lanShare").value);
   };
   $("lanCopyIP").onclick = () => copy(current.Address);
+  let ticks = 0;
   setInterval(() => {
     updateOffer();
-    if (panel.open || current?.Active) action("status");
+    if (panel.open || current?.Active || ticks++ % 5 === 0) action("status");
   }, 2500);
 }

@@ -4,11 +4,13 @@
 {
   systemd.services.zockrad-lan = {
     description = "Zockrad virtual LAN";
+    environment.HOME = "/var/lib/zockrad-lan";
     wantedBy = [ "multi-user.target" ];
     unitConfig.ConditionPathExists = "/var/lib/zockrad-lan/service.json";
     serviceConfig = {
       ExecStart = "/run/current-system/sw/bin/zockrad -lan-service";
       Restart = "on-failure";
+      RestartSec = 3;
       NoNewPrivileges = true;
       ProtectHome = true;
       PrivateTmp = true;

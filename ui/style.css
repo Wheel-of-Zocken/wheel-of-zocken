@@ -1429,6 +1429,23 @@ a {
 #lanPanel h3 {
   margin: 20px 0 8px;
 }
+#lanHealth {
+  margin: 10px 0;
+  padding: 10px 14px;
+  background: var(--field);
+  border-radius: 8px;
+}
+#lanHealth.warning {
+  border-inline-start: 3px solid #e6a543;
+}
+#lanHealth p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#lanHealth summary {
+  cursor: pointer;
+  margin-top: 8px;
+}
 #lanNote:empty {
   display: none;
 }
@@ -1876,4 +1893,74 @@ select {
   .report span:nth-of-type(2) {
     grid-column: 1/-1;
   }
+}
+#joinRoute {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bar);
+}
+#joinRoute button {
+  flex: 1;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+}
+#joinRoute [aria-pressed="true"] {
+  background: var(--field);
+  color: var(--card);
+}
+#routeHint,
+#joinInfo,
+#arrival p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+#joinInfo {
+  font-size: 12px;
+  flex-basis: 100%;
+}
+#arrival {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+#arrival > div:first-child {
+  flex: 1 1 270px;
+}
+#arrival strong {
+  display: block;
+  font-size: 20px;
+  margin-top: 5px;
+}
+#arrival small,
+#eventInvitation small {
+  color: var(--lilac);
+  letter-spacing: 0.13em;
+  font-weight: 800;
+}
+#arrival p {
+  margin: 4px 0;
+}
+#arrival progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--lime);
+}
+#arrival .actions {
+  margin: 0;
+}
+#eventInvitation {
+  width: min(510px, 94vw);
+}
+#eventInvitation p {
+  line-height: 1.45;
+}
+#eventInvitation input {
+  width: 100%;
 }

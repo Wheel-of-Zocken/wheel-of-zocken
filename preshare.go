@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/syncthing/syncthing/lib/protocol"
@@ -348,38 +349,75 @@ func (p *preshare) snapshot(h *Host, platform string) (internetShare, error) {
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return internetShare{}, e
 	}
-	for _, id := range list {
-		src, dst := filepath.Join(h.storage, id), filepath.Join(dir, id)
-		st, e := os.Lstat(dst)
-		if e == nil && st.Mode().IsRegular() {
-			s.Bytes += st.Size()
-			continue
-		}
-		if !errors.Is(e, os.ErrNotExist) {
-			return internetShare{}, errors.New("Ungültiger lokaler Archivblock")
-		}
-		st, e = os.Lstat(src)
-		if e != nil {
-			return internetShare{}, e
-		}
-		if !st.Mode().IsRegular() {
-			return internetShare{}, errors.New("Archivblock ist keine Datei")
-		}
-		if e = os.Link(src, dst); e != nil {
-			e = atomicFile(dst, func(f *os.File) error {
-				in, e := os.Open(src)
-				if e != nil {
-					return e
-				}
-				defer in.Close()
-				_, e = io.Copy(f, in)
-				return e
-			})
-		}
-		if e != nil {
-			return internetShare{}, e
-		}
-		s.Bytes += st.Size()
+	var total atomic.Int64
+	err = forBlocks(list, func(id string) error {
+		size, err := snapshotBlock(h.storage, dir, id)
+		total.Add(size)
+		return err
+	})
+	if err != nil {
+		return internetShare{}, err
 	}
+	s.Bytes = total.Load()
 	return s, nil
+}
+
+// Bound concurrent I/O and memory even for very large archives. Each ID must
+// be unique so two workers never publish to the same destination.
+func forBlocks(ids []string, fn func(string) error) error {
+	var wg sync.WaitGroup
+	var next atomic.Int64
+	var failed atomic.Pointer[error]
+	for range min(len(ids), runtime.GOMAXPROCS(0), 4) {
+		wg.Go(func() {
+			for failed.Load() == nil {
+				i := next.Add(1) - 1
+				if i >= int64(len(ids)) {
+					return
+				}
+				if err := fn(ids[i]); err != nil {
+					failed.CompareAndSwap(nil, &err)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if err := failed.Load(); err != nil {
+		return *err
+	}
+	return nil
+}
+
+func snapshotBlock(storage, dir, id string) (int64, error) {
+	src, dst := filepath.Join(storage, id), filepath.Join(dir, id)
+	st, e := os.Lstat(dst)
+	if e == nil && st.Mode().IsRegular() {
+		return st.Size(), nil
+	}
+	if !errors.Is(e, os.ErrNotExist) {
+		return 0, errors.New("Ungültiger lokaler Archivblock")
+	}
+	st, e = os.Lstat(src)
+	if e != nil {
+		return 0, e
+	}
+	if !st.Mode().IsRegular() {
+		return 0, errors.New("Archivblock ist keine Datei")
+	}
+	if e = os.Link(src, dst); e != nil {
+		e = atomicFile(dst, func(f *os.File) error {
+			in, e := os.Open(src)
+			if e != nil {
+				return e
+			}
+			defer in.Close()
+			_, e = io.Copy(f, in)
+			return e
+		})
+	}
+	if e != nil {
+		return 0, e
+	}
+	return st.Size(), nil
 }

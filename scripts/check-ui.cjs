@@ -69,6 +69,7 @@ async function check(browser) {
         {
           "/local": fresh ? {} : state,
           "/find": [],
+          "/invite-event": "zockrad-event1.example.1900000000.192.0.2.1:19000",
           "/events": [
             {
               Key: "main",
@@ -89,9 +90,37 @@ async function check(browser) {
             route.request().postDataJSON()?.Op === "folder"
               ? "/tmp/picked"
               : false,
+          "/overlay": {
+            Active: true,
+            Running: true,
+            Hosting: true,
+            Internet: true,
+            Checks: {
+              System: "nixos",
+              UDP: "missing",
+              TCP: "rule",
+              Event: true,
+              Public: false,
+            },
+            Address: "10.1.1.1",
+            MTU: 1360,
+            Port: 19777,
+            Peers: [
+              {
+                IP: "10.1.1.2",
+                Direct: true,
+                Protocol: "udp",
+                MS: 2,
+                Loss: 0,
+                RX: 1024,
+                TX: 512,
+              },
+            ],
+          },
           "/downloads": {
             Settings: { Auto: true, Paused: false, Down: 550, Up: 0 },
             Network: 2048,
+            Upload: 4096,
             Disk: 1024,
             Saved: 2048,
             Status: state.Status,
@@ -119,6 +148,12 @@ async function check(browser) {
   );
   await page.click('[data-start="join"]');
   await page.waitForFunction(() => document.activeElement.id === "name");
+  assert(await page.isVisible("#eventCode"));
+  assert.match(await page.innerText("#joinRoute"), /Use event code/);
+  await page.click("#viaLAN");
+  assert(await page.isVisible("#address"));
+  assert(!(await page.isVisible("#eventCode")));
+  await page.click("#viaCode");
   await page.click("#settingsBtn");
   await page.click("[data-section=support]");
   assert.match(await page.innerText("#checks"), /No active event/);
@@ -146,6 +181,11 @@ async function check(browser) {
   await page.waitForSelector("#teams .team");
   assert.match(await page.innerText("#teams"), /Nova \(du\)/);
   assert.match(await page.innerText("#teams"), /Ersatzbank/);
+  await page.click("#inviteEvent");
+  await page.click("#generateEvent");
+  await page.waitForSelector("#eventShare");
+  assert.match(await page.inputValue("#eventShare"), /^zockrad-event1/);
+  await page.click("#eventInvitation form button");
   await page.click("#hostBtn");
   await page.waitForSelector("#manager [data-event-op=stop]");
   assert.match(await page.innerText("#eventRows"), /Friday < LAN/);
@@ -169,7 +209,20 @@ async function check(browser) {
   await page.waitForSelector("#queue button");
   assert.equal(await page.inputValue("#down"), "550");
   assert.match(await page.innerText("#queue"), /40 %/);
+  assert.match(await page.innerText("#rates"), /↓ 2 KiB\/s · ↑ 4 KiB\/s/);
   await page.click("#downloads form[method=dialog] button");
+  await page.click("#lanBtn");
+  await page
+    .locator("#lanStats")
+    .getByText(/UDP.*↓ 0 B\/s ↑ 0 B\/s/)
+    .waitFor();
+  await page.click("#lanHelp summary");
+  assert.match(
+    await page.innerText("#lanSteps"),
+    /allowedUDPPorts = \[ 19777 \]/,
+  );
+  assert.match(await page.innerText("#lanMap"), /neuen Code/);
+  await page.click("#lanClose");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
   assert.equal(await page.locator("[data-tab=games]").count(), 0);
@@ -261,6 +314,7 @@ async function check(browser) {
   await page.waitForSelector("#session");
   assert.match(await page.innerText("#pool"), /1 Punkt pro Sieg/);
   assert(!(await page.isVisible("#workspace")));
+  assert(!(await page.isVisible("#arrival")));
   assert(!(await page.isVisible("#desk")));
   assert(!(await page.isVisible("#hostBtn")));
   assert(!(await page.isVisible("#manager")));

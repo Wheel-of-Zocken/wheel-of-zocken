@@ -271,9 +271,13 @@
         ? t("Fortsetzen")
         : t("Downloads pausieren");
       $("rates").textContent =
-        t("Empfang ") +
+        "↓ " +
         bytes(d.Network) +
-        "/s · Cache & Entpacken " +
+        "/s · ↑ " +
+        bytes(d.Upload ?? 0) +
+        "/s · " +
+        t("Cache & Entpacken") +
+        " " +
         bytes(d.Disk) +
         "/s · " +
         bytes(d.Saved) +

@@ -311,6 +311,7 @@ function render() {
         (phase === "lobby" || (v.LateJoin && phase !== "finished")) &&
         games.length > 0 &&
         !local.Desk?.Preparing));
+  if (!stage) renderArrival(games, players, phase);
   $("below").hidden = !join || !!local.Planning;
   document.body.classList.toggle("welcome", !v && !stage);
   $("hostBtn").hidden = stage || (!!v && !local.Host);
@@ -697,11 +698,133 @@ async function safe(fn) {
     note(e.message);
   }
 }
-$("joinForm").onsubmit = (e) => {
+let withCode = true;
+function chooseRoute(code) {
+  withCode = code;
+  $("viaCode").setAttribute("aria-pressed", code);
+  $("viaLAN").setAttribute("aria-pressed", !code);
+  $("routeHint").textContent = code
+    ? t(
+        "Heute beitreten und verschlüsselt vorladen. Vor Ort verbindet sich Zockrad automatisch.",
+      )
+    : t(
+        "Wähle die Regie im selben Netzwerk. Bestehende Anmeldungen werden automatisch erkannt.",
+      );
+  if (!code) scan(true);
+  renderArrival([], [], null);
+}
+$("viaCode").onclick = () => chooseRoute(true);
+$("viaLAN").onclick = () => chooseRoute(false);
+function renderArrival(games, players, phase) {
+  const code = withCode && !local.Host;
+  $("joinRoute").hidden = $("routeHint").hidden = !!local.Host;
+  $("byCode").hidden = $("joinInfo").hidden = !code;
+  $("eventCode").required = code;
+  $("find").hidden = !!local.Host || code;
+  $("manual").hidden =
+    !!local.Host || code || (!manual && $("events").options.length > 0);
+  $("discovered").hidden = !!local.Host || code || !$("manual").hidden;
+  const visible = phase === "lobby" && !local.Planning;
+  $("arrival").hidden = !visible;
+  if (!visible) {
+    if ($("eventInvitation").open) $("eventInvitation").close();
+    return;
+  }
+  $("inviteEvent").hidden = !local.Host;
+  $("arrivalFiles").hidden = !!local.Host && !local.Player;
+  $("arrivalLabel").textContent = local.Host
+    ? t("LOBBY / REGIE")
+    : local.Online
+      ? t("ONLINE / VORABDOWNLOAD")
+      : t("VOR ORT / LAN");
+  $("arrivalProgress").hidden = !!local.Host;
+  if (local.Host) {
+    $("arrivalTitle").textContent =
+      players.length +
+      " " +
+      t("Spieler") +
+      "  ·  " +
+      games.length +
+      " " +
+      t("Spiele");
+    $("arrivalDetail").textContent = t(
+      "Online einladen oder vor Ort über die LAN-Suche beitreten. Ein virtuelles LAN braucht ihr nur für Mitspieler zu Hause.",
+    );
+  } else {
+    const rows = Object.values(local.Status || {}),
+      sum = (k) => rows.reduce((n, r) => n + (r[k] || 0), 0),
+      have = sum("Have"),
+      total = sum("Total");
+    $("arrivalProgress").value = total ? (100 * have) / total : 0;
+    $("arrivalTitle").textContent = total
+      ? formatBytes(have) +
+        " / " +
+        formatBytes(total) +
+        " · " +
+        Math.floor((100 * have) / total) +
+        " %"
+      : t("Download wird vorbereitet …");
+    $("arrivalDetail").textContent =
+      rows.find((r) => r.Error)?.Error ||
+      (local.Online
+        ? t(
+            "Vor Ort einfach Zockrad öffnen. Dein Platz und deine Downloads bleiben erhalten.",
+          )
+        : t("Mit der Regie im LAN verbunden."));
+  }
+}
+$("arrivalFiles").onclick = () => $("downloadsBtn").click();
+$("remotePlay").onclick = () => $("lanBtn").click();
+$("inviteEvent").onclick = () => {
+  $("eventOutput").hidden = $("copyEvent").hidden = true;
+  $("eventFeedback").textContent = $("eventShare").value = "";
+  $("eventInvitation").showModal();
+};
+$("generateEvent").onclick = async () => {
+  $("generateEvent").disabled = true;
+  $("eventOutput").hidden = $("copyEvent").hidden = true;
+  $("eventFeedback").textContent = t("Direktverbindung wird vorbereitet …");
+  try {
+    const code = await request("/invite-event", {});
+    $("eventShare").value = code;
+    $("eventFeedback").textContent =
+      t("Beitreten bis") +
+      " " +
+      new Date(Number(code.split(".")[2]) * 1000).toLocaleTimeString();
+    $("eventOutput").hidden = $("copyEvent").hidden = false;
+  } catch (e) {
+    $("eventFeedback").textContent = e.message;
+  } finally {
+    $("generateEvent").disabled = false;
+  }
+};
+$("copyEvent").onclick = async () => {
+  $("eventShare").select();
+  try {
+    await navigator.clipboard.writeText($("eventShare").value);
+    note(t("Kopiert"));
+  } catch {
+    document.execCommand("copy");
+  }
+};
+$("joinForm").onsubmit = async (e) => {
   e.preventDefault();
-  safe(() =>
-    request("/join", { Host: $("address").value, Name: $("name").value }),
-  );
+  const online = withCode && !local.Host;
+  $("joinNow").disabled = true;
+  $("joinNow").textContent = online
+    ? t("Direktverbindung wird vorbereitet …")
+    : t("Verbinden …");
+  try {
+    await safe(() =>
+      request("/join", {
+        Host: online ? $("eventCode").value : $("address").value,
+        Name: $("name").value,
+      }),
+    );
+  } finally {
+    $("joinNow").disabled = false;
+    $("joinNow").textContent = t("Beitreten →");
+  }
 };
 
 let searching = false,
@@ -724,7 +847,7 @@ async function scan(explicit = false) {
     $("discoveryCheck").textContent = events.length
       ? t("Controller gefunden.")
       : t("Kein Controller gefunden. LAN-Adresse beim Beitreten eingeben.");
-    if (local.View) return;
+    if (local.View || withCode) return;
     $("address").placeholder = "z. B. 192.168.1.20";
     $("addresses").replaceChildren(
       ...events.map((e) => new Option(e.Name, e.Address)),
@@ -746,6 +869,7 @@ async function scan(explicit = false) {
       manual = false;
     }
     if (!events.length && !manual) {
+      $("events").replaceChildren();
       $("manual").hidden = false;
       $("discovered").hidden = true;
       $("address").value = "";

@@ -138,6 +138,31 @@ func (c *Client) connectLAN(l Link, platform string, games []Card) error {
 		return err
 	}
 	var reply lanReply
+	if isRemote(l.Host) {
+		if c.remotePaired == l.Host {
+			return nil
+		}
+		if err = call("POST", l.Host+"/sync/internet", l.Credential, req, &reply); err != nil {
+			return err
+		}
+		if !validID(reply.Folder) || !validDevice(reply.Controller) || reply.Bytes <= 0 {
+			return errors.New("Ungültiges LAN-Archiv")
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		share := internetShare{ID: reply.Folder, Bytes: reply.Bytes, Mode: "receiveonly"}
+		if err = c.seedLocalBlocks(p.folder(share), games); err != nil {
+			return err
+		}
+		if err = p.pair(share, reply.Controller); err != nil {
+			return err
+		}
+		c.remotePaired = l.Host
+		c.activeFolder = share.ID
+		return nil
+	}
+	c.remotePaired = ""
+
 	if err = call("POST", l.Host+"/sync/lan", l.Credential, req, &reply); err != nil {
 		return err
 	}
@@ -170,8 +195,8 @@ func (c *Client) seedLocalBlocks(dir string, games []Card) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	buf := downloadBuffers.Get().(*[]byte)
-	defer downloadBuffers.Put(buf)
+	seen := map[string]bool{}
+	var ids []string
 	for _, game := range games {
 		parts := layers(game.Packages["local"])
 		if game.Mods != nil {
@@ -182,15 +207,22 @@ func (c *Client) seedLocalBlocks(dir string, games []Card) error {
 				if !validID(id) {
 					return errors.New("Ungültige Block-ID")
 				}
-				dst := filepath.Join(dir, id)
-				if _, err := os.Lstat(dst); err == nil {
-					continue
-				}
-				if _, err := copyVerifiedBlock(filepath.Join(c.blocksDir(), id), dst, id, *buf); err != nil {
-					return err
+				if !seen[id] {
+					seen[id] = true
+					ids = append(ids, id)
 				}
 			}
 		}
 	}
-	return nil
+	cache := c.blocksDir()
+	return forBlocks(ids, func(id string) error {
+		dst := filepath.Join(dir, id)
+		if _, err := os.Lstat(dst); err == nil {
+			return nil
+		}
+		buf := downloadBuffers.Get().(*[]byte)
+		defer downloadBuffers.Put(buf)
+		_, err := copyVerifiedBlock(filepath.Join(cache, id), dst, id, *buf)
+		return err
+	})
 }

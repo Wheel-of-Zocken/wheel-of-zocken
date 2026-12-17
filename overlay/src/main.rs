@@ -31,7 +31,6 @@ struct Request {
     address: String,
     endpoints: Vec<String>,
     host: bool,
-    internet: bool,
     broadcast: bool,
     latency: bool,
     mtu: u16,
@@ -100,7 +99,17 @@ fn config(r: &Request) -> Result<TomlConfigLoader> {
     f.default_protocol = "udp".into();
     f.enable_ipv6 = false;
     f.private_mode = true;
-    f.disable_upnp = !(r.host && r.internet);
+    f.disable_upnp = true;
+    // Let the OS route the private handoff to the user-space UDP socket.
+    if r.endpoints
+        .iter()
+        .any(|e| e.starts_with("udp://127.0.0.1:"))
+    {
+        f.bind_device = false;
+    }
+    f.p2p_only = true;
+    f.disable_relay_data = true;
+    f.need_p2p = true;
     f.relay_network_whitelist = String::new();
     f.mtu = r.mtu.into();
     f.latency_first = r.latency;
@@ -157,9 +166,13 @@ impl Session {
                     anyhow::bail!("{e}")
                 }
                 let mut device = info.dev_name;
+                let listening = info.my_node_info.as_ref().map(|node| {
+                    node.listeners
+                        .iter()
+                        .any(|listener| listener.url.starts_with("udp://"))
+                });
                 // The configured adapter name can be empty on macOS, where the OS
                 // selects an available utun number. Use the actual ready event.
-                let mut mapped = None;
                 let mut relay = None;
                 // EasyTier stores the newest event first and trims older entries.
                 for entry in info.events.into_iter().rev() {
@@ -169,11 +182,6 @@ impl Session {
                     let event = &item["event"];
                     if let Some(name) = event["TunDeviceReady"].as_str() {
                         device = name.into()
-                    }
-                    if let Some(endpoint) =
-                        event["ListenerPortMappingEstablished"]["mapped_listener"].as_str()
-                    {
-                        mapped = endpoint.strip_prefix("udp://").map(str::to_owned)
                     }
                     let result = &event["UdpBroadcastRelayStartResult"];
                     if let Some(error) = result["error"].as_str() {
@@ -204,17 +212,36 @@ impl Session {
                 let mut peers = Vec::new();
                 for route in info.routes {
                     let Some(ip) = route.ipv4_addr else { continue };
-                    let direct = info
-                        .peers
-                        .iter()
-                        .find(|p| p.peer_id == route.peer_id)
-                        .and_then(|p| p.conns.iter().find(|c| !c.is_closed));
+                    let peer = info.peers.iter().find(|p| p.peer_id == route.peer_id);
+                    // EasyTier may maintain both TCP and UDP to one peer. Report
+                    // latency on its selected connection and traffic on both.
+                    let default_id = peer
+                        .and_then(|p| p.default_conn_id)
+                        .map(|id| id.to_string());
+                    let live = peer
+                        .into_iter()
+                        .flat_map(|p| &p.conns)
+                        .filter(|c| !c.is_closed);
+                    let direct = live
+                        .clone()
+                        .find(|c| Some(c.conn_id.as_str()) == default_id.as_deref())
+                        .or_else(|| live.clone().next());
                     let stats = direct.and_then(|c| c.stats.as_ref());
-                    peers.push(json!({"ip":ip.to_string().split('/').next(),"direct":direct.is_some(),"ms":stats.map(|s|s.latency_us as f64/1000.0),
-                "loss":direct.map(|c|100.0*c.loss_rate),"rx":stats.map(|s|s.rx_bytes),"tx":stats.map(|s|s.tx_bytes)}));
+                    let totals = live
+                        .filter_map(|c| c.stats.as_ref())
+                        .map(|s| (s.rx_bytes, s.tx_bytes))
+                        .reduce(|(rx, tx), (r, t)| (rx + r, tx + t));
+                    peers.push(json!({
+                        "ip": ip.to_string().split('/').next(),
+                        "direct": direct.is_some(),
+                        "protocol": direct.and_then(|c| c.tunnel.as_ref()).map(|t| &t.tunnel_type),
+                        "ms": stats.map(|s|s.latency_us as f64/1000.0),
+                        "loss": direct.map(|c|100.0*c.loss_rate),
+                        "rx": totals.map(|t|t.0), "tx": totals.map(|t|t.1)
+                    }));
                 }
                 Ok(
-                    json!({"device":device,"mapped":mapped,"running":info.running,"routing":routing,"peers":peers}),
+                    json!({"device":device,"udpListening":listening,"running":info.running,"routing":routing,"peers":peers}),
                 )
             }
             "invite" | "revoke" => {
@@ -271,6 +298,20 @@ fn main() -> Result<()> {
     socket.set_write_timeout(Some(Duration::from_secs(5)))?;
     writeln!(socket, "{nonce}")?;
     let mut reader = BufReader::new(socket.try_clone()?);
+    // A socket deadline cannot interrupt a stuck EasyTier RPC or shutdown.
+    // Keep an independent supervisor outside both Tokio runtimes. Normal
+    // loss of the client still takes the graceful shutdown path below.
+    let (heartbeat, monitor) = std::sync::mpsc::channel::<u64>();
+    std::thread::spawn(move || {
+        let mut seconds = 30;
+        loop {
+            match monitor.recv_timeout(Duration::from_secs(seconds)) {
+                Ok(next) => seconds = next,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => std::process::exit(1),
+            }
+        }
+    });
     let mut state = Session {
         manager: NetworkInstanceManager::new(),
         runtime: tokio::runtime::Builder::new_multi_thread()
@@ -284,10 +325,12 @@ fn main() -> Result<()> {
         relay: None,
     };
     loop {
+        heartbeat.send(55)?;
         let mut line = String::new();
         if reader.by_ref().take(16384).read_line(&mut line).is_err() || !line.ends_with('\n') {
             break;
         }
+        heartbeat.send(15)?;
         let result = serde_json::from_str(&line)
             .map_err(anyhow::Error::from)
             .and_then(|r| state.handle(r));
@@ -296,5 +339,6 @@ fn main() -> Result<()> {
             break;
         }
     }
+    heartbeat.send(15)?;
     state.stop()
 }

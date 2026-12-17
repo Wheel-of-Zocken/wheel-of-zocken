@@ -66,6 +66,15 @@ func (c *Client) launch(alias string) error {
 				return errors.New("Controller-Adresse fehlt")
 			}
 			host := u.Hostname()
+			if isRemote(l.Host) {
+				c.internet.mu.Lock()
+				prefix := c.internet.overlay
+				c.internet.mu.Unlock()
+				if !prefix.IsValid() {
+					return errors.New("Zum Mitspielen das virtuelle LAN verbinden.")
+				}
+				host = prefix.Addr().Next().String()
+			}
 			// Prefer the adapter address for a locally hosted server.
 			if net.ParseIP(host).IsLoopback() || strings.EqualFold(host, "localhost") {
 				host = lanAddress()

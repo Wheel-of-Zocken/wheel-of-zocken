@@ -10,7 +10,7 @@ buildGo126Module (finalAttrs: {
       (lib.fileset.fileFilter (file: file.hasExt "go") ../.)
     ];
   };
-  vendorHash = "sha256-mcCjOisby+v8VlVoSMZW3VTpQ1AejwVKyZRr6LrEUjM=";
+  vendorHash = "sha256-H4RyCC0oFwwiBmnPQH8wKODBqNZWFefGZ4Ili8HhdG4=";
   subPackages = [ "." ];
   tags = [ "noassets" ];
   env.CGO_ENABLED = 1;
@@ -29,8 +29,13 @@ buildGo126Module (finalAttrs: {
   '';
   postInstall = ''
     mv "$out/bin/Zockrad" "$out/bin/zockrad"
-    ln -s ${helper}/bin/zockrad-lan "$out/bin/zockrad-lan"
     install -Dm644 ui/mark.svg "$out/share/icons/hicolor/scalable/apps/zockrad.svg"
+  '';
+  # The Go client pins this exact file by SHA-256. A separately substituted
+  # Rust build can have different bytes at the same input-addressed store
+  # path. Bundle the file after stripping so it travels intact with the pin.
+  postFixup = ''
+    install -m755 ${helper}/bin/zockrad-lan "$out/bin/zockrad-lan"
   '';
   doInstallCheck = true;
   installCheckPhase = ''

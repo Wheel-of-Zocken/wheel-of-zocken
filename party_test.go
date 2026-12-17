@@ -145,6 +145,9 @@ func TestPauseAndResumeEventDownload(t *testing.T) {
 	if len(cfg.Folders) != 1 || !cfg.Folders[0].Paused {
 		t.Fatal("folder still receiving")
 	}
+	if cfg.Folders[0].PullerDelayS != 0 || cfg.Folders[0].Copiers != 4 {
+		t.Fatal("unexpected snapshot transfer settings")
+	}
 	for _, s := range c.status {
 		if s.Have != 0 {
 			t.Fatal("pause ignored")

@@ -182,6 +182,8 @@ func serviceMain(args []string) error {
 		if len(args) == 2 {
 			return installLAN(args[1])
 		}
+	case "-lan-restart":
+		return restartLANService()
 	case "-lan-remove":
 		if err := unregisterLANService(); err != nil {
 			return err
@@ -214,10 +216,12 @@ func (s *installedLAN) upgrade(in serviceRequest, reader io.Reader) error {
 	if s.Digest != next.Digest && validID(s.Digest) {
 		os.RemoveAll(serviceFile(s.Digest))
 	}
-	*s = next
+	// Owner is immutable. New requests authenticate before taking the
+	// adapter lock so a running helper cannot suppress health checks.
+	s.Version, s.Digest, s.Driver = next.Version, next.Digest, next.Driver
 	return nil
 }
-func (s *installedLAN) handle(ctx context.Context, c net.Conn) error {
+func (s *installedLAN) handle(ctx context.Context, c net.Conn, adapter *sync.Mutex) error {
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	challenge := token()
 	if _, err := fmt.Fprintln(c, challenge); err != nil {
@@ -235,6 +239,20 @@ func (s *installedLAN) handle(ctx context.Context, c net.Conn) error {
 	key, err := hex.DecodeString(s.Owner)
 	if err != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, signMessage(challenge, in), in.Signature) {
 		return errors.New("Unbekanntes Profil")
+	}
+	if !adapter.TryLock() {
+		_, err = fmt.Fprintln(c, "busy")
+		return err
+	}
+	defer adapter.Unlock()
+	// Reserved, owner-signed operation with no port or executable arguments.
+	if in.probe() {
+		reply := "ready"
+		if in.Digest != s.Digest || !validID(s.Digest) {
+			reply = "mismatch"
+		}
+		_, err = fmt.Fprintln(c, reply)
+		return err
 	}
 	if in.Size != 0 {
 		if managedBroker() {
@@ -311,25 +329,38 @@ func serveLAN(ctx context.Context) error {
 		}
 		wg.Go(func() {
 			defer func() { c.Close(); <-slots }()
-			if !mu.TryLock() {
-				return
-			}
-			defer mu.Unlock()
-			_ = s.handle(ctx, c)
+			_ = s.handle(ctx, c, &mu)
 		})
 	}
 }
+func (r serviceRequest) probe() bool {
+	return r.Port == 0 && r.Size == 0 && r.Driver == 0 && r.Nonce == "health"
+}
+
+var errBrokerBusy = errors.New("LAN-Dienst belegt")
+
+func probeService() error {
+	return useLANService(serviceRequest{Nonce: "health", Digest: helperHash}, nil, nil)
+}
+
 func useLANService(in serviceRequest, helper, dll []byte) error {
 	seed, err := os.ReadFile(serviceKey())
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return errors.New("Kein Dienstprofil")
 	}
-	c, err := net.DialTimeout("tcp4", brokerAddress, 2*time.Second)
+	c, err := net.DialTimeout("tcp4", brokerAddress, time.Second)
 	if err != nil {
-		return err
+		return errors.New("LAN-Dienst nicht erreichbar")
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(15 * time.Second))
+	timeout := 15 * time.Second
+	if in.probe() {
+		timeout = 1500 * time.Millisecond
+	}
+	c.SetDeadline(time.Now().Add(timeout))
+	return serviceExchange(c, seed, in, helper, dll)
+}
+func serviceExchange(c net.Conn, seed []byte, in serviceRequest, helper, dll []byte) error {
 	reader := bufio.NewReader(c)
 	line, err := reader.ReadSlice('\n')
 	if err != nil || len(line) != 49 {
@@ -346,6 +377,18 @@ func useLANService(in serviceRequest, helper, dll []byte) error {
 		}
 	}
 	line, err = reader.ReadSlice('\n')
+	if err == nil && string(line) == "busy\n" {
+		return errBrokerBusy
+	}
+	if in.probe() {
+		switch string(line) {
+		case "ready\n":
+			return nil
+		case "mismatch\n":
+			return errors.New("LAN-Dienst und Netzwerkhelfer passen nicht zusammen")
+		}
+		return errors.New("LAN-Dienst nicht bestätigt. Dienst entfernen und neu einrichten.")
+	}
 	if err != nil || string(line) != "ok\n" {
 		return errors.New("Dienst belegt oder Version abweichend")
 	}

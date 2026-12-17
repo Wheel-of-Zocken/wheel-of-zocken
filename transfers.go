@@ -20,18 +20,18 @@ type limits struct {
 	Priority     string
 }
 type transferMeter struct {
-	samples           atomic.Pointer[[][2]int64]
-	disk, rate, saved atomic.Int64
-	peers             atomic.Pointer[map[string]int64]
-	writing           atomic.Int64
-	extraction        atomic.Pointer[launchTrace]
+	samples                   atomic.Pointer[[][2]int64]
+	disk, rate, upload, saved atomic.Int64
+	peers                     atomic.Pointer[map[string]int64]
+	writing                   atomic.Int64
+	extraction                atomic.Pointer[launchTrace]
 }
 
 func (c *Client) measure(ctx context.Context) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	start := time.Now()
-	var previous, disk int64
+	var previous, previousSent, disk int64
 	for {
 		select {
 		case <-ctx.Done():
@@ -40,8 +40,14 @@ func (c *Client) measure(ctx context.Context) {
 		}
 		metrics, _ := prometheus.DefaultGatherer.Gather()
 		peers := map[string]int64{}
-		var total int64
+		var total, sent int64
 		for _, m := range metrics {
+			if m.GetName() == "syncthing_protocol_sent_bytes_total" {
+				for _, point := range m.Metric {
+					sent += int64(point.GetCounter().GetValue())
+				}
+				continue
+			}
 			if m.GetName() != "syncthing_protocol_recv_bytes_total" {
 				continue
 			}
@@ -59,6 +65,8 @@ func (c *Client) measure(ctx context.Context) {
 		written := c.meter.disk.Load()
 		c.meter.writing.Store(int64(float64(written-disk) / elapsed))
 		c.meter.rate.Store(max(0, int64(float64(total-previous)/elapsed)))
+		c.meter.upload.Store(max(0, int64(float64(sent-previousSent)/elapsed)))
+		previousSent = sent
 		var history [][2]int64
 		if prev := c.meter.samples.Load(); prev != nil {
 			history = append(history, (*prev)[max(0, len(*prev)-79):]...)
@@ -113,7 +121,7 @@ func (a *App) partyLocal(m *http.ServeMux) {
 		}
 		c.mu.RLock()
 		defer c.mu.RUnlock()
-		respond(w, map[string]any{"Samples": c.meter.samples.Load(), "Preload": preload, "Extraction": c.meter.extraction.Load().snapshot(), "Settings": p.settings.Limits, "Match": p.matching, "Status": c.status, "Network": c.meter.rate.Load(), "Disk": c.meter.writing.Load(), "Saved": c.meter.saved.Load(), "Peers": c.meter.peers.Load(), "Platform": runtime.GOOS}, nil)
+		respond(w, map[string]any{"Samples": c.meter.samples.Load(), "Preload": preload, "Extraction": c.meter.extraction.Load().snapshot(), "Settings": p.settings.Limits, "Match": p.matching, "Status": c.status, "Network": c.meter.rate.Load(), "Upload": c.meter.upload.Load(), "Disk": c.meter.writing.Load(), "Saved": c.meter.saved.Load(), "Peers": c.meter.peers.Load(), "Platform": runtime.GOOS}, nil)
 	})
 	m.HandleFunc("POST /backup", a.backup)
 	m.HandleFunc("POST /studio", a.studio)

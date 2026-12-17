@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -19,7 +20,7 @@ func TestLANBrokerRejectsUntrustedRequests(t *testing.T) {
 		c, d := net.Pipe()
 		defer c.Close()
 		done := make(chan error, 1)
-		go func() { defer d.Close(); done <- s.handle(context.Background(), d) }()
+		go func() { defer d.Close(); done <- s.handle(context.Background(), d, new(sync.Mutex)) }()
 		nonce, err := bufio.NewReader(c).ReadString('\n')
 		must(t, err)
 		req := sign(strings.TrimSpace(nonce))
@@ -54,4 +55,26 @@ func TestLANBrokerRejectsUntrustedRequests(t *testing.T) {
 	}) == "Unbekanntes Profil" {
 		t.Fatal("did not reach release signature check")
 	}
+}
+
+func TestLANBrokerHeartbeat(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(nil)
+	must(t, err)
+	s := installedLAN{Owner: hex.EncodeToString(pub), Digest: hash([]byte("binary"))}
+	var adapter sync.Mutex
+	check := func(digest string) error {
+		c, d := net.Pipe()
+		defer c.Close()
+		go func() { defer d.Close(); _ = s.handle(context.Background(), d, &adapter) }()
+		return serviceExchange(c, key.Seed(), serviceRequest{Nonce: "health", Digest: digest}, nil, nil)
+	}
+	must(t, check(s.Digest))
+	if check(hash(nil)) == nil {
+		t.Fatal("mismatched helper reported healthy")
+	}
+	adapter.Lock()
+	if check(s.Digest) != errBrokerBusy {
+		t.Fatal("busy broker should still respond")
+	}
+	adapter.Unlock()
 }

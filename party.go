@@ -26,7 +26,7 @@ type readiness struct {
 	Version, Platform                   string
 	Fit                                 map[string]string
 	Games                               map[string]Status
-	Virtual                             bool
+	Virtual, Remote                     bool
 }
 
 func (h *Host) ready(alias string) bool {
@@ -64,6 +64,7 @@ func (h *Host) partyRoutes(m *http.ServeMux) {
 		if h.reports == nil {
 			h.reports = map[string]readiness{}
 		}
+		in.Remote = r.ProtoMajor == 3
 		in.At = now()
 		h.reports[id] = in
 		respond(w, h.E.Phase, nil)
@@ -81,6 +82,11 @@ func (h *Host) partyRoutes(m *http.ServeMux) {
 		http.Error(w, "", 403)
 	})
 }
+func (l Link) matches(host string) bool {
+	nonce := token()
+	var sig string
+	return call("GET", host+"/resume?id="+l.ID+"&nonce="+nonce, "", nil, &sig) == nil && sig == proof(l.Credential, nonce)
+}
 func (c *Client) relocate(l Link) {
 	for _, d := range discover() {
 		if d.ID != l.Event {
@@ -90,9 +96,7 @@ func (c *Client) relocate(l Link) {
 		if err != nil || host == l.Host {
 			continue
 		}
-		nonce := token()
-		var sig string
-		if call("GET", host+"/resume?id="+l.ID+"&nonce="+nonce, "", nil, &sig) != nil || sig != proof(l.Credential, nonce) {
+		if !l.matches(host) {
 			continue
 		}
 		c.mu.Lock()
@@ -100,6 +104,7 @@ func (c *Client) relocate(l Link) {
 			l.Host = host
 			if saveJSON(filepath.Join(c.cache, "identity.json"), l) == nil {
 				c.link = l
+				internetEvents.disconnect()
 			}
 		}
 		c.mu.Unlock()

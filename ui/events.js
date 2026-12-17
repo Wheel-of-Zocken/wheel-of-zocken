@@ -55,7 +55,7 @@ if (!stage) {
         if (entry.Current && live) button("LAN-Event stoppen", "stop");
         if (!live) {
           if (!entry.Current) button("Vorbereiten", "open", !entry.Games);
-          if (entry.Games) button("LAN-Event starten", "start", true);
+          if (entry.Games) button("Event starten", "start", true);
         }
         if (entry.Current) button("Event-Auswahl", "catalog", !entry.Games);
         if (entry.Current && !live) button("Schließen", "close");
