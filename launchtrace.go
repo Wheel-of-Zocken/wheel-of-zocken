@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -20,6 +21,7 @@ type launchProgress struct {
 	Seconds     int
 }
 type launchTrace struct {
+	bytes     *atomic.Int64
 	mu        sync.Mutex
 	start     time.Time
 	progress  launchProgress
@@ -133,6 +135,9 @@ func (p *unpackProgress) advance(n int64, file string) error {
 	p.done += n
 	if t := p.trace; t != nil {
 		t.mu.Lock()
+		if t.bytes != nil {
+			t.bytes.Add(n)
+		}
 		t.progress.Done, t.progress.Total = p.done, p.total
 		if file != "" {
 			t.progress.File = file

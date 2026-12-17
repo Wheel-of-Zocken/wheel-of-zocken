@@ -452,44 +452,6 @@ if (!stage) {
       "storage",
     );
   }
-  function downloads() {
-    const items = (local.View?.Games || []).filter(
-      (g) => local.Status?.[g.Alias],
-    );
-    show(
-      "Downloads",
-      items
-        .map((g) => {
-          const s = local.Status[g.Alias];
-          return (
-            '<div class="libBlock"><h3>' +
-            esc(g.Name || g.Alias) +
-            '</h3><progress value="' +
-            s.Have +
-            '" max="' +
-            (s.Total || 1) +
-            '"></progress><p>' +
-            formatBytes(s.Have) +
-            " / " +
-            formatBytes(s.Total) +
-            " · " +
-            esc(
-              s.Error ||
-                (s.Ready
-                  ? "Spielbereit"
-                  : s.Have < s.Total
-                    ? "Wird geladen"
-                    : g.Name
-                      ? "Wird entpackt"
-                      : "Versiegelt"),
-            ) +
-            "</p></div>"
-          );
-        })
-        .join("") || "<p>Keine laufenden LAN-Downloads.</p>",
-      "downloads",
-    );
-  }
   function eventShelf(state) {
     catalog = state;
     const games = state.Items || [];
@@ -567,6 +529,7 @@ if (!stage) {
         '"></label>';
       const launch =
         '<details class="libBlock"><summary>Startoptionen &amp; LAN-Server</summary><p>Eine Zeile pro Argument. Leerzeichen bleiben erhalten. Nur Dateien aus vertrauenswürdigen Spielordnern starten.</p>' +
+        '<label>Umgebung · eine Variable pro Zeile<textarea name="Environment" placeholder="NAME=WERT"></textarea></label>' +
         '<label>Startargumente<textarea name="Args" placeholder="--fullscreen"></textarea></label>' +
         field(
           "ServerEntry",
@@ -597,12 +560,14 @@ if (!stage) {
         {
           game:
             '<div class="recipeGrid">' +
+            '<label>Steam-App-ID (optional)<input id="steamID" inputmode="numeric"></label><button type="button" id="shopLookup">Cover und Mindestanforderungen abrufen</button><input type="hidden" name="SourceURL">' +
             field("Name", "Spielname") +
             field(
               "Alias",
               "Alias · Kleinbuchstaben, Zahlen, Bindestrich",
               "silver-fox",
             ) +
+            '<div id="dropZone">Spielordner hier ablegen oder Pfad eintragen. Beim Ablegen entsteht eine temporäre Kopie.</div><button id="scanEntry" type="button">Startdateien suchen</button><datalist id="candidates"></datalist>' +
             field("Directory", "Spielordner · vollständiger Pfad") +
             field(
               "Entry",
@@ -610,7 +575,35 @@ if (!stage) {
               "bin/game.exe",
             ) +
             '<label>Plattform<select name="Platform"><option value="windows">Windows</option><option value="proton">Windows + Linux mit Proton</option><option value="proton-wine">Windows + Linux mit Proton + macOS mit Wine</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></label>' +
+            "<details><summary>Weitere native Pakete</summary><p>Optional separate Plattformordner angeben. Bereits gewählte Plattformen werden ersetzt. Gemeinsame Dateien dürfen nicht doppelt enthalten sein.</p>" +
+            field("Common", "Gemeinsame Dateien", "optional", false) +
+            ["windows", "linux", "darwin"]
+              .map(
+                (k) =>
+                  field(k + "Dir", k + " · Ordner", "optional", false) +
+                  field(k + "Exe", k + " · Startdatei", "relativ", false),
+              )
+              .join("") +
+            "</details>" +
             field("Requirements", "Hardwareanforderungen", "CPU, GPU, RAM") +
+            "<details><summary>Automatischer Hardwarecheck</summary><p>Für alle gewählten Plattformen. Angaben aus dem Shop bitte prüfen.</p>" +
+            ["RAMMiB", "CPUMHz", "VRAMMiB"]
+              .map(
+                (key) =>
+                  "<label>" +
+                  {
+                    RAMMiB: "RAM · MiB",
+                    CPUMHz: "CPU · MHz",
+                    VRAMMiB: "Grafikspeicher · MiB",
+                  }[key] +
+                  '<input name="' +
+                  key +
+                  '" min="0" type="number"></label>',
+              )
+              .join("") +
+            field("CPUModels", "CPU-Modelle", "mit Komma trennen", false) +
+            field("GPUModels", "GPU-Modelle", "mit Komma trennen", false) +
+            '<label><input type="checkbox" name="Vulkan"> Vulkan erforderlich</label></details>' +
             field("Cover", "Cover · Bildpfad, Querformat") +
             field(
               "Poster",
@@ -622,7 +615,7 @@ if (!stage) {
             num("Teams", "Teams", 2, 32) +
             num("MinPerTeam", "Mindestens je Team", 1, 256) +
             num("MaxPerTeam", "Höchstens je Team", 8, 256) +
-            "</div><p>Der gesamte Spielordner wird gepackt. Verwende einen eigenen Ordner ohne persönliche Dateien. Für mehrere native Pakete und detaillierte Hardwarechecks nutze den JSON-Import.</p>",
+            "</div><p>Der gesamte Spielordner wird gepackt. Verwende einen eigenen Ordner ohne persönliche Dateien. Für eine Generalprobe danach „Frisch entpackt testen“ wählen.</p>",
           variant:
             '<p>Gemeinsame Spieldateien und Laufzeit werden wiederverwendet. Gib eigene Regeln und Startoptionen für den Modus an.</p><label>Grundspiel<select name="Base" required><option value="">Spiel auswählen</option>' +
             (local.Desk?.Catalog || [])
@@ -642,6 +635,7 @@ if (!stage) {
           file: field("Path", "Vollständiger Pfad zur Sammlungs-JSON"),
         }[$("gameSource").value] +
         ($("gameSource").value === "file" ? "" : launch);
+      if ($("scanEntry")) window.setupStudio(status);
     }
     fields();
     $("gameSource").onchange = fields;
@@ -672,6 +666,7 @@ if (!stage) {
             "MaxPerTeam",
             "MinPerTeam",
             "Requirements",
+            "SourceURL",
           ].map((k) => [k, data[k]]),
         );
         for (const key of ["Teams", "MinPerTeam", "MaxPerTeam"])
@@ -686,11 +681,54 @@ if (!stage) {
           if (Platform === "proton-wine")
             recipe.Platforms.darwin = { Entry: file, Runner: "mac-wine" };
         } else recipe.Platforms = { [Platform]: { Directory, Entry: file } };
+        if (data.Common) {
+          if (recipe.Common) {
+            status.textContent =
+              "Für Proton ist der Spielordner bereits die gemeinsame Basis.";
+            return;
+          }
+          recipe.Common = data.Common;
+        }
+        for (const platform of ["windows", "linux", "darwin"]) {
+          const dir = data[platform + "Dir"],
+            entry = data[platform + "Exe"];
+          if (dir || entry) {
+            if (!dir || !entry) {
+              status.textContent =
+                "Ordner und Startdatei für " + platform + " ergänzen.";
+              return;
+            }
+            recipe.Platforms[platform] = {
+              Directory: dir,
+              Entry: entry.replaceAll("\\", "/"),
+            };
+          }
+        }
+        const m = {
+          RAMMiB: +data.RAMMiB,
+          CPUMHz: +data.CPUMHz,
+          VRAMMiB: +data.VRAMMiB,
+          Vulkan: !!data.Vulkan,
+        };
+        for (const key of ["CPUModels", "GPUModels"])
+          if (data[key])
+            m[key] = data[key]
+              .split(",")
+              .map((x) => x.trim())
+              .filter(Boolean);
+        if (Object.values(m).some(Boolean))
+          recipe.Minimum = Object.fromEntries(
+            Object.keys(recipe.Platforms).map((p) => [p, m]),
+          );
         body.Game = recipe;
       }
       if (body.Game) {
         const lines = (key) => data[key].split(/\r?\n/).filter((s) => s.length);
-        const profile = { Args: lines("Args"), JoinArgs: lines("JoinArgs") };
+        const profile = {
+          Environment: lines("Environment"),
+          Args: lines("Args"),
+          JoinArgs: lines("JoinArgs"),
+        };
         if (data.ServerEntry) {
           profile.Server = {
             Entry: data.ServerEntry.replaceAll("\\", "/"),
@@ -792,11 +830,6 @@ if (!stage) {
     if (screen === "home") {
       if (info && lastEvent !== eventState()) return perform(() => load());
       updateTransfers();
-    }
-    if (screen === "downloads") {
-      const top = content.parentElement.scrollTop;
-      downloads();
-      content.parentElement.scrollTop = top;
     }
     if (screen === "checks" && lastEvent !== eventState()) {
       const snapshot = eventState();
@@ -936,7 +969,7 @@ if (!stage) {
         info = await api("storage");
         return storage();
       }
-      if (op === "downloads") return downloads();
+      if (op === "downloads") return $("downloadsBtn").click();
       if (op === "catalog") return eventShelf(await request("/catalog", {}));
       if (op === "toggle") {
         const response = await request("/catalog", {

@@ -22,7 +22,8 @@ import (
 const chunkSize = 2 << 20
 
 type Package struct {
-	Profile *LaunchProfile `json:",omitempty"`
+	Unpacked int64          `json:",omitempty"`
+	Profile  *LaunchProfile `json:",omitempty"`
 	// Mode separates local launch settings, saves and statistics for variants
 	// that reference exactly the same encrypted archives.
 	Mode          string   `json:",omitempty"`
@@ -144,6 +145,7 @@ func pack(src fs.FS, entry, storage string) (Package, error) {
 		if e != nil {
 			return e
 		}
+		p.Unpacked += info.Size()
 		h.Name = path
 		h.Method = zstd.ZipMethodWinZip
 		w, e := z.CreateHeader(h)

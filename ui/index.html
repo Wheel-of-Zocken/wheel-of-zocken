@@ -12,6 +12,7 @@
     <script defer src="/ui/preshare.js"></script>
     <script defer src="/ui/library.js"></script>
     <script defer src="/ui/overlay.js"></script>
+    <script defer src="/ui/party.js"></script>
     <script defer src="/ui/updates.js"></script>
   </head>
   <body class="welcome">
@@ -29,10 +30,43 @@
         <button id="eventBtn" aria-pressed="true">Event</button>
         <button id="libraryBtn" aria-pressed="false">Bibliothek</button>
       </div>
-      <button id="lanBtn" hidden>Virtuelles LAN</button>
+      <button id="downloadsBtn" hidden>Downloads</button
+      ><button id="lanBtn" hidden>Virtuelles LAN</button>
       <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
     </header>
+    <dialog id="downloads">
+      <form method="dialog"><button>Schließen</button></form>
+      <h2>Downloads</h2>
+      <p id="rates"></p>
+      <canvas id="speeds" width="680" height="90"></canvas>
+      <div id="queue"></div>
+      <div id="peers"></div>
+      <form id="limits">
+        <div class="recipeGrid">
+          <label
+            >Empfang · KiB/s<input
+              type="number"
+              min="0"
+              max="1000000"
+              id="down" /></label
+          ><label
+            >Versand · KiB/s<input type="number" min="0" max="1000000" id="up"
+          /></label>
+        </div>
+        <p>0 = unbegrenzt</p>
+        <label
+          ><input id="throttle" type="checkbox" /> Im Match auf 256 / 128 KiB/s
+          begrenzen</label
+        >
+        <div class="actions">
+          <button>Speichern</button
+          ><button type="button" id="pauseDownloads"></button>
+        </div>
+      </form>
+      <p id="dlMsg"></p>
+    </dialog>
+    <aside hidden id="breakScreen"></aside>
     <dialog id="updates">
       <form method="dialog"><button aria-label="Schließen">×</button></form>
       <h2>Zockrad</h2>
@@ -130,9 +164,72 @@
           </div>
         </div>
       </section>
+      <article id="recap" hidden></article>
       <section id="desk" hidden>
         <div class="sectionLabel">CONTROLLER / PRIVAT</div>
         <h1>Regie<span>.</span></h1>
+        <article class="partyCard">
+          <h2>Startklar?</h2>
+          <div id="roster"></div>
+          <label
+            ><input id="strict" type="checkbox" /> Nur Spiele auslosen, die bei
+            allen aktiven Spielern vollständig geladen und kompatibel
+            sind</label
+          >
+        </article>
+        <details class="partyCard">
+          <summary>Show, Pausen &amp; Wiederherstellung</summary>
+          <div class="recipeGrid">
+            <label
+              >Glücksrad<select id="theme">
+                <option value="">Disco</option>
+                <option value="ice">Polarlicht</option>
+                <option value="sunset">Sonnenuntergang</option>
+              </select></label
+            >
+            <label
+              >Pausentext<input id="breakTitle" placeholder="Pizza!"
+            /></label>
+            <label
+              >Start in Minuten<input
+                id="delayMin"
+                type="number"
+                value="0"
+                min="0"
+                max="720"
+            /></label>
+            <label
+              >Dauer in Minuten<input
+                id="breakMin"
+                type="number"
+                value="0"
+                min="0"
+                max="720"
+            /></label>
+          </div>
+          <label
+            ><input type="checkbox" id="sounds" /> Klänge bei Auslosung und
+            Siegerehrung</label
+          >
+          <div class="actions">
+            <button id="applyShow">Show übernehmen</button
+            ><button id="endBreak">Pause beenden</button
+            ><button id="undoDecision">Letzte Entscheidung zurücknehmen</button>
+          </div>
+          <p>
+            Private Sicherung mit Zugangsdaten und Spielschlüsseln. Nur über
+            einen geschützten Ordner weitergeben. Vor der Übernahme die alte
+            Regie beenden.
+          </p>
+          <label
+            >Ordner<input id="backupPath" placeholder="Absoluter Pfad"
+          /></label>
+          <div class="actions">
+            <button id="saveEvent">Event sichern</button
+            ><button id="loadEvent">In leere Lobby übernehmen</button>
+          </div>
+          <p id="backupNote"></p>
+        </details>
         <div class="below">
           <article>
             <h2>Event-Auswahl</h2>
@@ -284,6 +381,11 @@
       </div>
       <h2 id="lanTitle">Virtuelles LAN</h2>
       <p id="lanNote" role="status"></p>
+      <div class="actions">
+        <button id="lanTest">LAN-Suche testen</button
+        ><button id="lanService">Dienst einrichten</button>
+      </div>
+      <p id="lanDiagnosis"></p>
       <div id="lanSetup">
         <p>
           Für Mitspieler außerhalb der Party. Spiele vorab über Syncthing laden.

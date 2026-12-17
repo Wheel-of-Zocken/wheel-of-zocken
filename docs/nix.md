@@ -31,3 +31,7 @@ Run `nix flake update zockrad` in your configuration and rebuild to upgrade. Use
 Run `nix build -L .#zockrad` to build and test both components. The Rust helper is also available as `.#zockrad-lan`. When dependency locks change, use `lib.fakeHash` for the affected vendor hash in `nix/`, rebuild and verify the resulting hash before committing it.
 
 CI tests both Linux architectures. Only pushes to the upstream main branch receive the cache-scoped `CACHIX_AUTH_TOKEN` during upload. To check a published commit, run `nix path-info --store https://zockrad.cachix.org "$(nix eval --raw .#zockrad.outPath)"` from its clean checkout.
+
+## Optional LAN service
+
+Import `inputs.zockrad.nixosModules.lan` on a host that has Zockrad in `environment.systemPackages`. Rebuild and choose **Virtuelles LAN → Dienst einrichten** to pair the desktop profile. The service stays inactive until paired. The module runs the current system package, so NixOS upgrades update the helper too.

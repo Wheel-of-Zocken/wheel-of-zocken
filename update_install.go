@@ -23,6 +23,9 @@ func updateLayout(system string) (targets, required []string) {
 		return []string{"Zockrad.app"}, []string{"Zockrad.app/Contents/MacOS/zockrad", "Zockrad.app/Contents/MacOS/zockrad-lan", "Zockrad.app/Contents/Info.plist"}
 	case "windows":
 		targets = []string{"wintun.dll", "zockrad-lan.exe", "zockrad.exe"}
+		if runtime.GOARCH == "amd64" {
+			targets = append(targets, "WinDivert64.sys")
+		}
 	default:
 		targets = []string{"zockrad-lan", "zockrad"}
 	}
@@ -188,5 +191,10 @@ func installRelease(r releaseFile, path, exe string, original os.FileInfo, host 
 	if err != nil || !os.SameFile(original, current) {
 		return errors.New("Installation hat sich geändert. Bitte neu starten.")
 	}
-	return swapRuntime(root, stage, targets, func() error { return restartClient(exe, stage, host) })
+	return swapRuntime(root, stage, targets, func() error {
+		if err := refreshLANService(r, root); err != nil {
+			return fmt.Errorf("LAN-Dienst aktualisieren: %w", err)
+		}
+		return restartClient(exe, stage, host)
+	})
 }

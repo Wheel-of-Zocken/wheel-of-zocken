@@ -134,7 +134,7 @@ func runServer(ctx context.Context, trace *launchTrace, dir string, p Package, c
 	}
 	probe.Close()
 	p.Entry = s.Entry
-	p.Profile = nil
+	p.Profile = &LaunchProfile{Environment: p.Profile.Environment}
 	args := expandArgs(s.Args, lanAddress(), s.port(), choice)
 	trace.step("Starte " + s.Entry + " · " + choice)
 	cmd, err := gameCommand(dir, filepath.Join(dir, filepath.FromSlash(s.Entry)), p, "", args...)

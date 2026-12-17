@@ -34,6 +34,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	staging   string
 	free      freeSession
 	overlay   overlay
 	desktop   context.Context
@@ -71,6 +72,8 @@ func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
 	a.updateRoutes(mux)
+	a.partyLocal(mux)
+	mux.HandleFunc("POST /drop", a.dropFile)
 	a.catalogRoutes(mux)
 	mux.HandleFunc("POST /distribution", a.nodeHandler)
 	mux.HandleFunc("POST /matchserver", a.matchHandler)
@@ -252,6 +255,12 @@ func (a *App) local() http.Handler {
 }
 func main() {
 	runtime.LockOSThread()
+	if len(os.Args) > 1 && strings.HasPrefix(os.Args[1], "-lan-") {
+		if e := serviceMain(os.Args[1:]); e != nil {
+			log.Fatal(e)
+		}
+		return
+	}
 	awaitPreviousProcess()
 	if e := run(); e != nil {
 		log.Fatal(e)
@@ -339,6 +348,10 @@ func run() error {
 	}
 	defer func() { internet.mu.Lock(); internet.stopLocked(); internet.mu.Unlock() }()
 	a := App{internet: internet, client: c, dir: *dir, storage: *storage}
+	a.staging, _ = os.MkdirTemp("", "zockrad-studio-")
+	if a.staging != "" {
+		defer os.RemoveAll(a.staging)
+	}
 	defer a.free.shutdown()
 	defer func() {
 		if a.host != nil {
@@ -361,6 +374,8 @@ func run() error {
 	syncCtx, cancelSync := context.WithCancel(context.Background())
 	var syncing sync.WaitGroup
 	syncing.Go(func() { c.syncLoop(syncCtx) })
+	syncing.Go(func() { a.reportLoop(syncCtx) })
+	syncing.Go(func() { c.measure(syncCtx) })
 	defer func() { cancelSync(); syncing.Wait() }()
 	server := http.Server{}
 	stopped := make(chan struct{})

@@ -36,7 +36,15 @@ type Player struct {
 	Points, Team int
 	Benched      bool
 }
+type Show struct {
+	Theme, Break string
+	From, Until  int64
+	Sound        bool
+}
 type Event struct {
+	Show                   Show
+	History                []resultRound
+	Strict                 bool
 	LANKeys                map[string][]byte `json:",omitempty"`
 	Prize                  int
 	MatchStart             int64
@@ -56,6 +64,7 @@ type Event struct {
 	Games                  []Game
 }
 type Host struct {
+	reports          map[string]readiness
 	match            *matchServer
 	matchError       string
 	matchTrace       *launchTrace
@@ -197,9 +206,27 @@ func (h *Host) act(a Action) error {
 	if a.Revision != nil && *a.Revision != h.E.Revision {
 		return errors.New("Event hat sich geändert. Bitte erneut prüfen.")
 	}
+	if a.Op == "undo" {
+		return h.undo()
+	}
+	old := h.E.Revision
+	before, _ := json.Marshal(h.E)
 	err := h.transaction(func() error {
 		e := &h.E
 		switch a.Op {
+		case "strict":
+			e.Strict = a.Enabled
+			return nil
+		case "show":
+			if len(a.Text) > 320 || a.Seconds < 0 || a.Seconds > 86400 || a.Value < 0 || a.Value > 86400 || !slices.Contains([]string{"", "sunset", "ice"}, a.Name) {
+				break
+			}
+			e.Show = Show{Theme: a.Name, Sound: a.Enabled, Break: a.Text}
+			if a.Seconds > 0 {
+				e.Show.From = now() + int64(a.Value)*1000
+				e.Show.Until = e.Show.From + int64(a.Seconds)*1000
+			}
+			return nil
 		case "rename":
 			name := strings.TrimSpace(a.Name)
 			if !h.nameOK(name, a.ID) {
@@ -222,12 +249,12 @@ func (h *Host) act(a Action) error {
 			}
 			var candidates []Game
 			for _, g := range e.Games {
-				if ((a.Alias == "" && !e.Seen[g.Alias]) || a.Alias == g.Alias) && g.fits(e.activeCount()) {
+				if ((a.Alias == "" && !e.Seen[g.Alias]) || a.Alias == g.Alias) && (!e.Strict || h.ready(g.Alias)) && g.fits(e.activeCount()) {
 					candidates = append(candidates, g)
 				}
 			}
 			if len(candidates) == 0 {
-				return fmt.Errorf("Kein ausstehendes Spiel passt zur Spielerzahl.")
+				return fmt.Errorf("Kein Spiel passt zur Spielerzahl und zum Bereitschaftsfilter.")
 			}
 			e.Selected = candidates[pick(len(candidates))].Alias
 			e.Phase = "spin"
@@ -264,6 +291,7 @@ func (h *Host) act(a Action) error {
 				if len(e.Recipients) == 0 {
 					return errors.New("Das Siegerteam ist leer")
 				}
+				e.History = append(e.History, resultRound{e.Round, a.Team, e.Award, e.Selected, slices.Clone(e.Recipients), now() - e.MatchStart})
 				e.Winner = a.Team
 				e.Start = now() + 700
 				e.Phase = "winner"
@@ -283,6 +311,9 @@ func (h *Host) act(a Action) error {
 		}
 		return h.moderate(a)
 	})
+	if err == nil && h.E.Revision == old+1 {
+		_ = saveJSON(filepath.Join(h.dir, "undo.json"), json.RawMessage(before))
+	}
 	return err
 }
 
@@ -297,6 +328,8 @@ type Card struct {
 	Packages                      map[string]Package `json:",omitempty"`
 }
 type View struct {
+	Show                             Show
+	History                          []resultRound
 	RemainingRounds, RemainingPoints int
 	ManagedServer                    bool   `json:",omitempty"`
 	LANOffer                         []byte `json:",omitempty"`
@@ -331,7 +364,7 @@ func (g Game) requirementsCard(platform string) Card {
 }
 func (h *Host) view(platform string, member bool) View {
 	e := h.E
-	v := View{MatchStart: e.MatchStart,
+	v := View{Show: e.Show, History: slices.Clone(e.History), MatchStart: e.MatchStart,
 		Prize: e.Prize, Revision: e.Revision, Server: e.Server, LateJoin: e.LateJoin, PausedMS: e.PausedMS, PracticeSeconds: e.PracticeSeconds, Award: e.Award, ID: e.ID, Phase: e.Phase, Scheme: e.Scheme, Selected: e.Selected, Round: e.Round, Winner: e.Winner, Start: e.Start, Until: e.Until, Now: now(), Players: slices.Clone(e.Players)}
 	v.RemainingRounds, v.RemainingPoints = e.remainingPool()
 	if h.match != nil && h.match.ready && h.match.alias == e.Selected {

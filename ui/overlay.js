@@ -2,6 +2,38 @@
 if (!stage) {
   const panel = $("lanPanel"),
     feedback = $("lanNote");
+  const jitter = new Map();
+  function variation(p) {
+    if (p.MS == null) return "";
+    const prev = jitter.get(p.IP);
+    const delta = prev ? Math.abs(p.MS - prev.ms) : 0;
+    const avg = prev?.avg == null ? delta : 0.8 * prev.avg + 0.2 * delta;
+    jitter.set(p.IP, { ms: p.MS, avg: prev ? avg : null });
+    return prev ? " · Jitter ≈ " + avg.toFixed(1) + " ms" : "";
+  }
+  $("lanTest").onclick = async () => {
+    const out = $("lanDiagnosis");
+    out.textContent = "Suche über mDNS und UDP …";
+    try {
+      const list = (await request("/find")) || [];
+      out.textContent = list.length
+        ? list.map((c) => c.Name + " · " + c.Address).join(" / ")
+        : "Keine Regie gefunden. Netzwerk, Firewall und UDP-Broadcast prüfen.";
+    } catch (e) {
+      out.textContent = e.message;
+    }
+  };
+  $("lanService").onclick = async () => {
+    const remove = current?.Service;
+    if (
+      await ask(
+        remove
+          ? "Systemdienst entfernen?"
+          : "Optionalen Systemdienst für dieses Benutzerprofil installieren? Er startet beim Systemstart und benötigt einmalig Administratorrechte.",
+      )
+    )
+      action(remove ? "serviceRemove" : "serviceInstall");
+  };
   let autoJoin = false,
     current = null,
     busy = false;
@@ -27,6 +59,11 @@ if (!stage) {
       }
     }
     current = s;
+    $("lanService").disabled = !!active;
+    $("lanService").textContent = s.Service
+      ? "Dienst entfernen"
+      : "Dienst einrichten";
+    if (!active) jitter.clear();
     updateOffer();
     changed(
       "lanPeople",
@@ -82,6 +119,13 @@ if (!stage) {
         esc(s.Address) +
         "</b><span>" +
         esc(route) +
+        (!connected
+          ? " · Keine Verbindung zur Regie"
+          : peers.some((p) => p.Loss > 2)
+            ? " · Paketverlust erhöht. Netzwerk prüfen."
+            : peers.some((p) => !p.Direct)
+              ? " · Indirekte Verbindung. UDP-Erreichbarkeit prüfen."
+              : "") +
         "</span></div>",
     );
     $("lanUse").disabled = !connected;
@@ -113,6 +157,7 @@ if (!stage) {
           const detail = p
             ? (p.Direct ? "Direkt" : "Über Zwischenstation") +
               (p.MS == null ? "" : " · " + p.MS.toFixed(1) + " ms") +
+              variation(p) +
               (p.Loss == null ? "" : " · " + p.Loss.toFixed(1) + " % Verlust") +
               (p.RX == null
                 ? ""

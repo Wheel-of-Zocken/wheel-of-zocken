@@ -160,6 +160,7 @@ func (c *Client) connectLAN(l Link, platform string, games []Card) error {
 			return err
 		}
 	}
+	c.activeFolder = share.ID
 	return p.setLAN(share, peers)
 }
 

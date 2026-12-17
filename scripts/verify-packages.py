@@ -9,6 +9,7 @@ import zipfile
 version = subprocess.check_output(["scripts/ci-version.sh"], text=True).strip()
 root = Path("dist")
 files = {}
+helpers = {}
 for platform, suffixes in {
     "darwin": [".dmg"],
     "windows": ["-setup.exe"],
@@ -29,10 +30,15 @@ for platform, suffixes in {
                           prefix + "zockrad" + ext, prefix + "zockrad-lan" + ext):
                 if z.getinfo(entry).file_size == 0:
                     raise ValueError(entry)
+            helpers[platform+"-"+arch] = hashlib.sha256(z.read(prefix+"zockrad-lan"+ext)).hexdigest()
+            if platform == "windows":
+                dll = z.read("wintun.dll")
+                sysfile = z.read("WinDivert64.sys") if arch == "amd64" else b""
+                helpers["wintun-"+arch] = hashlib.sha256(len(dll).to_bytes(4, "big") + dll + sysfile).hexdigest()
             if z.testzip():
                 raise ValueError(stem)
 if set(files) != {p.name for p in root.iterdir()}:
     raise ValueError("Unexpected release assets")
 manifest = {"version": version, "channel": os.environ["RELEASE_CHANNEL"],
-            "commit": os.environ["GITHUB_SHA"], "sha256": files}
+            "commit": os.environ["GITHUB_SHA"], "sha256": files, "helpers": helpers}
 (root / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n")

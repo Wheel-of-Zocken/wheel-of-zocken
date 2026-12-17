@@ -384,7 +384,10 @@ function updateFreePlay() {
     let html = "";
     if (pause) html = "<p>Aktiv · " + esc(state.Name) + "</p>";
     if (!busy) {
-      if (catalog) html += button("play", "Spiel starten ↗", true);
+      if (catalog)
+        html +=
+          button("play", "Spiel starten ↗", true) +
+          button("clean", "Frisch entpackt testen");
       const server = JSON.parse(panel.dataset.server);
       if (server) {
         html +=

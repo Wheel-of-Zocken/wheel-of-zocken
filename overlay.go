@@ -69,6 +69,7 @@ type overlayResult struct {
 	}
 }
 type overlayState struct {
+	Service  bool
 	Eligible []Player
 	Internet bool
 	overlayResult
@@ -129,18 +130,30 @@ func (o *overlay) open() error {
 	if e != nil {
 		return e
 	}
+	if runtime.GOOS == "windows" && driverHash != "" {
+		if _, e = verifyDrivers(filepath.Dir(path), driverHash); e != nil {
+			return e
+		}
+	}
 	ln, e := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if e != nil {
 		return e
 	}
 	defer ln.Close()
 	nonce := hex.EncodeToString(randomBytes(32))
-	cmd := helperCommand(path, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port), nonce)
-	cmd.Dir = filepath.Dir(path)
-	if e = cmd.Start(); e != nil {
-		return fmt.Errorf("Netzwerkhelfer konnte nicht starten: %w", e)
+	port := ln.Addr().(*net.TCPAddr).Port
+	if _, e := os.Stat(serviceKey()); e == nil {
+		if err := useLANService(serviceRequest{Port: port, Nonce: nonce, Digest: helperHash}, nil, nil); err != nil {
+			return fmt.Errorf("LAN-Dienst prüfen oder entfernen: %w", err)
+		}
+	} else {
+		cmd := helperCommand(path, strconv.Itoa(port), nonce)
+		cmd.Dir = filepath.Dir(path)
+		if e = cmd.Start(); e != nil {
+			return fmt.Errorf("Netzwerkhelfer konnte nicht starten: %w", e)
+		}
+		go func() { _ = cmd.Wait(); ln.Close() }()
 	}
-	go func() { _ = cmd.Wait(); ln.Close() }()
 	_ = ln.SetDeadline(time.Now().Add(90 * time.Second))
 	for {
 		c, e := ln.Accept()
@@ -471,6 +484,12 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var code string
 	switch in.Op {
+	case "serviceInstall", "serviceRemove":
+		if o.conn != nil {
+			err = errors.New("LAN zuerst schließen")
+		} else {
+			err = configureLANService(in.Op == "serviceRemove")
+		}
 	case "status":
 		err = o.refresh()
 	case "accept":
@@ -551,6 +570,8 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 		_ = a.internet.excludeOverlay(netip.Prefix{})
 	}
 	result := o.state
+	_, keyErr := os.Stat(serviceKey())
+	result.Service = keyErr == nil
 	result.Eligible = o.eligible(h)
 	result.Invite = code
 	respond(w, result, err)
