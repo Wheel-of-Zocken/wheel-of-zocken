@@ -63,6 +63,13 @@ async function check(browser) {
       json:
         {
           "/local": state,
+          "/updates": {
+            Version: "0.0.0-alpha.2",
+            Method: "Portabel",
+            Channel: "alpha",
+            Enabled: true,
+            Latest: "0.0.0-alpha.3",
+          },
           "/event": view,
           "/library": library,
           "/launchlog": "Starting <test>",
@@ -70,6 +77,10 @@ async function check(browser) {
     });
   });
   await page.goto("http://desktop.test/?desktop=1");
+  await page.click("#aboutBtn.available");
+  assert.match(await page.innerText("#buildInfo"), /Portabel.*Snapshot/);
+  assert.match(await page.innerText("#updateAction"), /alpha.3 herunterladen/);
+  await page.click("#updates form button");
   await page.click('[data-tab="players"]');
   assert.match(await page.innerText("#pool"), /3 Punkte.*pro Spieler/);
   view.Scheme = "flat";

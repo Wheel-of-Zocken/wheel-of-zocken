@@ -4,6 +4,8 @@
 
 [Download snapshots](https://github.com/Zockrad/Zockrad/releases) for Windows, macOS or Linux (x64 and ARM64). The interface is in German. Portable builds run without administrator rights. Windows needs WebView2 and Linux needs WebKitGTK 4.1.
 
+Select the **Zockrad logo** to check for updates. Direct desktop installs check automatically and stay on their snapshot or stable channel. Download a verified update and restart when ready. For Nix, Homebrew, DEB and RPM, use your package manager.
+
 On x64 or ARM64 Linux, run `nix run github:Zockrad/Zockrad` or [add the flake to NixOS](docs/nix.md). Main builds are available through Cachix.
 
 ## Host a party

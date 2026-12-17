@@ -12,10 +12,13 @@
     <script defer src="/ui/preshare.js"></script>
     <script defer src="/ui/library.js"></script>
     <script defer src="/ui/overlay.js"></script>
+    <script defer src="/ui/updates.js"></script>
   </head>
   <body class="welcome">
     <header>
-      <div class="brand"><img src="/ui/mark.svg" alt="" /><b>Zockrad</b></div>
+      <button id="aboutBtn" class="brand" title="Über Zockrad und Updates">
+        <img src="/ui/mark.svg" alt="" /><b>Zockrad</b>
+      </button>
       <div
         class="workspace"
         role="group"
@@ -30,6 +33,17 @@
       <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
     </header>
+    <dialog id="updates">
+      <form method="dialog"><button aria-label="Schließen">×</button></form>
+      <h2>Zockrad</h2>
+      <p id="buildInfo"></p>
+      <p id="updateInfo" role="status"></p>
+      <label id="updatePreference"
+        ><input type="checkbox" id="autoCheck" /> Automatisch nach Updates
+        suchen</label
+      >
+      <p><button id="updateAction"></button></p>
+    </dialog>
     <aside id="announcement" role="status" hidden>
       <div>
         <small id="announceLabel"></small><strong id="announceTitle"></strong>

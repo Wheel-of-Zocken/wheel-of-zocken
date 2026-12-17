@@ -1719,3 +1719,37 @@ select {
   font-size: 30px;
   object-fit: contain;
 }
+
+#aboutBtn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  opacity: 1;
+  color: var(--card);
+  position: relative;
+}
+#aboutBtn.available::after {
+  content: "";
+  position: absolute;
+  left: 25px;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--lime);
+  border-radius: 50%;
+  border: 2px solid var(--bar);
+}
+#updates form {
+  float: right;
+}
+#updates {
+  width: 420px;
+  overflow-wrap: anywhere;
+}
+#buildInfo {
+  color: var(--muted);
+}
+#updatePreference input {
+  width: auto;
+  accent-color: var(--lilac);
+}
