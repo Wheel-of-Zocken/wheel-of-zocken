@@ -170,8 +170,8 @@ func (c *Client) seedLocalBlocks(dir string, games []Card) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	buf := downloadBuffers.Get().(*[]byte)
-	defer downloadBuffers.Put(buf)
+	seen := map[string]bool{}
+	var ids []string
 	for _, game := range games {
 		parts := layers(game.Packages["local"])
 		if game.Mods != nil {
@@ -182,15 +182,22 @@ func (c *Client) seedLocalBlocks(dir string, games []Card) error {
 				if !validID(id) {
 					return errors.New("Ungültige Block-ID")
 				}
-				dst := filepath.Join(dir, id)
-				if _, err := os.Lstat(dst); err == nil {
-					continue
-				}
-				if _, err := copyVerifiedBlock(filepath.Join(c.blocksDir(), id), dst, id, *buf); err != nil {
-					return err
+				if !seen[id] {
+					seen[id] = true
+					ids = append(ids, id)
 				}
 			}
 		}
 	}
-	return nil
+	cache := c.blocksDir()
+	return forBlocks(ids, func(id string) error {
+		dst := filepath.Join(dir, id)
+		if _, err := os.Lstat(dst); err == nil {
+			return nil
+		}
+		buf := downloadBuffers.Get().(*[]byte)
+		defer downloadBuffers.Put(buf)
+		_, err := copyVerifiedBlock(filepath.Join(cache, id), dst, id, *buf)
+		return err
+	})
 }

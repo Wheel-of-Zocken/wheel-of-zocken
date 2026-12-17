@@ -89,9 +89,29 @@ async function check(browser) {
             route.request().postDataJSON()?.Op === "folder"
               ? "/tmp/picked"
               : false,
+          "/overlay": {
+            Active: true,
+            Running: true,
+            Hosting: true,
+            Address: "10.1.1.1",
+            MTU: 1360,
+            Port: 19777,
+            Peers: [
+              {
+                IP: "10.1.1.2",
+                Direct: true,
+                Protocol: "udp",
+                MS: 2,
+                Loss: 0,
+                RX: 1024,
+                TX: 512,
+              },
+            ],
+          },
           "/downloads": {
             Settings: { Auto: true, Paused: false, Down: 550, Up: 0 },
             Network: 2048,
+            Upload: 4096,
             Disk: 1024,
             Saved: 2048,
             Status: state.Status,
@@ -169,7 +189,14 @@ async function check(browser) {
   await page.waitForSelector("#queue button");
   assert.equal(await page.inputValue("#down"), "550");
   assert.match(await page.innerText("#queue"), /40 %/);
+  assert.match(await page.innerText("#rates"), /↓ 2 KiB\/s · ↑ 4 KiB\/s/);
   await page.click("#downloads form[method=dialog] button");
+  await page.click("#lanBtn");
+  await page
+    .locator("#lanStats")
+    .getByText(/UDP.*↓ 0 B\/s ↑ 0 B\/s/)
+    .waitFor();
+  await page.click("#lanClose");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
   assert.equal(await page.locator("[data-tab=games]").count(), 0);

@@ -66,12 +66,33 @@ type overlayResult struct {
 		Direct   bool
 		MS, Loss *float64
 		RX, TX   *int64
+		Protocol string
 	}
 }
+
+// Keep both sets of invitation endpoints in memory so the player can change
+// transport when recreating the adapter, without requesting another code.
+func (cfg overlayConfig) forTransport(transport string) (overlayConfig, error) {
+	if cfg.Host || transport == "" {
+		return cfg, nil
+	}
+	if transport != "udp" && transport != "tcp" {
+		return cfg, errors.New("Unbekanntes Transportprotokoll")
+	}
+	cfg.Endpoints = slices.DeleteFunc(slices.Clone(cfg.Endpoints), func(endpoint string) bool {
+		return !strings.HasPrefix(endpoint, transport+"://")
+	})
+	if len(cfg.Endpoints) == 0 {
+		return cfg, errors.New("Keine passende LAN-Adresse")
+	}
+	return cfg, nil
+}
+
 type overlayState struct {
-	Service  bool
-	Eligible []Player
-	Internet bool
+	Transport string
+	Service   bool
+	Eligible  []Player
+	Internet  bool
 	overlayResult
 	Active, Hosting, Broadcast, Latency bool
 	Address, Controller, Invite         string
@@ -80,6 +101,7 @@ type overlayState struct {
 	Expires                             int64
 }
 type overlayInput struct {
+	Transport                    string
 	Internet                     bool
 	Op, Code, Name, ID, Endpoint string
 	Port, MTU, Hours             int
@@ -336,6 +358,11 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 			cfg.Endpoints = append(cfg.Endpoints, "udp://"+s, "tcp://"+s)
 		}
 		state.Expires = invite.Expires
+		state.Transport = in.Transport
+	}
+	request, err := cfg.forTransport(state.Transport)
+	if err != nil {
+		return err
 	}
 	prefix := overlayPrefix(cfg.Address)
 	if occupied(prefix) {
@@ -351,7 +378,7 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 		_ = p.excludeOverlay(netip.Prefix{})
 		return e
 	}
-	if _, e := o.rpc(cfg); e != nil {
+	if _, e := o.rpc(request); e != nil {
 		o.close()
 		_ = p.excludeOverlay(netip.Prefix{})
 		return e
@@ -524,17 +551,24 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 		cfg.MTU = in.MTU
 		cfg.Broadcast = in.Broadcast
 		cfg.Latency = in.Latency
-		if _, err = o.rpc(map[string]string{"op": "stop"}); err != nil {
-			break
-		}
-		// All guest grants were scoped to the stopped instance. A new
+		// All guest grants were scoped to the previous instance. A new
 		// identity prevents old participants from re-forming this network.
 		if cfg.Host {
 			cfg.Key = base64.StdEncoding.EncodeToString(randomBytes(32))
 			cfg.Network = hex.EncodeToString(randomBytes(16))
+		}
+		request, e := cfg.forTransport(in.Transport)
+		if e != nil {
+			err = e
+			break
+		}
+		if _, err = o.rpc(map[string]string{"op": "stop"}); err != nil {
+			break
+		}
+		if cfg.Host {
 			o.next = 2
 		}
-		if _, err = o.rpc(cfg); err != nil {
+		if _, err = o.rpc(request); err != nil {
 			o.close()
 			break
 		}
@@ -542,6 +576,9 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 		o.offers.Clear()
 		o.state.Guests = nil
 		o.state.overlayResult = overlayResult{}
+		if !cfg.Host {
+			o.state.Transport = in.Transport
+		}
 		o.state.MTU = cfg.MTU
 		o.state.Broadcast = cfg.Broadcast
 		o.state.Latency = cfg.Latency

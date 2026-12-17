@@ -2,14 +2,37 @@
 if (!stage) {
   const panel = $("lanPanel"),
     feedback = $("lanNote");
-  const jitter = new Map();
-  function variation(p) {
-    if (p.MS == null) return "";
-    const prev = jitter.get(p.IP);
-    const delta = prev ? Math.abs(p.MS - prev.ms) : 0;
-    const avg = prev?.avg == null ? delta : 0.8 * prev.avg + 0.2 * delta;
-    jitter.set(p.IP, { ms: p.MS, avg: prev ? avg : null });
-    return prev ? " · Jitter ≈ " + avg.toFixed(1) + " ms" : "";
+  const samples = new Map();
+  function performanceDetails(p) {
+    const now = performance.now();
+    const prev = samples.get(p.IP);
+    const elapsed = prev ? (now - prev.time) / 1000 : 0;
+    let avg = null,
+      rate = "";
+    if (elapsed > 0 && elapsed < 10) {
+      if (p.MS != null && prev.ms != null) {
+        const delta = Math.abs(p.MS - prev.ms);
+        avg = prev.avg == null ? delta : 0.8 * prev.avg + 0.2 * delta;
+      }
+      if (
+        elapsed >= 0.5 &&
+        prev.rx != null &&
+        prev.tx != null &&
+        p.RX != null &&
+        p.TX != null &&
+        p.RX >= prev.rx &&
+        p.TX >= prev.tx
+      ) {
+        rate =
+          " · ↓ " +
+          formatBytes((p.RX - prev.rx) / elapsed) +
+          "/s ↑ " +
+          formatBytes((p.TX - prev.tx) / elapsed) +
+          "/s";
+      }
+    }
+    samples.set(p.IP, { time: now, ms: p.MS, avg, rx: p.RX, tx: p.TX });
+    return (avg == null ? "" : " · Jitter ≈ " + avg.toFixed(1) + " ms") + rate;
   }
   $("lanTest").onclick = async () => {
     const out = $("lanDiagnosis");
@@ -58,6 +81,7 @@ if (!stage) {
         $("lanAuto").checked = s.Broadcast;
         $("lanFast").checked = s.Latency;
         $("lanMTU").value = s.MTU;
+        $("lanTransport").value = s.Transport || "";
         $("lanPort").value = s.Port;
         $("lanCode").value = "";
       }
@@ -67,7 +91,7 @@ if (!stage) {
     $("lanService").textContent = s.Service
       ? t("Dienst entfernen")
       : t("Dienst einrichten");
-    if (!active) jitter.clear();
+    if (!active) samples.clear();
     updateOffer();
     changed(
       "lanPeople",
@@ -96,6 +120,7 @@ if (!stage) {
     $("lanStart").textContent = host
       ? t("Privates LAN erstellen")
       : t("Mit Code verbinden");
+    $("lanTransportLabel").hidden = !!host;
     $("lanPort").disabled = active;
     if (!active) return;
     $("lanStop").textContent = host
@@ -150,6 +175,8 @@ if (!stage) {
             "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen.",
           )
         : t("Lokale Adressen werden in der Einladung mitgesendet.");
+    for (const ip of samples.keys())
+      if (!peers.some((p) => p.IP === ip)) samples.delete(ip);
     const rows = [
       ...grants,
       ...peers
@@ -166,8 +193,9 @@ if (!stage) {
           const p = peers.find((x) => x.IP === g.Address);
           const detail = p
             ? (p.Direct ? t("Direkt") : t("Über Zwischenstation")) +
+              (p.Protocol ? " · " + p.Protocol.toUpperCase() : "") +
               (p.MS == null ? "" : " · " + p.MS.toFixed(1) + " ms") +
-              variation(p) +
+              performanceDetails(p) +
               (p.Loss == null
                 ? ""
                 : " · " + p.Loss.toFixed(1) + t(" % Verlust")) +
@@ -236,6 +264,7 @@ if (!stage) {
     return {
       Port: Number($("lanPort").value),
       MTU: Number($("lanMTU").value),
+      Transport: $("lanTransport").value,
       Broadcast: $("lanAuto").checked,
       Latency: $("lanFast").checked,
       Internet: !!local.Host && $("lanInternet").checked,

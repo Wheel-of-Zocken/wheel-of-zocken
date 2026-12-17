@@ -167,6 +167,11 @@ func (p *preshare) configuration() (config.Configuration, error) {
 		// Snapshots are immutable. The initial scan indexes local blocks, and BEP
 		// index updates drive all subsequent transfers.
 		f.FSWatcherEnabled = false
+		// Immutable snapshots need no settling time for in-place edits.
+		f.PullerDelayS = 0
+		// Overlap independent block reads and writes within the existing
+		// Syncthing request and memory budgets.
+		f.Copiers = 4
 		if s.Mode == "sendonly" {
 			f.Type = config.FolderTypeSendOnly
 		} else {

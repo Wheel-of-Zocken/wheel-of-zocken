@@ -105,6 +105,7 @@ const translations = {
     "The log includes system, version, time, action, duration and status of recent requests only.",
   "Protokoll exportieren": "Export log",
   "Erneut versuchen": "Retry",
+  "Cache & Entpacken": "Cache & extraction",
   "Empfang · KiB/s": "Download · KiB/s",
   "Versand · KiB/s": "Upload · KiB/s",
   "0 = unbegrenzt": "0 = unlimited",
@@ -218,6 +219,10 @@ const translations = {
   "Während der Sitzung können auch andere UDP-Broadcasts im virtuellen LAN ankommen. Der Standardweg ins Internet bleibt unverändert.":
     "Other UDP broadcasts may reach the virtual LAN during the session. Your default internet route stays unchanged.",
   "Route mit geringer Latenz bevorzugen": "Prefer low latency",
+  "Verbindung zur Regie": "Connection to controller",
+  "Automatisch · UDP und TCP": "Automatic · UDP and TCP",
+  "Automatisch nutzt beide Wege. Bei Paketverlust UDP und TCP einzeln testen.":
+    "Automatic uses both paths. If packets are lost, try UDP and TCP separately.",
   "MTU in Bytes": "MTU in bytes",
   "Lokaler Port · UDP & TCP": "Local port · UDP & TCP",
   "Adapter neu einrichten": "Reinstall adapter",

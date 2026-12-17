@@ -204,14 +204,33 @@ impl Session {
                 let mut peers = Vec::new();
                 for route in info.routes {
                     let Some(ip) = route.ipv4_addr else { continue };
-                    let direct = info
-                        .peers
-                        .iter()
-                        .find(|p| p.peer_id == route.peer_id)
-                        .and_then(|p| p.conns.iter().find(|c| !c.is_closed));
+                    let peer = info.peers.iter().find(|p| p.peer_id == route.peer_id);
+                    // EasyTier may maintain both TCP and UDP to one peer. Report
+                    // latency on its selected connection and traffic on both.
+                    let default_id = peer
+                        .and_then(|p| p.default_conn_id)
+                        .map(|id| id.to_string());
+                    let live = peer
+                        .into_iter()
+                        .flat_map(|p| &p.conns)
+                        .filter(|c| !c.is_closed);
+                    let direct = live
+                        .clone()
+                        .find(|c| Some(c.conn_id.as_str()) == default_id.as_deref())
+                        .or_else(|| live.clone().next());
                     let stats = direct.and_then(|c| c.stats.as_ref());
-                    peers.push(json!({"ip":ip.to_string().split('/').next(),"direct":direct.is_some(),"ms":stats.map(|s|s.latency_us as f64/1000.0),
-                "loss":direct.map(|c|100.0*c.loss_rate),"rx":stats.map(|s|s.rx_bytes),"tx":stats.map(|s|s.tx_bytes)}));
+                    let totals = live
+                        .filter_map(|c| c.stats.as_ref())
+                        .map(|s| (s.rx_bytes, s.tx_bytes))
+                        .reduce(|(rx, tx), (r, t)| (rx + r, tx + t));
+                    peers.push(json!({
+                        "ip": ip.to_string().split('/').next(),
+                        "direct": direct.is_some(),
+                        "protocol": direct.and_then(|c| c.tunnel.as_ref()).map(|t| &t.tunnel_type),
+                        "ms": stats.map(|s|s.latency_us as f64/1000.0),
+                        "loss": direct.map(|c|100.0*c.loss_rate),
+                        "rx": totals.map(|t|t.0), "tx": totals.map(|t|t.1)
+                    }));
                 }
                 Ok(
                     json!({"device":device,"mapped":mapped,"running":info.running,"routing":routing,"peers":peers}),

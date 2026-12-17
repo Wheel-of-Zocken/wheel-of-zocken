@@ -29,7 +29,7 @@ func loopbackTransport(p *preshare) {
 }
 
 // Only pass test-owned temporary caches, including the moved download folder.
-func cleanupTestSync(t *testing.T, p *preshare) {
+func cleanupTestSync(t testing.TB, p *preshare) {
 	t.Helper()
 	t.Cleanup(func() {
 		p.stopLocked()

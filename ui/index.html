@@ -585,6 +585,18 @@
           ><input id="lanFast" type="checkbox" checked /> Route mit geringer
           Latenz bevorzugen</label
         >
+        <label id="lanTransportLabel" hidden
+          >Verbindung zur Regie
+          <select id="lanTransport">
+            <option value="">Automatisch · UDP und TCP</option>
+            <option value="udp">UDP</option>
+            <option value="tcp">TCP</option>
+          </select>
+          <small
+            >Automatisch nutzt beide Wege. Bei Paketverlust UDP und TCP einzeln
+            testen.</small
+          >
+        </label>
         <div class="lanPair">
           <label
             >MTU in Bytes<input

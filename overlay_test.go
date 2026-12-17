@@ -51,7 +51,8 @@ func TestOverlayGuestLifecycle(t *testing.T) {
 	o := &a.overlay
 	o.conn = c
 	o.decoder = json.NewDecoder(c)
-	o.current = &overlayConfig{Host: true, Address: "10.10.11.1", Network: strings.Repeat("1", 32), Key: "host-only", Port: 11010}
+	o.current = &overlayConfig{Host: true, Address: "10.10.11.1", Network: strings.Repeat("1", 32), Key: "host-only", Port: 11010, Op: "start"}
+	started := make(chan overlayConfig, 1)
 	o.state.Hosting = true
 	o.state.Active = true
 	o.next = 2
@@ -60,9 +61,16 @@ func TestOverlayGuestLifecycle(t *testing.T) {
 		dec := json.NewDecoder(helper)
 		enc := json.NewEncoder(helper)
 		for {
-			var op struct{ Op string }
+			var op overlayConfig
 			if dec.Decode(&op) != nil {
 				return
+			}
+			if op.Op == "start" {
+				started <- op
+			}
+			if op.Op == "status" {
+				_ = enc.Encode(overlayResult{Running: true})
+				continue
 			}
 			if op.Op == "invite" {
 				_ = enc.Encode(map[string]string{"key": secret})
@@ -125,6 +133,16 @@ func TestOverlayGuestLifecycle(t *testing.T) {
 	if _, err = l.invitation(); err == nil {
 		t.Fatal("revoked offer still available")
 	}
+	old := *o.current
+	post(overlayInput{Op: "reinstall", MTU: 1360})
+	select {
+	case req := <-started:
+		if req.Network == old.Network || req.Key == old.Key || req.Network != o.current.Network || req.Key != o.current.Key {
+			t.Fatal("helper and controller must rotate the host identity together")
+		}
+	default:
+		t.Fatal("missing start request")
+	}
 	if post(overlayInput{Op: "stop"}).Active || o.conn != nil {
 		t.Fatal("network still active")
 	}
@@ -163,5 +181,22 @@ func TestOverlayPreparesBroadcastBeforeReturning(t *testing.T) {
 	must(t, o.prepare(&preshare{}))
 	if o.state.Routing != "route" {
 		t.Fatal("returned before broadcast routing was ready")
+	}
+}
+
+func TestGuestTransportSelection(t *testing.T) {
+	cfg := overlayConfig{Endpoints: []string{"udp://a:1111", "tcp://a:1111", "udp://b:2222", "tcp://b:2222"}}
+	for mode, want := range map[string]string{
+		"":    "udp://a:1111,tcp://a:1111,udp://b:2222,tcp://b:2222",
+		"udp": "udp://a:1111,udp://b:2222",
+		"tcp": "tcp://a:1111,tcp://b:2222",
+	} {
+		request, err := cfg.forTransport(mode)
+		if err != nil || strings.Join(request.Endpoints, ",") != want {
+			t.Fatal(mode, request.Endpoints, err)
+		}
+	}
+	if _, err := cfg.forTransport("bad"); err == nil {
+		t.Fatal("invalid transport accepted")
 	}
 }

@@ -262,14 +262,19 @@ func (c *Client) fetch(id string) error {
 		return nil
 	}
 	path := filepath.Join(c.blocksDir(), id)
-	if b, e := os.ReadFile(path); e == nil && hash(b) == id {
-		c.blockMu.Lock()
-		c.verified[id] = true
-		c.blockMu.Unlock()
-		return nil
-	}
 	buf := downloadBuffers.Get().(*[]byte)
 	defer downloadBuffers.Put(buf)
+	// Cache hits use the same bounded buffers as incoming blocks.
+	if f, err := os.Open(path); err == nil {
+		n, readErr := io.ReadFull(f, *buf)
+		f.Close()
+		if readErr == io.ErrUnexpectedEOF && hash((*buf)[:n]) == id {
+			c.blockMu.Lock()
+			c.verified[id] = true
+			c.blockMu.Unlock()
+			return nil
+		}
+	}
 	if c.internet != nil {
 		found, e := c.internet.importBlock(id, path, *buf)
 		if e != nil {
