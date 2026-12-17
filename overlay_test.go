@@ -133,6 +133,7 @@ func TestOverlayGuestLifecycle(t *testing.T) {
 	if _, err = l.invitation(); err == nil {
 		t.Fatal("revoked offer still available")
 	}
+	o.current.Address = "127.0.0.1" // exercise the adapter check on loopback
 	old := *o.current
 	post(overlayInput{Op: "reinstall", MTU: 1360})
 	select {
@@ -198,5 +199,41 @@ func TestGuestTransportSelection(t *testing.T) {
 	}
 	if _, err := cfg.forTransport("bad"); err == nil {
 		t.Fatal("invalid transport accepted")
+	}
+}
+
+func TestLostAdapterClearsSession(t *testing.T) {
+	for _, dead := range []bool{false, true} {
+		c, d := net.Pipe()
+		o := overlay{conn: c, decoder: json.NewDecoder(c), current: &overlayConfig{Address: "192.0.2.240"}, missingSince: time.Now().Add(-10 * time.Second)}
+		o.state.Active = true
+		o.offers.Store("test", eventOffer{})
+		if dead {
+			d.Close()
+		} else {
+			go func() {
+				defer d.Close()
+				var v overlayInput
+				_ = json.NewDecoder(d).Decode(&v)
+				_ = json.NewEncoder(d).Encode(overlayResult{Running: true})
+			}()
+		}
+		p := preshare{overlay: netip.MustParsePrefix("10.2.3.0/24")}
+		o.checkSession(&p)
+		_, retained := o.offers.Load("test")
+		if p.overlay.IsValid() || o.state.Active || o.conn != nil || o.current != nil || o.state.Error == "" || retained {
+			t.Fatal("failed session still advertised", dead)
+		}
+	}
+}
+
+func TestInternetEndpointClassification(t *testing.T) {
+	for _, s := range []string{"192.168.1.1:11010", "10.2.3.4:11010", "100.64.1.2:1111", "127.0.0.1:11010", "host.local:11010", "bad"} {
+		if internetEndpoint(s) {
+			t.Error("not publicly routable", s)
+		}
+	}
+	if !internetEndpoint("party.example.org:11010") {
+		t.Fatal("hostname rejected")
 	}
 }

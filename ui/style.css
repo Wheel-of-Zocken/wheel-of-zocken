@@ -1429,6 +1429,23 @@ a {
 #lanPanel h3 {
   margin: 20px 0 8px;
 }
+#lanHealth {
+  margin: 10px 0;
+  padding: 10px 14px;
+  background: var(--field);
+  border-radius: 8px;
+}
+#lanHealth.warning {
+  border-inline-start: 3px solid #e6a543;
+}
+#lanHealth p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#lanHealth summary {
+  cursor: pointer;
+  margin-top: 8px;
+}
 #lanNote:empty {
   display: none;
 }

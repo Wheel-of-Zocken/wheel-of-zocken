@@ -10,6 +10,7 @@
     serviceConfig = {
       ExecStart = "/run/current-system/sw/bin/zockrad -lan-service";
       Restart = "on-failure";
+      RestartSec = 3;
       NoNewPrivileges = true;
       ProtectHome = true;
       PrivateTmp = true;

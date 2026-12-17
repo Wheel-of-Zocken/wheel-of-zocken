@@ -1,6 +1,7 @@
 // The helper owns one event interface. It has no management listener, shell
 // command API, subnet routes, exit node, config-file input or persistent key.
 mod broadcast;
+mod mapping;
 use anyhow::{Context, Result, ensure};
 use easytier::{
     common::config::{
@@ -118,11 +119,13 @@ struct Session {
     id: Option<Uuid>,
     host: bool,
     automatic: bool,
+    mapping: Option<mapping::Mapping>,
     route: Option<broadcast::Route>,
     relay: Option<String>,
 }
 impl Session {
     fn stop(&mut self) -> Result<()> {
+        self.mapping.take();
         self.route.take();
         self.relay = None;
         self.manager.retain_network_instance(vec![])?;
@@ -141,6 +144,9 @@ impl Session {
                     false,
                     ConfigFileControl::STATIC_CONFIG,
                 )?);
+                if r.host && r.internet {
+                    self.mapping = Some(mapping::Mapping::start(&self.runtime, r.port));
+                }
                 Ok(json!({}))
             }
             "stop" => {
@@ -157,9 +163,18 @@ impl Session {
                     anyhow::bail!("{e}")
                 }
                 let mut device = info.dev_name;
+                let listening = info.my_node_info.as_ref().map(|node| {
+                    node.listeners
+                        .iter()
+                        .any(|listener| listener.url.starts_with("udp://"))
+                });
                 // The configured adapter name can be empty on macOS, where the OS
                 // selects an available utun number. Use the actual ready event.
-                let mut mapped = None;
+                let mapped = self
+                    .mapping
+                    .as_ref()
+                    .and_then(mapping::Mapping::address)
+                    .map(|a| a.to_string());
                 let mut relay = None;
                 // EasyTier stores the newest event first and trims older entries.
                 for entry in info.events.into_iter().rev() {
@@ -169,11 +184,6 @@ impl Session {
                     let event = &item["event"];
                     if let Some(name) = event["TunDeviceReady"].as_str() {
                         device = name.into()
-                    }
-                    if let Some(endpoint) =
-                        event["ListenerPortMappingEstablished"]["mapped_listener"].as_str()
-                    {
-                        mapped = endpoint.strip_prefix("udp://").map(str::to_owned)
                     }
                     let result = &event["UdpBroadcastRelayStartResult"];
                     if let Some(error) = result["error"].as_str() {
@@ -233,7 +243,7 @@ impl Session {
                     }));
                 }
                 Ok(
-                    json!({"device":device,"mapped":mapped,"running":info.running,"routing":routing,"peers":peers}),
+                    json!({"device":device,"udpListening":listening,"mapped":mapped,"running":info.running,"routing":routing,"peers":peers}),
                 )
             }
             "invite" | "revoke" => {
@@ -290,6 +300,20 @@ fn main() -> Result<()> {
     socket.set_write_timeout(Some(Duration::from_secs(5)))?;
     writeln!(socket, "{nonce}")?;
     let mut reader = BufReader::new(socket.try_clone()?);
+    // A socket deadline cannot interrupt a stuck EasyTier RPC or shutdown.
+    // Keep an independent supervisor outside both Tokio runtimes. Normal
+    // loss of the client still takes the graceful shutdown path below.
+    let (heartbeat, monitor) = std::sync::mpsc::channel::<u64>();
+    std::thread::spawn(move || {
+        let mut seconds = 30;
+        loop {
+            match monitor.recv_timeout(Duration::from_secs(seconds)) {
+                Ok(next) => seconds = next,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => std::process::exit(1),
+            }
+        }
+    });
     let mut state = Session {
         manager: NetworkInstanceManager::new(),
         runtime: tokio::runtime::Builder::new_multi_thread()
@@ -299,14 +323,17 @@ fn main() -> Result<()> {
         id: None,
         host: false,
         automatic: false,
+        mapping: None,
         route: None,
         relay: None,
     };
     loop {
+        heartbeat.send(55)?;
         let mut line = String::new();
         if reader.by_ref().take(16384).read_line(&mut line).is_err() || !line.ends_with('\n') {
             break;
         }
+        heartbeat.send(15)?;
         let result = serde_json::from_str(&line)
             .map_err(anyhow::Error::from)
             .and_then(|r| state.handle(r));
@@ -315,5 +342,6 @@ fn main() -> Result<()> {
             break;
         }
     }
+    heartbeat.send(15)?;
     state.stop()
 }

@@ -502,6 +502,17 @@
         ><button id="lanService">Dienst einrichten</button>
       </div>
       <p id="lanDiagnosis"></p>
+      <section id="lanHealth">
+        <p id="lanHealthText" role="status"></p>
+        <div class="actions">
+          <button id="lanCheck">Verbindung prüfen</button>
+          <button hidden id="lanRestart">Dienst neu starten</button>
+        </div>
+        <details id="lanHelp" hidden>
+          <summary>Verbindung reparieren</summary>
+          <div id="lanSteps"></div>
+        </details>
+      </section>
       <div id="lanSetup">
         <p>
           Für Mitspieler außerhalb der Party. Spiele vorab über Syncthing laden.
@@ -536,6 +547,10 @@
           <p id="lanMap"></p>
           <div id="lanPeople" class="actions"></div>
           <form id="lanGrant">
+            <label id="lanLocalLabel"
+              ><input type="checkbox" id="lanLocal" /> Nur im lokalen Netzwerk
+              einladen</label
+            >
             <div class="lanPair">
               <label
                 >Gerät oder Name<input

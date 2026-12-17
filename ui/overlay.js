@@ -48,6 +48,120 @@ if (!stage) {
       out.textContent = e.message;
     }
   };
+  $("lanCheck").onclick = () => action("diagnose");
+  $("lanRestart").onclick = async () => {
+    if (await ask(t("LAN-Dienst mit Administratorrechten neu starten?")))
+      action("serviceRestart");
+  };
+  function showHealth(s, peers) {
+    const checks = s.Checks,
+      lines = [],
+      steps = [];
+    if (s.Service)
+      lines.push(s.ServiceIssue ? t(s.ServiceIssue) : t("Dienst erreichbar"));
+    if (s.ServiceIssue)
+      steps.push(
+        t(
+          "Dienst neu starten. Bei abweichender Version den Dienst entfernen und neu einrichten.",
+        ),
+      );
+    if (s.Error) lines.push(t(s.Error));
+    if (s.Active && s.Running && !s.Error) lines.push(t("Adapter aktiv"));
+    if (s.Hosting && checks) {
+      const label = (value) =>
+        ({
+          rule: t("Regel gefunden"),
+          missing: t("keine passende Regel gefunden"),
+          blocked: t("blockiert"),
+        })[value] || t("Regel nicht prüfbar");
+      lines.push(
+        "UDP " + s.Port + " · " + label(checks.UDP),
+        "TCP 47831 · " + label(checks.TCP),
+      );
+      if (s.UDPListening === false)
+        steps.push(
+          t(
+            "UDP-Listener fehlt. Einen freien Port wählen und das LAN neu erstellen.",
+          ),
+        );
+      if (!checks.Event)
+        steps.push(
+          t(
+            "Event über den Adapter nicht erreichbar. LAN-Event starten und TCP 47831 prüfen.",
+          ),
+        );
+      if (checks.UDP !== "rule" || checks.TCP !== "rule") {
+        steps.push(
+          t("Eingehend erlauben: UDP ") +
+            s.Port +
+            t(
+              " für EasyTier und TCP 47831 nur am virtuellen Adapter. Keine TCP-Freigabe am Router.",
+            ),
+        );
+        if (checks.System === "nixos")
+          steps.push(
+            "networking.firewall.allowedUDPPorts = [ " +
+              s.Port +
+              ' ];\nnetworking.firewall.interfaces."woz+".allowedTCPPorts = [ 47831 ];\n' +
+              t("NixOS-Konfiguration aktivieren und erneut prüfen."),
+          );
+        else if (checks.System === "windows")
+          steps.push(
+            t(
+              "Windows Defender Firewall → Erweiterte Einstellungen → Eingehende Regeln. Aktives Profil und den Bereich der virtuellen LAN-Adressen prüfen.",
+            ),
+          );
+        else if (checks.System === "darwin")
+          steps.push(
+            t(
+              "Systemeinstellungen → Netzwerk → Firewall → Optionen. Eingehende Verbindungen für Zockrad und zockrad-lan erlauben.",
+            ),
+          );
+        else
+          steps.push(
+            t(
+              "Firewall-Regeln der physischen und virtuellen Schnittstelle getrennt prüfen.",
+            ) +
+              " " +
+              (s.Device || ""),
+          );
+      }
+      if (s.Internet && !checks.Public) {
+        steps.push(
+          t("Keine öffentliche Router-Adresse. UDP ") +
+            s.Port +
+            t(
+              " am Router an diesen PC weiterleiten. Unter „Eigene Internetadresse der Regie“ öffentliche IPv4 oder DNS-Namen mit Port eintragen und einen neuen Code senden. Bei CGNAT ist eine erreichbare Gegenstelle nötig.",
+            ),
+        );
+      }
+    } else if (s.Active && !s.Hosting) {
+      if (!peers.some((p) => p.IP === s.Controller)) {
+        steps.push(
+          s.LocalOnly
+            ? t(
+                "Die Einladung enthält nur lokale Adressen. Für Internet-Spiel einen neuen Code mit öffentlicher Adresse anfordern.",
+              )
+            : t(
+                "Keine Verbindung zur Regie. Adresse und UDP-Port der Einladung, Routerfreigabe und Firewall auf dem Host prüfen.",
+              ),
+        );
+      } else if (checks && !checks.Event)
+        steps.push(
+          t(
+            "Adapter verbunden, aber das Event antwortet nicht. Die Regie muss das LAN-Event starten und TCP 47831 am virtuellen Adapter erlauben.",
+          ),
+        );
+      else if (checks?.Event) lines.push(t("Event erreichbar"));
+    }
+    $("lanRestart").hidden = !!s.Active || !s.ServiceIssue;
+    $("lanHealthText").textContent = lines.join(" · ");
+    $("lanHealthText").hidden = !lines.length;
+    $("lanHealth").classList.toggle("warning", !!steps.length || !!s.Error);
+    $("lanHelp").hidden = !steps.length;
+    changed("lanSteps", steps.map((x) => "<p>" + esc(x) + "</p>").join(""));
+    return !!steps.length || !!s.Error;
+  }
   $("lanService").onclick = async () => {
     const remove = current?.Service;
     if (
@@ -86,6 +200,9 @@ if (!stage) {
         $("lanCode").value = "";
       }
     }
+    const warning = showHealth(s, s.Peers || []);
+    if (!current?.Error && s.Error) note(t(s.Error));
+    if (!current?.ServiceIssue && s.ServiceIssue) note(t(s.ServiceIssue));
     current = s;
     $("lanService").disabled = !!active;
     $("lanService").textContent = s.Service
@@ -107,9 +224,11 @@ if (!stage) {
         )
         .join(""),
     );
-    $("lanBtn").textContent = active
-      ? t("● Virtuelles LAN")
-      : t("Virtuelles LAN");
+    $("lanBtn").textContent = warning
+      ? t("⚠ Virtuelles LAN")
+      : active
+        ? t("● Virtuelles LAN")
+        : t("Virtuelles LAN");
     $("lanSetup").hidden = $("lanStart").hidden = active;
     $("lanReinstall").hidden =
       $("lanSession").hidden =
@@ -161,20 +280,28 @@ if (!stage) {
               : "") +
         "</span></div>",
     );
-    $("lanUse").disabled = !connected;
+    $("lanUse").disabled = !connected || s.Checks?.Event === false;
+    $("lanLocalLabel").hidden = !s.Internet;
     $("lanUse").hidden = host || !!local.Player;
-    if (connected && !host && autoJoin && !local.Player) {
+    if (
+      connected &&
+      !$("lanUse").disabled &&
+      !host &&
+      autoJoin &&
+      !local.Player
+    ) {
       autoJoin = false;
       setTimeout(() => $("lanUse").click(), 0);
     }
     $("lanInvite").disabled = !s.Running;
-    $("lanMap").textContent = s.Mapped
-      ? t("Router hat ") + s.Mapped + t(" gemeldet.")
-      : s.Internet
-        ? t(
-            "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen.",
-          )
-        : t("Lokale Adressen werden in der Einladung mitgesendet.");
+    $("lanMap").textContent =
+      s.Mapped && s.Checks?.Public
+        ? t("Router hat ") + s.Mapped + t(" gemeldet.")
+        : s.Internet
+          ? t(
+              "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen.",
+            )
+          : t("Lokale Adressen werden in der Einladung mitgesendet.");
     for (const ip of samples.keys())
       if (!peers.some((p) => p.IP === ip)) samples.delete(ip);
     const rows = [
@@ -252,7 +379,7 @@ if (!stage) {
       }
       if (Op === "stop")
         feedback.textContent = t("Virtueller Adapter entfernt.");
-      if (s.Error) feedback.textContent = s.Error;
+      if (s.Error) feedback.textContent = "";
     } catch (e) {
       feedback.textContent = e.message;
     } finally {
@@ -300,6 +427,7 @@ if (!stage) {
       Name: $("lanName").value,
       Hours: Number($("lanHours").value),
       Endpoint: $("lanEndpoint").value,
+      LocalOnly: $("lanLocal").checked,
     });
   };
   $("lanStop").onclick = async () => {
@@ -347,8 +475,9 @@ if (!stage) {
     copy($("lanShare").value);
   };
   $("lanCopyIP").onclick = () => copy(current.Address);
+  let ticks = 0;
   setInterval(() => {
     updateOffer();
-    if (panel.open || current?.Active) action("status");
+    if (panel.open || current?.Active || ticks++ % 5 === 0) action("status");
   }, 2500);
 }

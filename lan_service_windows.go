@@ -36,9 +36,21 @@ func registerLANService() error {
 		return err
 	}
 	defer s.Close()
-	return s.Start()
+	actions := []mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 3 * time.Second}, {Type: mgr.ServiceRestart, Delay: 15 * time.Second}, {Type: mgr.NoAction}}
+	if err = s.SetRecoveryActions(actions, 300); err == nil {
+		err = s.SetRecoveryActionsOnNonCrashFailures(true)
+	}
+	if err == nil {
+		err = s.Start()
+	}
+	if err != nil {
+		_ = s.Delete()
+	}
+	return err
 }
-func unregisterLANService() error {
+func restartLANService() error    { return stopLANService(true) }
+func unregisterLANService() error { return stopLANService(false) }
+func stopLANService(restart bool) error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -56,6 +68,9 @@ func unregisterLANService() error {
 			return err
 		}
 		if status.State == svc.Stopped {
+			if restart {
+				return s.Start()
+			}
 			return s.Delete()
 		}
 		time.Sleep(100 * time.Millisecond)

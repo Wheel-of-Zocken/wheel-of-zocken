@@ -28,13 +28,17 @@ import (
 var helperHash string
 
 type overlay struct {
-	offers  sync.Map
-	mu      sync.Mutex
-	conn    net.Conn
-	decoder *json.Decoder
-	state   overlayState
-	current *overlayConfig
-	next    int
+	serviceChecked time.Time
+	serviceIssue   string
+	missingSince   time.Time
+	diagnostics    *lanChecks
+	offers         sync.Map
+	mu             sync.Mutex
+	conn           net.Conn
+	decoder        *json.Decoder
+	state          overlayState
+	current        *overlayConfig
+	next           int
 }
 type overlayConfig struct {
 	Internet  bool     `json:"internet"`
@@ -59,6 +63,7 @@ type guest struct {
 	Expires           int64
 }
 type overlayResult struct {
+	UDPListening                   *bool
 	Device, Routing, Error, Mapped string
 	Running                        bool
 	Peers                          []struct {
@@ -89,10 +94,13 @@ func (cfg overlayConfig) forTransport(transport string) (overlayConfig, error) {
 }
 
 type overlayState struct {
-	Transport string
-	Service   bool
-	Eligible  []Player
-	Internet  bool
+	ServiceIssue string
+	Checks       *lanChecks
+	LocalOnly    bool
+	Transport    string
+	Service      bool
+	Eligible     []Player
+	Internet     bool
 	overlayResult
 	Active, Hosting, Broadcast, Latency bool
 	Address, Controller, Invite         string
@@ -101,6 +109,7 @@ type overlayState struct {
 	Expires                             int64
 }
 type overlayInput struct {
+	LocalOnly                    bool
 	Transport                    string
 	Internet                     bool
 	Op, Code, Name, ID, Endpoint string
@@ -164,7 +173,9 @@ func (o *overlay) open() error {
 	defer ln.Close()
 	nonce := hex.EncodeToString(randomBytes(32))
 	port := ln.Addr().(*net.TCPAddr).Port
+	wait := 90 * time.Second
 	if _, e := os.Stat(serviceKey()); e == nil {
+		wait = 5 * time.Second
 		if err := useLANService(serviceRequest{Port: port, Nonce: nonce, Digest: helperHash}, nil, nil); err != nil {
 			return fmt.Errorf("LAN-Dienst prüfen oder entfernen: %w", err)
 		}
@@ -176,7 +187,7 @@ func (o *overlay) open() error {
 		}
 		go func() { _ = cmd.Wait(); ln.Close() }()
 	}
-	_ = ln.SetDeadline(time.Now().Add(90 * time.Second))
+	_ = ln.SetDeadline(time.Now().Add(wait))
 	for {
 		c, e := ln.Accept()
 		if e != nil {
@@ -202,6 +213,9 @@ func (o *overlay) close() {
 	o.decoder = nil
 	o.current = nil
 	o.state = overlayState{}
+	o.missingSince = time.Time{}
+	o.serviceChecked = time.Time{}
+	o.diagnostics = nil
 }
 func (o *overlay) rpc(in any) (out struct {
 	overlayResult
@@ -210,14 +224,22 @@ func (o *overlay) rpc(in any) (out struct {
 	if o.conn == nil {
 		return out, errors.New("Netzwerkhelfer nicht verbunden")
 	}
-	_ = o.conn.SetDeadline(time.Now().Add(10 * time.Second))
+	timeout := 10 * time.Second
+	if msg, ok := in.(map[string]string); ok && msg["op"] == "status" {
+		timeout = 3 * time.Second
+	}
+	_ = o.conn.SetDeadline(time.Now().Add(timeout))
 	err = json.NewEncoder(o.conn).Encode(in)
 	if err == nil {
 		err = o.decoder.Decode(&out)
 	}
 	if err != nil {
 		o.close()
-		return out, errors.New("Verbindung zum Netzwerkhelfer verloren. Bitte erneut verbinden.")
+		o.state.Error = "Verbindung zum Netzwerkhelfer verloren. Bitte erneut verbinden."
+		if os.IsTimeout(err) {
+			o.state.Error = "Netzwerkhelfer antwortet nicht. Bitte erneut verbinden."
+		}
+		return out, errors.New(o.state.Error)
 	}
 	if out.Error != "" {
 		err = errors.New(out.Error)
@@ -357,6 +379,7 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 		for _, s := range invite.Endpoints {
 			cfg.Endpoints = append(cfg.Endpoints, "udp://"+s, "tcp://"+s)
 		}
+		state.LocalOnly = !slices.ContainsFunc(invite.Endpoints, internetEndpoint)
 		state.Expires = invite.Expires
 		state.Transport = in.Transport
 	}
@@ -391,16 +414,18 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 // Ask the helper to configure discovery as soon as the adapter is ready.
 // Slow driver initialization continues via watch even with the panel closed.
 func (o *overlay) prepare(p *preshare) error {
-	until := time.Now().Add(3 * time.Second)
+	until := time.Now().Add(10 * time.Second)
 	for {
 		err := o.refresh()
-		if err == nil && o.state.Running && o.state.Routing != "pending" {
+		if err == nil && o.state.Running && o.state.Routing != "pending" && adapterPresent(o.current.Address) {
 			return nil
 		}
 		if o.conn == nil || time.Now().After(until) {
-			if err != nil {
-				_ = o.stop(p)
+			if err == nil {
+				err = errors.New("Virtueller Adapter nicht bereit. Berechtigungen und Treiber prüfen.")
 			}
+			_ = o.stop(p)
+			o.state.Error = err.Error()
 			return err
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -416,7 +441,7 @@ func (o *overlay) invite(in overlayInput) (string, error) {
 		return "", errors.New("Name mit 1–40 Zeichen angeben")
 	}
 	var endpoints []string
-	if s := strings.TrimSpace(in.Endpoint); s != "" {
+	if s := strings.TrimSpace(in.Endpoint); s != "" && !in.LocalOnly {
 		if !strings.Contains(s, ":") {
 			s = net.JoinHostPort(s, strconv.Itoa(o.current.Port))
 		}
@@ -425,18 +450,21 @@ func (o *overlay) invite(in overlayInput) (string, error) {
 		}
 		endpoints = []string{s}
 	} else {
-		if validEndpoint(o.state.Mapped) {
+		if !in.LocalOnly && internetEndpoint(o.state.Mapped) {
 			endpoints = append(endpoints, o.state.Mapped)
 		}
 		for _, s := range listenerAddresses(o.current.Port) {
 			h, _, _ := net.SplitHostPort(s)
-			if h != o.state.Address {
+			if h != o.state.Address && (!in.LocalOnly || !internetEndpoint(s)) {
 				endpoints = append(endpoints, s)
 			}
 		}
 	}
 	if len(endpoints) == 0 {
 		return "", errors.New("Keine erreichbare Adresse gefunden")
+	}
+	if o.current.Internet && in.Op == "invite" && strings.TrimSpace(in.Endpoint) == "" && !in.LocalOnly && !slices.ContainsFunc(endpoints, internetEndpoint) {
+		return "", errors.New("Keine öffentliche Adresse. Routerfreigabe prüfen oder ausdrücklich nur im lokalen Netz einladen.")
 	}
 	addr := overlayPrefix(o.current.Address).Addr().As4()
 	addr[3] = byte(o.next)
@@ -468,7 +496,7 @@ func (o *overlay) stop(p *preshare) error {
 	return p.excludeOverlay(netip.Prefix{})
 }
 func (o *overlay) watch(done <-chan struct{}, p *preshare) {
-	tick := time.NewTicker(5 * time.Second)
+	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
 	for {
 		select {
@@ -479,13 +507,11 @@ func (o *overlay) watch(done <-chan struct{}, p *preshare) {
 			if o.current != nil {
 				if o.state.Expires > 0 && o.state.Expires <= time.Now().Unix() {
 					_ = o.stop(p)
-				} else if err := o.refresh(); err != nil {
-					if o.conn == nil {
-						_ = p.excludeOverlay(netip.Prefix{})
-					}
-					o.state.Error = err.Error()
+				} else {
+					o.checkSession(p)
 				}
 			}
+			o.checkService()
 			o.mu.Unlock()
 		}
 	}
@@ -511,14 +537,32 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var code string
 	switch in.Op {
-	case "serviceInstall", "serviceRemove":
+	case "serviceInstall", "serviceRemove", "serviceRestart":
 		if o.conn != nil {
 			err = errors.New("LAN zuerst schließen")
 		} else {
-			err = configureLANService(in.Op == "serviceRemove")
+			if in.Op == "serviceRestart" {
+				var exe string
+				if exe, err = os.Executable(); err == nil {
+					err = elevateService(exe, "-lan-restart", "")
+				}
+			} else {
+				err = configureLANService(in.Op == "serviceRemove")
+			}
+			if err == nil {
+				o.serviceChecked = time.Time{}
+				o.state.Error = ""
+			}
+
 		}
-	case "status":
-		err = o.refresh()
+	case "status", "diagnose":
+		if o.current != nil {
+			o.checkSession(a.internet)
+		}
+		if in.Op == "diagnose" {
+			o.serviceChecked = time.Time{}
+			o.diagnostics = nil
+		}
 	case "accept":
 		if controller || a.client == nil {
 			err = errors.New("Nur für Teilnehmer")
@@ -573,6 +617,7 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		o.current = &cfg
+		o.diagnostics = nil
 		o.offers.Clear()
 		o.state.Guests = nil
 		o.state.overlayResult = overlayResult{}
@@ -606,9 +651,17 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 	if o.conn == nil {
 		_ = a.internet.excludeOverlay(netip.Prefix{})
 	}
+	if err != nil {
+		o.serviceChecked = time.Time{}
+	}
+	registered := o.checkService()
 	result := o.state
-	_, keyErr := os.Stat(serviceKey())
-	result.Service = keyErr == nil
+	result.Service = registered
+	result.ServiceIssue = o.serviceIssue
+	if result.Active && (o.diagnostics == nil || time.Since(o.diagnostics.checked) > 30*time.Second || !result.Hosting && !o.diagnostics.Event || o.diagnostics.Public != internetEndpoint(result.Mapped)) {
+		o.diagnostics = inspectLAN(result)
+	}
+	result.Checks = o.diagnostics
 	result.Eligible = o.eligible(h)
 	result.Invite = code
 	respond(w, result, err)

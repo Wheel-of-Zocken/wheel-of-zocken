@@ -41,3 +41,11 @@ The controller saves each event transaction. Reopen the same event to continue. 
 Direct in-app updates pass the release signature and new helper to the service for independent verification. The service launcher itself stays installed. Reinstall the service to replace that launcher or after a manual package replacement that changes the helper. [NixOS](nix.md) can use the system package directly. Without service registration, starting a virtual LAN requests elevation as needed. Downloads work independently of the LAN service.
 
 Use **LAN-Suche testen** to check controller discovery by mDNS and UDP. The connection panel shows direct or relayed paths, latency variation and loss. Individual games may use their own discovery protocols.
+
+## Diagnose a virtual LAN
+
+Open **Virtuelles LAN → Verbindung prüfen**. The panel checks the paired service, helper, local adapter, firewall rules and the event connection. A matching firewall rule cannot confirm reachability from the internet. **Dienst neu starten** requests elevation. If the installed broker predates health checks, remove it and set it up again once.
+
+Allow inbound UDP on the controller's configured EasyTier port (default 11010). Allow TCP 47831 only on the virtual adapter for remote event access. Never forward the event port on your router. Games may require their own firewall permissions.
+
+The router option requests a short UDP lease using NAT-PMP or UPnP. If the router cannot provide a public address, supply a reachable hostname and port or use a local invitation. Send a new invitation privately after changing the address. An existing code cannot pick up a new endpoint. No public rendezvous or relay service is bundled. Downloads use Syncthing independently.

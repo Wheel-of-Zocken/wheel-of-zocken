@@ -60,6 +60,7 @@ Description=Zockrad virtual LAN
 ExecStart=/var/lib/zockrad-lan/broker -lan-service
 Environment=HOME=/var/lib/zockrad-lan
 Restart=on-failure
+RestartSec=3
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateTmp=yes
@@ -75,6 +76,17 @@ WantedBy=multi-user.target
 		return err
 	}
 	return exec.Command("systemctl", "enable", "--now", "zockrad-lan.service").Run()
+}
+func restartLANService() error {
+	if runtime.GOOS == "darwin" {
+		return exec.Command("/bin/launchctl", "kickstart", "-k", "system/org.zockrad.lan").Run()
+	}
+	bin := "systemctl"
+	if nixService() {
+		bin = "/run/current-system/sw/bin/systemctl"
+	}
+	_ = exec.Command(bin, "reset-failed", "zockrad-lan.service").Run()
+	return exec.Command(bin, "restart", "zockrad-lan.service").Run()
 }
 func unregisterLANService() error {
 	if nixService() {

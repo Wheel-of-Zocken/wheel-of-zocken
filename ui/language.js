@@ -1,5 +1,63 @@
 "use strict";
 const translations = {
+  "Verbindung prüfen": "Check connection",
+  "Dienst neu starten": "Restart service",
+  "Verbindung reparieren": "Troubleshooting",
+  "Nur im lokalen Netzwerk einladen": "Invite on the local network only",
+  "LAN-Dienst mit Administratorrechten neu starten?":
+    "Restart the LAN service with administrator privileges?",
+  "Dienst erreichbar": "Service reachable",
+  "Dienst neu starten. Bei abweichender Version den Dienst entfernen und neu einrichten.":
+    "Restart the service. If the versions differ, remove the service and set it up again.",
+  "Adapter aktiv": "Adapter active",
+  "Regel gefunden": "rule found",
+  "keine passende Regel gefunden": "no matching rule found",
+  blockiert: "blocked",
+  "Regel nicht prüfbar": "rule could not be checked",
+  "UDP-Listener fehlt. Einen freien Port wählen und das LAN neu erstellen.":
+    "No UDP listener. Choose an available port and recreate the LAN.",
+  "Event über den Adapter nicht erreichbar. LAN-Event starten und TCP 47831 prüfen.":
+    "Event unreachable through adapter. Start the LAN event and check TCP 47831.",
+  "Eingehend erlauben: UDP": "Allow inbound UDP",
+  "für EasyTier und TCP 47831 nur am virtuellen Adapter. Keine TCP-Freigabe am Router.":
+    "for EasyTier and TCP 47831 only on the virtual adapter. Keep TCP closed on the router.",
+  "NixOS-Konfiguration aktivieren und erneut prüfen.":
+    "Activate the NixOS configuration and check again.",
+  "Windows Defender Firewall → Erweiterte Einstellungen → Eingehende Regeln. Aktives Profil und den Bereich der virtuellen LAN-Adressen prüfen.":
+    "Windows Defender Firewall → Advanced settings → Inbound Rules. Check the active profile and virtual LAN address range.",
+  "Systemeinstellungen → Netzwerk → Firewall → Optionen. Eingehende Verbindungen für Zockrad und zockrad-lan erlauben.":
+    "System Settings → Network → Firewall → Options. Allow incoming connections for Zockrad and zockrad-lan.",
+  "Firewall-Regeln der physischen und virtuellen Schnittstelle getrennt prüfen.":
+    "Check the firewall rules for the physical and virtual interfaces separately.",
+  "Keine öffentliche Router-Adresse. UDP":
+    "No public router address. Forward UDP",
+  "am Router an diesen PC weiterleiten. Unter „Eigene Internetadresse der Regie“ öffentliche IPv4 oder DNS-Namen mit Port eintragen und einen neuen Code senden. Bei CGNAT ist eine erreichbare Gegenstelle nötig.":
+    "to this PC on the router. Enter the public IPv4 or hostname and port under the controller internet address and send a fresh code. With CGNAT you need a reachable endpoint.",
+  "Die Einladung enthält nur lokale Adressen. Für Internet-Spiel einen neuen Code mit öffentlicher Adresse anfordern.":
+    "This invitation only contains local addresses. For internet play request a new code with a public address.",
+  "Keine Verbindung zur Regie. Adresse und UDP-Port der Einladung, Routerfreigabe und Firewall auf dem Host prüfen.":
+    "Controller unreachable. Check the invitation address and UDP port, router forwarding and host firewall.",
+  "Adapter verbunden, aber das Event antwortet nicht. Die Regie muss das LAN-Event starten und TCP 47831 am virtuellen Adapter erlauben.":
+    "Adapter connected but the event is unreachable. The host needs to start the event and allow TCP 47831 on the virtual adapter.",
+  "Event erreichbar": "Event reachable",
+  "⚠ Virtuelles LAN": "⚠ Virtual LAN",
+  "LAN-Dienst nicht erreichbar": "LAN service unreachable",
+  "LAN-Dienst nicht bestätigt. Dienst entfernen und neu einrichten.":
+    "Cannot verify LAN service. Remove the service and set it up again.",
+  "LAN-Dienst und Netzwerkhelfer passen nicht zusammen":
+    "LAN service and network helper versions differ",
+  "LAN-Dienst antwortet nicht": "LAN service is unresponsive",
+  "LAN-Dienst belegt": "LAN service busy",
+  "Netzwerkhelfer antwortet nicht. Bitte erneut verbinden.":
+    "Network helper unresponsive. Reconnect.",
+  "Verbindung zum Netzwerkhelfer verloren. Bitte erneut verbinden.":
+    "Lost connection to network helper. Reconnect.",
+  "Virtueller Adapter nicht verfügbar. Bitte erneut verbinden.":
+    "Virtual adapter unavailable. Reconnect.",
+  "Virtueller Adapter nicht bereit. Berechtigungen und Treiber prüfen.":
+    "Virtual adapter not ready. Check permissions and drivers.",
+  "Keine öffentliche Adresse. Routerfreigabe prüfen oder ausdrücklich nur im lokalen Netz einladen.":
+    "No public address. Check port forwarding or select local invitations only.",
   "Eventordner wechseln": "Switch event folder",
   "Nur eigene, vertrauenswürdige Eventordner öffnen. Die Dateien werden direkt dort verwendet.":
     "Only open trusted folders you control. Files will be used in place.",

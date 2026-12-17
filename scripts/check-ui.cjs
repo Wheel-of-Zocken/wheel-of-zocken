@@ -93,6 +93,14 @@ async function check(browser) {
             Active: true,
             Running: true,
             Hosting: true,
+            Internet: true,
+            Checks: {
+              System: "nixos",
+              UDP: "missing",
+              TCP: "rule",
+              Event: true,
+              Public: false,
+            },
             Address: "10.1.1.1",
             MTU: 1360,
             Port: 19777,
@@ -196,6 +204,12 @@ async function check(browser) {
     .locator("#lanStats")
     .getByText(/UDP.*↓ 0 B\/s ↑ 0 B\/s/)
     .waitFor();
+  await page.click("#lanHelp summary");
+  assert.match(
+    await page.innerText("#lanSteps"),
+    /allowedUDPPorts = \[ 19777 \]/,
+  );
+  assert.match(await page.innerText("#lanSteps"), /neuen Code/);
   await page.click("#lanClose");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
