@@ -127,14 +127,14 @@ if (!stage) {
           );
       }
     } else if (s.Active && !s.Hosting) {
-      if (!peers.some((p) => p.IP === s.Controller && p.Direct)) {
+      if (!peers.some((p) => p.IP === s.Controller)) {
         steps.push(
           s.LocalOnly
             ? t(
                 "Die Einladung enthält nur lokale Adressen. Für Internet-Spiel einen neuen Code mit öffentlicher Adresse anfordern.",
               )
             : t(
-                "Direktverbindung wird gesucht. Wenn sie scheitert, ausgehendes UDP prüfen und neuen Code anfordern.",
+                "Verbindung wird gesucht. Bei Problemen UDP, HTTPS und Relay-Einstellungen prüfen und neuen Code anfordern.",
               ),
         );
       } else if (checks && !checks.Event)
@@ -238,7 +238,7 @@ if (!stage) {
       : t("LAN verlassen");
     const peers = s.Peers || [],
       grants = s.Guests || [],
-      connected = host || peers.some((p) => p.IP === s.Controller && p.Direct);
+      connected = host || peers.some((p) => p.IP === s.Controller);
     const route =
       {
         pending: t("Adapter wird vorbereitet …"),
@@ -267,7 +267,7 @@ if (!stage) {
           : peers.some((p) => p.Loss > 2)
             ? t(" · Paketverlust erhöht. Netzwerk prüfen.")
             : peers.some((p) => !p.Direct)
-              ? t(" · Indirekte Verbindung. UDP-Erreichbarkeit prüfen.")
+              ? t(" · Über Mitspieler")
               : "") +
         "</span></div>",
     );
@@ -287,7 +287,7 @@ if (!stage) {
     $("lanInvite").disabled = !s.Running;
     $("lanMap").textContent = s.Internet
       ? t(
-          "Internet-Code innerhalb von drei Minuten verwenden. Bei Zeitüberschreitung einen neuen Code senden. Spielverkehr läuft nur direkt.",
+          "Internet-Code innerhalb von drei Minuten verwenden. Bei Zeitüberschreitung einen neuen Code senden. Direktverbindungen haben Vorrang.",
         )
       : t("Lokale Adressen werden in der Einladung mitgesendet.");
     for (const ip of samples.keys())
@@ -306,8 +306,11 @@ if (!stage) {
       rows
         .map((g) => {
           const p = peers.find((x) => x.IP === g.Address);
+          const outer = s.Routes?.[g.Address];
           const detail = p
-            ? (p.Direct ? t("Direkt") : t("Keine direkte Verbindung")) +
+            ? routeName(!p.Direct ? "participant" : outer?.Kind || "direct") +
+              (outer?.Region ? " · " + outer.Region.toUpperCase() : "") +
+              (outer?.Limited ? " · " + t("Relay gedrosselt") : "") +
               (p.Protocol ? " · " + p.Protocol.toUpperCase() : "") +
               (p.MS == null ? "" : " · " + p.MS.toFixed(1) + " ms") +
               performanceDetails(p) +
@@ -318,7 +321,7 @@ if (!stage) {
                 ? ""
                 : " · ↓ " + formatBytes(p.RX) + " ↑ " + formatBytes(p.TX))
             : s.Failed?.[g.ID]
-              ? t("Direktverbindung fehlgeschlagen")
+              ? t("Verbindung fehlgeschlagen")
               : g.Expires * 1000 < Date.now()
                 ? t("Abgelaufen")
                 : "Offline";

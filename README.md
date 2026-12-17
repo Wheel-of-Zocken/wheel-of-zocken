@@ -21,7 +21,7 @@ See [party controls](docs/party.md) for packaging, downloads, the readiness dash
 5. If someone plays from home, everyone enables **Remote play**. The host invites each player from the virtual LAN panel.
 6. Each game in **Bibliothek** has a hardware indicator, even before reveal. Select a game for details. Encrypted files sync ahead of the reveal. Spin the wheel to unlock a game, start practice and record the winning team. Players can later launch or host unlocked games from their library.
 
-Only join trusted events. Games and scripts run with your account's permissions. The optional EasyTier virtual LAN needs elevated setup. File sharing works independently over LAN or the internet.
+Only join trusted events. Games and scripts run with your account's permissions. The optional EasyTier virtual LAN needs elevated setup. Event and game traffic prefers direct UDP, with [participant and optional public relay fallback](docs/party.md#connection-fallback). File sharing works independently over LAN or the internet.
 
 ## Add a Syncthing distribution node
 

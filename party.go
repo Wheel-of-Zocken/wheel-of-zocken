@@ -22,6 +22,7 @@ type resultRound struct {
 	Duration            int64
 }
 type readiness struct {
+	Route                               string
 	At, Free, CacheFree, Speed, Latency int64
 	Version, Platform                   string
 	Fit                                 map[string]string
@@ -65,6 +66,9 @@ func (h *Host) partyRoutes(m *http.ServeMux) {
 			h.reports = map[string]readiness{}
 		}
 		in.Remote = r.ProtoMajor == 3
+		if !in.Remote || (in.Route != "public" && in.Route != "participant" && in.Route != "direct") {
+			in.Route = ""
+		}
 		in.At = now()
 		h.reports[id] = in
 		respond(w, h.E.Phase, nil)
@@ -169,6 +173,11 @@ func (a *App) reportLoop(ctx context.Context) {
 		if a.overlay.mu.TryLock() {
 			r.Virtual = a.overlay.state.Active
 			a.overlay.mu.Unlock()
+		}
+		if isRemote(l.Host) {
+			if route := internetEvents.route(); route != nil {
+				r.Route = route.Kind
+			}
 		}
 		hardware := c.hardware.Load()
 		c.mu.RLock()

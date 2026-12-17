@@ -97,6 +97,7 @@ func (cfg overlayConfig) forTransport(transport string) (overlayConfig, error) {
 }
 
 type overlayState struct {
+	Routes       map[string]*linkRoute
 	Failed       map[string]bool
 	ServiceIssue string
 	Checks       *lanChecks
@@ -113,6 +114,8 @@ type overlayState struct {
 	Expires                             int64
 }
 type overlayInput struct {
+	volunteer                    *directLink
+	app                          *App
 	LocalOnly                    bool
 	Transport                    string
 	Internet                     bool
@@ -322,7 +325,7 @@ func (i overlayInvite) encode() string {
 	data, _ := json.Marshal(i)
 	prefix := "woz-lan1."
 	if i.DirectUntil != 0 {
-		prefix = "zockrad-lan2."
+		prefix = "zockrad-lan3."
 	}
 	return prefix + base64.RawURLEncoding.EncodeToString(data)
 }
@@ -331,7 +334,7 @@ func readOverlayInvite(code string) (i overlayInvite, err error) {
 	raw, ok := strings.CutPrefix(strings.TrimSpace(code), "woz-lan1.")
 	direct := !ok
 	if direct {
-		raw, ok = strings.CutPrefix(strings.TrimSpace(code), "zockrad-lan2.")
+		raw, ok = strings.CutPrefix(strings.TrimSpace(code), "zockrad-lan3.")
 	}
 	if !ok || len(raw) > 6000 {
 		return i, bad
@@ -352,7 +355,7 @@ func readOverlayInvite(code string) (i overlayInvite, err error) {
 		return i, bad
 	}
 	for _, s := range i.Endpoints {
-		if !validEndpoint(s) {
+		if !direct && !validEndpoint(s) {
 			return i, bad
 		}
 	}
@@ -360,8 +363,8 @@ func readOverlayInvite(code string) (i overlayInvite, err error) {
 		return i, bad
 	}
 	if direct {
-		addr, e := netip.ParseAddrPort(i.Endpoints[0])
-		if e != nil || !addr.Addr().Is4() || !internetEndpoint(addr.String()) || len(i.Endpoints) != 1 || i.DirectUntil > time.Now().Add(introWindow+time.Minute).Unix() {
+		_, _, _, e := invitationPaths(i.Endpoints[0])
+		if e != nil || len(i.Endpoints) != 1 || i.DirectUntil > time.Now().Add(introWindow+time.Minute).Unix() {
 			return i, bad
 		}
 		if i.DirectUntil <= time.Now().Unix() {
@@ -395,7 +398,8 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 	}
 	cfg := overlayConfig{Internet: in.Internet, Op: "start", Host: in.Op == "create", MTU: in.MTU, Port: in.Port, Latency: in.Latency, Broadcast: in.Broadcast, Endpoints: []string{}}
 	state := overlayState{Internet: in.Internet, Active: true, Hosting: cfg.Host, MTU: cfg.MTU, Port: cfg.Port, Broadcast: cfg.Broadcast, Latency: cfg.Latency}
-	var direct netip.AddrPort
+	var direct, buddy netip.AddrPort
+	var public, automatic bool
 	if cfg.Host {
 		for range 32 {
 			b := randomBytes(2)
@@ -422,7 +426,9 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 		state.Expires = invite.Expires
 		state.Transport = in.Transport
 		if invite.DirectUntil != 0 {
-			direct, _ = netip.ParseAddrPort(invite.Endpoints[0])
+			direct, buddy, public, _ = invitationPaths(invite.Endpoints[0])
+			automatic = true
+			state.LocalOnly = false
 			state.Transport = "udp"
 		}
 	}
@@ -439,14 +445,15 @@ func (o *overlay) start(in overlayInput, p *preshare) error {
 	if e := o.open(); e != nil {
 		return e
 	}
-	if direct.IsValid() {
-		link, e := openDirect()
+	if automatic {
+		link, e := openPaths(public)
 		if e != nil {
 			o.close()
 			return e
 		}
 		cfg.Endpoints = []string{"udp://" + link.local.LocalAddr().String()}
 		request = cfg
+		link.buddy = buddy
 		o.track("controller", link)
 		o.waiting = time.Now()
 		link.start(cfg.Key, direct, 0)
@@ -507,11 +514,15 @@ func (o *overlay) invite(in overlayInput) (string, error) {
 		endpoints = []string{s}
 	} else if o.current.Internet && !in.LocalOnly {
 		var err error
-		link, err = openDirect()
+		link, err = openPaths(in.app != nil && !in.app.relayOff.Load())
 		if err != nil {
 			return "", err
 		}
-		endpoints = []string{link.external.String()}
+		if in.app != nil {
+			link.policy = &in.app.relayOff
+		}
+		link.parent = in.volunteer
+		endpoints = []string{link.inviteAddress()}
 	} else {
 		for _, s := range listenerAddresses(o.current.Port) {
 			h, _, _ := net.SplitHostPort(s)
@@ -597,6 +608,10 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	h := a.host
 	controller := h != nil
+	in.app = a
+	if controller && (in.Op == "invite" || in.Op == "offer") {
+		in.volunteer = a.volunteer(in.ID)
+	}
 	a.mu.Unlock()
 	o := &a.overlay
 	o.mu.Lock()
@@ -728,9 +743,20 @@ func (a *App) overlayHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	registered := o.checkService()
 	result := o.state
+	result.Routes = map[string]*linkRoute{}
 	result.Failed = map[string]bool{}
 	for id, l := range o.links {
 		result.Failed[id] = l.failed.Load()
+		addr := result.Controller
+		for _, g := range result.Guests {
+			if g.ID == id {
+				addr = g.Address
+				break
+			}
+		}
+		if route := l.route.Load(); route != nil {
+			result.Routes[addr] = route
+		}
 	}
 	result.Service = registered
 	result.ServiceIssue = o.serviceIssue

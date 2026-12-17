@@ -107,8 +107,10 @@ fn config(r: &Request) -> Result<TomlConfigLoader> {
     {
         f.bind_device = false;
     }
-    f.p2p_only = true;
-    f.disable_relay_data = true;
+    // Members of this credentialed network may route to each other.
+    // Foreign networks remain barred by private_mode and the empty whitelist.
+    f.p2p_only = false;
+    f.disable_relay_data = false;
     f.need_p2p = true;
     f.relay_network_whitelist = String::new();
     f.mtu = r.mtu.into();

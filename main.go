@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/syncthing/syncthing/lib/locations"
@@ -34,6 +35,7 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
+	relayOff            atomic.Bool
 	remote              map[string]*eventSession
 	eventKey, eventName string
 	planning            bool
@@ -56,6 +58,7 @@ func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
 	mux.HandleFunc("POST /invite-event", a.inviteEvent)
+	mux.HandleFunc("POST /relay-policy", a.relayPolicy)
 	mux.HandleFunc("GET /covers/{event}/{alias}", a.remoteCover)
 	mux.HandleFunc("POST /events", a.eventsHandler)
 	if a.client != nil {
@@ -162,13 +165,15 @@ func (a *App) local() http.Handler {
 			Desk                         *Desk
 			Hardware                     *Hardware
 			Compatibility                map[string]Compatibility
+			Route                        *linkRoute
+			RelaysOff                    bool
 			Online                       bool
 			Host, LANOffered             bool
 			LAN, Player, Platform, Error string
 			View                         *View
 			Status                       map[string]Status
 		}
-		out := local{Planning: planning, EventName: title, Tray: takeTray(), Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
+		out := local{RelaysOff: a.relayOff.Load(), Planning: planning, EventName: title, Tray: takeTray(), Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
 		if h != nil {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
@@ -198,6 +203,9 @@ func (a *App) local() http.Handler {
 			} else {
 				out.Player = l.ID
 				out.Online = isRemote(l.Host)
+				if out.Online {
+					out.Route = internetEvents.route()
+				}
 				out.LANOffered = len(v.LANOffer) > 0
 				v.LANOffer = nil
 				out.View = &v
@@ -394,6 +402,8 @@ func run() error {
 	}
 	defer func() { internet.mu.Lock(); internet.stopLocked(); internet.mu.Unlock() }()
 	a := App{internet: internet, client: c, dir: *dir, storage: *storage}
+	_, relayErr := os.Stat(filepath.Join(c.cache, "disable-public-relays"))
+	a.relayOff.Store(!os.IsNotExist(relayErr))
 	if useSavedFolder {
 		var f eventFolder
 		if b, err := os.ReadFile(a.folderPreference()); err == nil && json.Unmarshal(b, &f) == nil {

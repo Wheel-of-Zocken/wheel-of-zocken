@@ -25,7 +25,7 @@ func inspectLAN(s overlayState) *lanChecks {
 	} else {
 		connected := false
 		for _, p := range s.Peers {
-			if p.Direct && p.IP == endpoint {
+			if p.IP == endpoint {
 				connected = true
 			}
 		}

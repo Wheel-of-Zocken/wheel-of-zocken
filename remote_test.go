@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net"
 	"net/http/httptest"
+	"net/netip"
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -19,7 +21,14 @@ func testLink(t *testing.T) *directLink {
 	wire := udp()
 	return &directLink{wire: wire, local: udp(), external: wire.LocalAddr().(*net.UDPAddr).AddrPort(), skipDirectory: true}
 }
-func TestDirectEvent(t *testing.T) {
+func TestDirectEvent(t *testing.T) { joinAndPreload(t, false) }
+func TestRelayedEvent(t *testing.T) {
+	if os.Getenv("ZOCKRAD_TEST_RELAY") == "" {
+		t.Skip("live test")
+	}
+	joinAndPreload(t, true)
+}
+func joinAndPreload(t *testing.T, relay bool) {
 	h, e := preparedHost(t.TempDir(), t.TempDir())
 	must(t, e)
 	sender, _ := openPreshare(t.TempDir())
@@ -33,19 +42,27 @@ func TestDirectEvent(t *testing.T) {
 	sender.addresses = map[string]string{receiver.id: fmt.Sprintf("tcp://127.0.0.1:%d", receiver.engine.port)}
 	h.transfer = sender
 	s := eventSession{link: testLink(t)}
+	guest := testLink(t)
+	if relay {
+		s.link.external, guest.external = netip.AddrPort{}, netip.AddrPort{}
+		s.link.public, guest.public = true, true
+	}
 	key := token()
 	must(t, s.serve(h, key))
 	defer s.close()
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	origin := "https://test" + remoteSuffix
 	internetEvents.Lock()
-	_, e = internetEvents.attach(ctx, testLink(t), s.link.external, key, origin)
+	_, e = internetEvents.attach(ctx, guest, s.link.external, key, origin)
 	internetEvents.Unlock()
 	must(t, e)
 	defer internetEvents.disconnect()
 	l := Link{Host: origin, Credential: token(), Name: "Ada"}
 	must(t, call("POST", origin+"/join", "", l, &l.ID))
+	if relay {
+		awaitPath(t, "public", s.link, guest)
+	}
 	if l.ID == "" || !l.matches(origin) {
 		t.Fatal("missing seat")
 	}

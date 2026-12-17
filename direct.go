@@ -4,13 +4,11 @@ package main
 // A loopback socket hands the already encrypted datagrams to EasyTier. The
 // discovery service only ever sees a single encrypted guest address.
 import (
-	"bytes"
 	"context"
-	"crypto/hmac"
-	"encoding/binary"
 	"errors"
 	"net"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -18,12 +16,21 @@ import (
 )
 
 type directLink struct {
-	skipDirectory bool
-	wire, local   *net.UDPConn
-	external      netip.AddrPort
-	stun          netip.AddrPort
-	stop          context.CancelFunc
-	ready, failed atomic.Bool
+	skipDirectory       bool
+	in                  chan wirePacket
+	localPeer           atomic.Pointer[netip.AddrPort]
+	route               atomic.Pointer[linkRoute]
+	public              bool
+	policy              *atomic.Bool
+	parent              *directLink
+	buddy               netip.AddrPort
+	control, capability assistKey
+	children            sync.Map
+	wire, local         *net.UDPConn
+	external            netip.AddrPort
+	stun                netip.AddrPort
+	stop                context.CancelFunc
+	ready, failed       atomic.Bool
 }
 
 func openDirect() (*directLink, error) {
@@ -91,123 +98,55 @@ func (l *directLink) close() {
 func (l *directLink) start(key string, target netip.AddrPort, hostPort int) {
 	ctx, stop := context.WithCancel(context.Background())
 	l.stop = stop
+	l.in = make(chan wirePacket, 256)
+	l.control = assistKey(introKey(key, "assist/control"))
+	l.capability = assistKey(introKey(key, "assist/forward"))
 	go l.run(ctx, key, target, hostPort)
 }
 
-func (l *directLink) run(ctx context.Context, key string, target netip.AddrPort, hostPort int) {
-	defer l.close()
-	host := hostPort != 0
-	timeout := introWindow
-	if !host {
-		timeout = 45 * time.Second
+func (l *directLink) publicAllowed() bool { return l.public && (l.policy == nil || !l.policy.Load()) }
+func (l *directLink) delay(d time.Duration) time.Duration {
+	if !l.external.IsValid() {
+		return 0
 	}
-	intro, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	candidates := make(chan netip.AddrPort, 1)
-	if !l.skipDirectory {
-		go l.discover(intro, key, host, candidates)
-	}
-	mine, theirs := "guest", "host"
-	if host {
-		mine, theirs = theirs, mine
-	}
-	hello := introKey(key, mine+"/hello")
-	ack := introKey(key, mine+"/ack")
-	expectHello := introKey(key, theirs+"/hello")
-	expectAck := introKey(key, theirs+"/ack")
-	var buf [2048]byte
-	var next time.Time
-	refresh := time.Now().Add(12 * time.Second)
+	return d
+}
+func (l *directLink) readWire(ctx context.Context) {
+	var b [2304]byte
 	for {
-		if intro.Err() != nil {
-			l.failed.Store(ctx.Err() == nil)
+		n, src, e := l.wire.ReadFromUDPAddrPort(b[:])
+		if e != nil {
 			return
 		}
 		select {
-		case addr := <-candidates:
-			target = addr
-		default:
-		}
-		now := time.Now()
-		if target.IsValid() && now.After(next) {
-			_, _ = l.wire.WriteToUDPAddrPort(hello, target)
-			next = now.Add(500 * time.Millisecond)
-		}
-		if l.stun.IsValid() && now.After(refresh) {
-			// RFC 8489 binding request keeps the mapping alive while the invitation
-			// is being copied. Stop contacting STUN once the direct path is up.
-			request := make([]byte, 20)
-			request[1] = 1
-			binary.BigEndian.PutUint32(request[4:], 0x2112a442)
-			copy(request[8:], randomBytes(12))
-			_, _ = l.wire.WriteToUDPAddrPort(request, l.stun)
-			refresh = now.Add(12 * time.Second)
-		}
-		_ = l.wire.SetReadDeadline(now.Add(250 * time.Millisecond))
-		n, src, err := l.wire.ReadFromUDPAddrPort(buf[:])
-		if err != nil {
-			if intro.Err() != nil || ctx.Err() != nil {
-				continue
-			}
-			if e, ok := err.(net.Error); ok && e.Timeout() {
-				continue
-			}
-			l.failed.Store(true)
+		case l.in <- wirePacket{src: src, data: append([]byte(nil), b[:n]...)}:
+		case <-ctx.Done():
 			return
 		}
-		if hmac.Equal(buf[:n], expectHello) {
-			_, _ = l.wire.WriteToUDPAddrPort(ack, src)
-			target = src
-		} else if src == target && hmac.Equal(buf[:n], expectAck) {
-			break
-		}
 	}
-	cancel()
-	_ = l.wire.SetReadDeadline(time.Time{})
-	l.ready.Store(true)
-	var localPeer atomic.Pointer[netip.AddrPort]
-	if host {
+}
+func (l *directLink) sendLocal(hostPort int) {
+	if hostPort != 0 {
 		addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(hostPort))
-		localPeer.Store(&addr)
+		l.localPeer.Store(&addr)
 	}
-	go func() {
-		var data [2048]byte
-		for {
-			n, src, e := l.local.ReadFromUDPAddrPort(data[:])
-			if e != nil {
-				return
-			}
-			if !src.Addr().IsLoopback() {
-				continue
-			}
-			if host && src != *localPeer.Load() {
-				continue
-			}
-			if !host {
-				if prev := localPeer.Load(); prev == nil || *prev != src {
-					localPeer.Store(&src)
-				}
-			}
-			_, _ = l.wire.WriteToUDPAddrPort(data[:n], target)
-		}
-	}()
+	var buf [2048]byte
 	for {
-		n, src, e := l.wire.ReadFromUDPAddrPort(buf[:])
+		n, src, e := l.local.ReadFromUDPAddrPort(buf[:])
 		if e != nil {
-			if ctx.Err() == nil {
-				l.failed.Store(true)
-			}
 			return
 		}
-		if src != target {
+		if !src.Addr().IsLoopback() {
 			continue
 		}
-		if bytes.Equal(buf[:n], expectHello) {
-			_, _ = l.wire.WriteToUDPAddrPort(ack, src)
-			continue
+		if prev := l.localPeer.Load(); prev == nil || *prev != src {
+			if hostPort != 0 {
+				continue
+			}
+			l.localPeer.Store(&src)
 		}
-		if dst := localPeer.Load(); dst != nil && !bytes.Equal(buf[:n], expectAck) {
-			_, _ = l.local.WriteToUDPAddrPort(buf[:n], *dst)
+		if r := l.route.Load(); r != nil {
+			r.send(buf[:n])
 		}
 	}
 }
@@ -216,6 +155,9 @@ func (l *directLink) discover(ctx context.Context, key string, host bool, candid
 	i := newIntroduction(key)
 	var data []byte
 	if !host {
+		if !l.external.IsValid() {
+			return
+		}
 		// A full-cone NAT can finish the handshake without a directory write.
 		select {
 		case <-ctx.Done():

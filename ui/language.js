@@ -1,5 +1,27 @@
 "use strict";
 const translations = {
+  "Relay gedrosselt": "Relay rate limited",
+  "Nur vertrauenswürdigen Events beitreten. STUN und Pkarr helfen bei der Suche. Teilnehmer können verschlüsselte Pakete weiterleiten. Bei Bedarf helfen öffentliche Iroh-Relays. Syncthing verteilt Downloads separat.":
+    "Only join trusted events. STUN and Pkarr help with discovery. Players may forward encrypted packets. Public Iroh relays can help if needed. Syncthing handles downloads separately.",
+  "Öffentliche Iroh-Relays als letzten Ausweg erlauben":
+    "Allow public Iroh relays as a last resort",
+  "Gilt für Event und virtuelles LAN. Änderungen können Verbindungen trennen. Danach neue Codes senden.":
+    "Applies to the event and virtual LAN. Changes can disconnect players. Send new codes afterwards.",
+  "Über Mitspieler": "Via participant",
+  "Öffentliches Relay": "Public relay",
+  "Verbindung wird gesucht …": "Finding a route \u2026",
+  "Öffentliche Relays abschalten? Betroffene Spieler können die Verbindung verlieren.":
+    "Disable public relays? Players using them may disconnect.",
+  "Bitte neue Einladung erstellen.": "Create a new invitation.",
+  "Verbindung wird gesucht. Bei Problemen UDP, HTTPS und Relay-Einstellungen prüfen und neuen Code anfordern.":
+    "Connecting. If this fails, check UDP, HTTPS and relay settings and request a new code.",
+  "· Über Mitspieler": "\u00b7 Via participant",
+  "Internet-Code innerhalb von drei Minuten verwenden. Bei Zeitüberschreitung einen neuen Code senden. Direktverbindungen haben Vorrang.":
+    "Use the internet code within three minutes. Send a new one if it expires. Direct connections take priority.",
+  "Verbindung fehlgeschlagen": "Connection failed",
+  "Kein Verbindungsweg erreichbar. UDP, HTTPS und Relay-Einstellungen prüfen und neuen Code anfordern.":
+    "No route available. Check UDP, HTTPS and relay settings and request a new code.",
+
   "Event beitreten": "Join an event",
   "Mit Event-Code": "Use event code",
   "Vor Ort im LAN": "On the local network",

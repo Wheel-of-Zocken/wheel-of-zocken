@@ -67,7 +67,11 @@
         "/s" +
         eta(missing, r.Speed) +
         "</span><span>" +
-        (r.Virtual ? t("Virtuelles LAN") : "LAN") +
+        (r.Remote
+          ? routeName(r.Route)
+          : r.Virtual
+            ? t("Virtuelles LAN")
+            : "LAN") +
         " · " +
         r.Latency +
         " ms</span><span>" +

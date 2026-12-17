@@ -69,7 +69,7 @@ async function check(browser) {
         {
           "/local": fresh ? {} : state,
           "/find": [],
-          "/invite-event": "zockrad-event1.example.1900000000.192.0.2.1:19000",
+          "/invite-event": "zockrad-event2.example.1900000000.192.0.2.1:19000",
           "/events": [
             {
               Key: "main",
@@ -182,9 +182,10 @@ async function check(browser) {
   assert.match(await page.innerText("#teams"), /Nova \(du\)/);
   assert.match(await page.innerText("#teams"), /Ersatzbank/);
   await page.click("#inviteEvent");
+  assert(await page.isChecked("#hostPublic"));
   await page.click("#generateEvent");
   await page.waitForSelector("#eventShare");
-  assert.match(await page.inputValue("#eventShare"), /^zockrad-event1/);
+  assert.match(await page.inputValue("#eventShare"), /^zockrad-event2/);
   await page.click("#eventInvitation form button");
   await page.click("#hostBtn");
   await page.waitForSelector("#manager [data-event-op=stop]");

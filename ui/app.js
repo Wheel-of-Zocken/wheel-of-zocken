@@ -715,7 +715,65 @@ function chooseRoute(code) {
 }
 $("viaCode").onclick = () => chooseRoute(true);
 $("viaLAN").onclick = () => chooseRoute(false);
+function routeName(kind) {
+  return t(
+    {
+      direct: "Direkt",
+      participant: "Über Mitspieler",
+      public: "Öffentliches Relay",
+    }[kind] || "Verbindung wird gesucht …",
+  );
+}
+function syncRelayPolicy() {
+  for (const id of ["hostPublic", "lanPublic"]) {
+    const checkbox = $(id);
+    if (!checkbox.disabled) checkbox.checked = !local.RelaysOff;
+  }
+  $("lanPublicLabel").hidden = !local.Host;
+}
+for (const id of ["hostPublic", "lanPublic"])
+  $(id).onchange = async (e) => {
+    const disabled = !e.target.checked;
+    if (
+      disabled &&
+      !(await ask(
+        t(
+          "Öffentliche Relays abschalten? Betroffene Spieler können die Verbindung verlieren.",
+        ),
+      ))
+    ) {
+      syncRelayPolicy();
+      return;
+    }
+    $("hostPublic").disabled = $("lanPublic").disabled = true;
+    try {
+      await request("/relay-policy", { Disabled: disabled });
+      local.RelaysOff = disabled;
+      $("eventShare").value = $("lanShare").value = "";
+      $("lanOutput").hidden =
+        $("eventOutput").hidden =
+        $("copyEvent").hidden =
+          true;
+      $("eventFeedback").textContent = t("Bitte neue Einladung erstellen.");
+    } catch (e) {
+      note(e.message);
+    } finally {
+      $("hostPublic").disabled = $("lanPublic").disabled = false;
+      syncRelayPolicy();
+    }
+  };
 function renderArrival(games, players, phase) {
+  syncRelayPolicy();
+  const route = $("connectionRoute");
+  route.hidden = !local.Online;
+  if (!route.hidden) {
+    route.dataset.kind = local.Route?.Kind || "";
+    route.textContent =
+      routeName(local.Route?.Kind) +
+      (local.Route?.Region ? " · " + local.Route.Region.toUpperCase() : "") +
+      (local.Route ? " · " + Math.round(local.Route.MS) + " ms" : "") +
+      (local.Route?.Limited ? " · " + t("Relay gedrosselt") : "");
+  }
   const code = withCode && !local.Host;
   $("joinRoute").hidden = $("routeHint").hidden = !!local.Host;
   $("byCode").hidden = $("joinInfo").hidden = !code;

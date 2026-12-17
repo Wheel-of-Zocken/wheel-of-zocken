@@ -200,6 +200,7 @@
       </div>
     </aside>
     <main>
+      <div id="connectionRoute" hidden role="status"></div>
       <div class="lanJoin" id="lanOffer" hidden>
         <span
           >Die Regie lädt dich ins virtuelle LAN ein. Der Netzwerkhelfer
@@ -278,7 +279,7 @@
                   id="eventCode"
                   spellcheck="false"
                   autocomplete="off"
-                  placeholder="zockrad-event1.…"
+                  placeholder="zockrad-event2.…"
               /></label>
               <label id="manual"
                 >Controller-Adresse<input
@@ -289,9 +290,10 @@
               <datalist id="addresses"></datalist>
               <div class="actions">
                 <div id="joinInfo" hidden>
-                  Nur vertrauenswürdigen Events beitreten. STUN und Pkarr
-                  unterstützen die Direktsuche. Syncthing kann verschlüsselte
-                  Downloads über Relays übertragen.
+                  Nur vertrauenswürdigen Events beitreten. STUN und Pkarr helfen
+                  bei der Suche. Teilnehmer können verschlüsselte Pakete
+                  weiterleiten. Bei Bedarf helfen öffentliche Iroh-Relays.
+                  Syncthing verteilt Downloads separat.
                 </div>
                 <button class="primary" id="joinNow">Beitreten →</button
                 ><button type="button" id="find">LAN durchsuchen</button>
@@ -536,6 +538,14 @@
         STUN und Pkarr helfen bei der Direktsuche und sehen IP-Adressen.
         Syncthing verteilt verschlüsselte Spiele bei Bedarf über Relays.
       </p>
+      <label
+        ><input id="hostPublic" type="checkbox" /> Öffentliche Iroh-Relays als
+        letzten Ausweg erlauben</label
+      >
+      <p>
+        Gilt für Event und virtuelles LAN. Änderungen können Verbindungen
+        trennen. Danach neue Codes senden.
+      </p>
       <label id="eventOutput" hidden
         >Persönlicher Event-Code<input id="eventShare" readonly
       /></label>
@@ -551,6 +561,10 @@
         ><button id="lanClose" aria-label="Schließen">✕</button>
       </div>
       <h2 id="lanTitle">Virtuelles LAN</h2>
+      <label id="lanPublicLabel"
+        ><input type="checkbox" id="lanPublic" /> Öffentliche Iroh-Relays als
+        letzten Ausweg erlauben</label
+      >
       <p id="lanNote" role="status"></p>
       <div class="actions">
         <button id="lanTest">LAN-Suche testen</button
@@ -583,7 +597,7 @@
           >Persönlicher Einladungscode<input
             autocomplete="off"
             id="lanCode"
-            placeholder="woz-lan1.…"
+            placeholder="zockrad-lan3.…"
             spellcheck="false"
         /></label>
         <label id="lanInternetLabel"

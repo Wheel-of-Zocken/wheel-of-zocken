@@ -1964,3 +1964,27 @@ select {
 #eventInvitation input {
   width: 100%;
 }
+#connectionRoute {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--muted);
+  padding: 8px 0;
+}
+#connectionRoute::before {
+  content: "";
+  background: #ff7777;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+#connectionRoute[data-kind="direct"]::before {
+  background: var(--lime);
+}
+#connectionRoute[data-kind="participant"]::before {
+  background: #ffd675;
+}
+#connectionRoute[data-kind="public"]::before {
+  background: #ff9651;
+}

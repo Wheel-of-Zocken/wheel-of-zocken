@@ -15,16 +15,17 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 )
 
-const eventPrefix = "zockrad-event1."
+const eventPrefix = "zockrad-event2."
 const remoteSuffix = ".event.invalid"
 
-var errDirect = errors.New("Keine direkte UDP-Verbindung möglich. Netzwerk prüfen und neuen Code anfordern. Striktes NAT kann die Verbindung verhindern.")
+var errDirect = errors.New("Kein Verbindungsweg erreichbar. UDP, HTTPS und Relay-Einstellungen prüfen und neuen Code anfordern.")
 var errExpired = errors.New("Einladung abgelaufen. Bitte neuen Code anfordern.")
 
 // Both endpoints derive separate short-lived TLS identities from a personal
@@ -64,6 +65,7 @@ func eventTLS(key string, host bool) (*tls.Config, error) {
 }
 
 type eventSession struct {
+	player  atomic.Pointer[string]
 	link    *directLink
 	server  *http3.Server
 	socket  *net.UDPConn
@@ -88,7 +90,18 @@ func (s *eventSession) serve(h *Host, key string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /sync/internet", h.registerInternet)
 	mux.Handle("/sync/lan", http.NotFoundHandler())
-	mux.Handle("/", h.handler())
+	events := h.handler()
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/presence" {
+			h.mu.Lock()
+			id := h.E.Credentials[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+			h.mu.Unlock()
+			if id != "" {
+				s.player.Store(&id)
+			}
+		}
+		events.ServeHTTP(w, r)
+	}))
 	s.server = &http3.Server{TLSConfig: cfg, Handler: mux, MaxHeaderBytes: 16384}
 	go s.server.Serve(sock)
 	s.created = time.Now()
@@ -103,7 +116,7 @@ func (a *App) inviteEvent(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, errors.New("Zuerst das Event starten"))
 		return
 	}
-	link, e := openDirect()
+	link, e := openPaths(!a.relayOff.Load())
 	if e != nil {
 		respond(w, nil, e)
 		return
@@ -122,6 +135,8 @@ func (a *App) inviteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := base64.RawURLEncoding.EncodeToString(randomBytes(32))
+	link.policy = &a.relayOff
+	link.parent = a.volunteer("")
 	s := &eventSession{link: link}
 	if e = s.serve(h, key); e != nil {
 		link.close()
@@ -132,7 +147,7 @@ func (a *App) inviteEvent(w http.ResponseWriter, r *http.Request) {
 		a.remote = map[string]*eventSession{}
 	}
 	a.remote[key] = s
-	respond(w, fmt.Sprintf("%s%s.%d.%s", eventPrefix, key, s.created.Add(introWindow).Unix(), link.external), nil)
+	respond(w, fmt.Sprintf("%s%s.%d.%s", eventPrefix, key, s.created.Add(introWindow).Unix(), link.inviteAddress()), nil)
 }
 
 // The synthetic origin is scoped to one invitation. Never let a disconnected
@@ -176,8 +191,8 @@ func (t *eventTransport) connect(ctx context.Context, code string) (string, erro
 		return "", errCandidate
 	}
 	raw, e := base64.RawURLEncoding.DecodeString(parts[0])
-	target, err := netip.ParseAddrPort(parts[2])
-	if _, bad := fmt.Sscan(parts[1], &expiry); bad != nil || err != nil || !target.Addr().Is4() || !internetEndpoint(parts[2]) || e != nil || len(raw) != 32 {
+	target, buddy, public, err := invitationPaths(parts[2])
+	if _, bad := fmt.Sscan(parts[1], &expiry); bad != nil || err != nil || e != nil || len(raw) != 32 {
 		return "", errCandidate
 	}
 	origin := "https://" + hash(raw)[:32] + remoteSuffix
@@ -189,10 +204,11 @@ func (t *eventTransport) connect(ctx context.Context, code string) (string, erro
 	if expiry < time.Now().Unix() || expiry > time.Now().Add(introWindow+time.Minute).Unix() {
 		return "", errExpired
 	}
-	link, e := openDirect()
+	link, e := openPaths(public)
 	if e != nil {
 		return "", e
 	}
+	link.buddy = buddy
 	return t.attach(ctx, link, target, parts[0], origin)
 }
 func (t *eventTransport) attach(ctx context.Context, link *directLink, target netip.AddrPort, key, origin string) (string, error) {
