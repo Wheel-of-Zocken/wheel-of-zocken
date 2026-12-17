@@ -4,6 +4,8 @@
 
 [Download snapshots](https://github.com/Zockrad/Zockrad/releases) for Windows, macOS or Linux (x64 and ARM64). The interface is in German. Portable builds run without administrator rights. Windows needs WebView2 and Linux needs WebKitGTK 4.1.
 
+On x64 or ARM64 Linux, run `nix run github:Zockrad/Zockrad` or [add the flake to NixOS](docs/nix.md). Main builds are available through Cachix.
+
 ## Host a party
 
 1. Start the controller. In **Bibliothek → Spiel hinzufügen**, add portable games you have permission to share. Zockrad ships without games. [Configure launch commands, servers and shared game files](docs/profiles.md).
