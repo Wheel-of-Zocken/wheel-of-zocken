@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 
 async function check(browser) {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "de-DE" });
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error));
@@ -50,6 +50,8 @@ async function check(browser) {
     Status: { [game.Alias]: status },
   };
   const library = { Items: [] };
+  let prefs = { Language: "en" },
+    fresh = true;
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== "http://desktop.test") return route.abort();
@@ -62,7 +64,16 @@ async function check(browser) {
     return route.fulfill({
       json:
         {
-          "/local": state,
+          "/local": fresh ? {} : state,
+          "/find": [],
+          "/preferences":
+            route.request().method() === "POST"
+              ? (prefs = route.request().postDataJSON())
+              : prefs,
+          "/desktop":
+            route.request().postDataJSON()?.Op === "folder"
+              ? "/tmp/picked"
+              : false,
           "/downloads": {
             Settings: { Auto: true, Paused: false, Down: 550, Up: 0 },
             Network: 2048,
@@ -86,6 +97,37 @@ async function check(browser) {
     });
   });
   await page.goto("http://desktop.test/?desktop=1");
+  await page.waitForSelector("#welcomeDialog[open]");
+  assert.match(
+    await page.innerText("#welcomeDialog"),
+    /Welcome to the LAN party/,
+  );
+  await page.click('[data-start="join"]');
+  await page.waitForFunction(() => document.activeElement.id === "name");
+  await page.click("#settingsBtn");
+  await page.click("[data-section=support]");
+  assert.match(await page.innerText("#checks"), /No active event/);
+  await page.click("[data-section=general]");
+  await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/preferences") && r.request().method() === "POST",
+    ),
+    page.click("#alerts"),
+  ]);
+  assert(prefs.Seen && prefs.Notifications);
+  await page.click("#settings form button");
+  await page.click("#libraryBtn");
+  await page.click("#railToggle");
+  assert(!(await page.isVisible(".libRail")));
+  await page.click("#railToggle");
+  await page.click("#eventBtn");
+  await page.click("#settingsBtn");
+  fresh = false;
+  await Promise.all([
+    page.waitForNavigation(),
+    page.selectOption("#settings .language", "de"),
+  ]);
   await page.click("#aboutBtn.available");
   assert.match(await page.innerText("#buildInfo"), /Portabel.*Snapshot/);
   assert.match(await page.innerText("#updateAction"), /alpha.3 herunterladen/);
@@ -131,6 +173,11 @@ async function check(browser) {
   await page.getByText("Starting <test>", { exact: true }).waitFor();
   await page.click("#launchLog button:first-of-type");
   await page.click("#libAdd");
+  await page.click("input[name=Directory] + .picker");
+  await page.waitForFunction(
+    () =>
+      document.querySelector("input[name=Directory]").value === "/tmp/picked",
+  );
   await page.fill("input[name=Directory]", "/tmp/fixture");
   await page.click("#scanEntry");
   await page.waitForFunction(
@@ -175,6 +222,9 @@ async function check(browser) {
   await page.waitForSelector(".libTile[data-lib=item]");
   assert.equal(await page.locator(".libTile").count(), 1);
   assert(await page.isVisible(".libTile[data-lib=item] .tileFit.fail"));
+  await page.click(".libTile[data-lib=item]", { button: "right" });
+  await page.getByText("Eigenschaften", { exact: true }).click();
+  await page.waitForSelector("#posterFile");
   view.Show = {
     Break: "Pause",
     From: Date.now() - 1000,

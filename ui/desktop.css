@@ -1,0 +1,272 @@
+header {
+  padding-inline: clamp(12px, 3vw, 48px);
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 68px;
+  padding-block: 10px;
+}
+header .online {
+  margin-left: auto;
+}
+#settingsBtn {
+  font: 22px/1 system-ui;
+  padding: 7px 10px;
+}
+button,
+input,
+select {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+#library.collapsed .libRail {
+  display: none;
+}
+#library.collapsed .libLayout {
+  grid-template-columns: minmax(0, 1fr);
+}
+#railToggle {
+  font-size: 18px;
+}
+.picker {
+  display: block;
+  font-size: 13px;
+  margin: 6px 0;
+}
+dialog {
+  border-radius: 20px;
+  box-shadow: 0 24px 80px #08051291;
+}
+dialog[open] {
+  animation: arrive 0.16s ease-out;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+dialog::backdrop {
+  background: #0b0615ab;
+  backdrop-filter: blur(4px);
+}
+#welcomeDialog,
+#settings {
+  max-width: 94vw;
+  width: min(670px, 94vw);
+  padding: clamp(20px, 4vw, 36px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--card);
+}
+#settings form[method="dialog"] {
+  float: right;
+  display: block;
+  width: auto;
+}
+#welcomeDialog {
+  background:
+    radial-gradient(ellipse at 100% 0%, #503461, transparent 65%),
+    var(--surface);
+}
+#welcomeDialog img {
+  vertical-align: middle;
+  margin-right: 14px;
+}
+#welcomeDialog small {
+  color: var(--pink);
+  letter-spacing: 0.14em;
+  font-weight: 800;
+}
+#welcomeDialog h2,
+#settings h2 {
+  font-size: clamp(24px, 4vw, 36px);
+  line-height: 1.13;
+  margin: 20px 0 10px;
+}
+#welcomeDialog p,
+#settings p,
+#checks {
+  font-size: 15px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.startGrid,
+.settingsLayout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0;
+}
+.startGrid button {
+  text-align: left;
+  padding: 22px 18px;
+  white-space: normal;
+  border-radius: 16px;
+  background: var(--field);
+  border: 1px solid var(--line);
+}
+.startGrid button:hover {
+  border-color: var(--lilac);
+  background: #49365e;
+}
+.startGrid strong {
+  display: block;
+  color: var(--lime);
+  font-size: 19px;
+  margin-bottom: 8px;
+}
+.startGrid button + button strong {
+  color: var(--pink);
+}
+.startGrid span {
+  display: block;
+  color: var(--card);
+  font:
+    500 15px/1.5 DM,
+    sans-serif;
+}
+#welcomeDialog .actions {
+  justify-content: space-between;
+}
+.language {
+  width: auto;
+  display: block;
+  margin: 0;
+}
+.settingsLayout {
+  grid-template-columns: 185px 1fr;
+  min-height: 236px;
+}
+#categories,
+#quick[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#categories button,
+#quick button {
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  white-space: normal;
+}
+#categories button[aria-pressed="true"],
+#categories button:hover,
+#quick button:hover {
+  background: var(--field);
+  color: var(--lime);
+}
+.settingsLayout section {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+.settingsLayout label {
+  display: block;
+  margin-bottom: 18px;
+  font-size: 15px;
+}
+.settingsLayout select {
+  margin-top: 8px;
+}
+#quick {
+  margin: 0;
+  padding: 7px;
+  position: fixed;
+  border-radius: 12px;
+}
+#quick::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+#recovery {
+  position: fixed;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bar);
+  padding: 12px 20px;
+  z-index: 10;
+  border-radius: 16px;
+  color: var(--pink);
+}
+#recovery button,
+#libStatus button {
+  margin-left: 10px;
+}
+#libContent[inert]:empty:after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 230px;
+  border-radius: 16px;
+  background: linear-gradient(
+    105deg,
+    var(--field) 35%,
+    #554465 50%,
+    var(--field) 65%
+  );
+  background-size: 300% 100%;
+  animation: sheen 1.5s linear infinite;
+}
+@keyframes sheen {
+  from {
+    background-position: 100%;
+  }
+  to {
+    background-position: 0;
+  }
+}
+@media (max-width: 1000px) {
+  header .online {
+    display: none;
+  }
+  #settingsBtn {
+    margin-left: auto;
+  }
+  header button {
+    padding: 9px;
+  }
+}
+@media (max-width: 620px) {
+  .startGrid,
+  .settingsLayout {
+    grid-template-columns: 1fr;
+  }
+  #categories {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .settingsLayout section {
+    padding: 0;
+    border: 0;
+  }
+  #welcomeDialog img {
+    width: 42px;
+  }
+  .libHead {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open],
+  #libContent[inert]:empty:after {
+    animation: none;
+  }
+  button,
+  input,
+  select {
+    transition: none;
+  }
+}
+#diagnosis {
+  white-space: pre-line;
+}

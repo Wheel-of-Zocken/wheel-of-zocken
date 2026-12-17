@@ -140,6 +140,9 @@ func (c *Client) check(id string, p Package, repair bool) (checkResult, error) {
 			// Bypass the in-memory cache to recover blocks from a second verified copy.
 			for i, block := range part.Chunks {
 				c.operation.Store(&operationProgress{"Download-Blöcke", int64(i), int64(len(part.Chunks)), false})
+				if c.cancelled.Load() {
+					return result, errors.New("Abgebrochen")
+				}
 				c.blockMu.Lock()
 				delete(c.verified, block)
 				c.blockMu.Unlock()
@@ -163,6 +166,9 @@ func (c *Client) check(id string, p Package, repair bool) (checkResult, error) {
 		}
 		for i, f := range z.File {
 			c.operation.Store(&operationProgress{"Spieldateien", int64(i), int64(len(z.File)), false})
+			if c.cancelled.Load() {
+				return result, errors.New("Abgebrochen")
+			}
 			broken, err := inspectFile(root, f, p.Entry, repair)
 			if err != nil {
 				return result, fmt.Errorf("%s: %w", f.Name, err)

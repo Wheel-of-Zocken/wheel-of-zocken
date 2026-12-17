@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"sync/atomic"
+	"unsafe"
 
 	"fyne.io/systray"
 	webview "github.com/jchv/go-webview2"
@@ -28,6 +29,12 @@ func windowsTray(ctx context.Context, w webview.WebView) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	callback := windows.NewCallback(func(hwnd, msg, wp, lp, id, data uintptr) uintptr {
 		const wmClose = 0x10
+		if msg == wmClose || msg == 2 {
+			var rect [4]int32
+			if ok, _, _ := user.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&rect))); ok != 0 && rect[0] > -30000 {
+				rememberBounds(bounds{rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]})
+			}
+		}
 		if msg == wmClose && ready.Load() && ctx.Err() == nil {
 			show.Call(hwnd, 0) // SW_HIDE
 			return 0

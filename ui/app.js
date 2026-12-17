@@ -41,9 +41,9 @@ async function request(path, data) {
           headers: { "X-WOZ": "1", "Content-Type": "application/json" },
           body: JSON.stringify(data),
         };
-  const r = await fetch(path, options),
+  const r = await trackedFetch(path, options),
     j = await r.json();
-  if (!r.ok) throw Error(j.error || r.statusText);
+  if (!r.ok) throw Error(t(j.error || r.statusText));
   return j;
 }
 function act(op, extra = {}) {
@@ -79,11 +79,12 @@ function scheduleAnnouncement(game) {
     if (elapsed >= 2600) return;
     if (!v || v.Selected !== game?.Alias || v.Phase !== kind) return;
     $("announceLabel").textContent = victory
-      ? "RUNDE " + v.Round + " / SIEG"
+      ? t("RUNDE ") + v.Round + t(" / SIEG")
       : kind === "match"
-        ? "MATCHSTART"
-        : "SPIEL ENTHÜLLT";
+        ? t("MATCHSTART")
+        : t("SPIEL ENTHÜLLT");
     $("announceTitle").textContent = victory ? "Team " + v.Winner : game.Name;
+    if (!stage) notifyPhase(kind);
     $("announcement").hidden = false;
     $("announcement").style.setProperty("--elapsed", -elapsed + "ms");
     hideTimer = setTimeout(() => {
@@ -100,7 +101,11 @@ function formatBytes(n) {
     i++;
   }
   return (
-    n.toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " " + units[i]
+    n.toLocaleString(document.documentElement.lang, {
+      maximumFractionDigits: 1,
+    }) +
+    " " +
+    units[i]
   );
 }
 const fitLabels = {
@@ -127,7 +132,7 @@ function hardwareCard(result) {
           : ' <small class="' +
             esc(c.State) +
             '">(' +
-            (c.State === "unknown" ? "Manuell prüfen" : fitLabels[c.State]) +
+            (c.State === "unknown" ? t("Manuell prüfen") : fitLabels[c.State]) +
             ")</small>") +
         "</li>",
     ).join("") +
@@ -143,14 +148,15 @@ function renderCompatibility(games) {
   if (hw) {
     const memory = (n) =>
       n
-        ? (n / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 }) +
-          " GB"
+        ? (n / 1024).toLocaleString(document.documentElement.lang, {
+            maximumFractionDigits: 1,
+          }) + " GB"
         : "";
     const field = (title, value) =>
       "<div><dt>" +
       esc(title) +
       "</dt><dd>" +
-      esc(value || "Nicht erkannt") +
+      esc(value || t("Nicht erkannt")) +
       "</dd></div>";
     const system =
       { linux: "Linux", darwin: "macOS", windows: "Windows" }[local.Platform] ||
@@ -159,17 +165,17 @@ function renderCompatibility(games) {
     changed(
       "rigSpecs",
       field("System", [system, arch].filter(Boolean).join(" ")) +
-        field("Prozessor", hw.CPU?.replace(/\s+\d+-Core Processor$/, "")) +
+        field(t("Prozessor"), hw.CPU?.replace(/\s+\d+-Core Processor$/, "")) +
         field(
-          hw.RAMLowerBound ? "Nutzbarer RAM" : "Arbeitsspeicher",
+          hw.RAMLowerBound ? t("Nutzbarer RAM") : t("Arbeitsspeicher"),
           memory(hw.RAMMiB),
         ) +
         (hw.GPUs?.map((g) =>
           field(
-            "Grafikkarte",
+            t("Grafikkarte"),
             g.Name + (g.VRAMMiB ? " · " + memory(g.VRAMMiB) + " VRAM" : ""),
           ),
-        ).join("") || field("Grafikkarte", hw.VulkanGPU)),
+        ).join("") || field(t("Grafikkarte"), hw.VulkanGPU)),
     );
   }
   if (!panel.dataset.alias) return;
@@ -193,14 +199,16 @@ function renderCompatibility(games) {
           '<article class="card"><div class="checkHeading">' +
           (x.Cover
             ? '<img alt="Spielcover" src="' + esc(x.Cover) + '">'
-            : '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>') +
+            : t(
+                '<div class="sealedArt" aria-label="Versiegeltes Spiel">?</div>',
+              )) +
           "<div><h2>" +
           esc(x.Name || x.Alias) +
           "</h2>" +
           (privateGame
             ? '<div class="meta">' +
               esc(card.Alias) +
-              (card.Name ? " · Enthüllt" : " · Nur für die Regie") +
+              (card.Name ? t(" · Enthüllt") : t(" · Nur für die Regie")) +
               "</div>"
             : "") +
           "</div></div><p>" +
@@ -210,18 +218,18 @@ function renderCompatibility(games) {
           (x.Name && /^https:\/\//i.test(x.SourceURL || "")
             ? '<a rel="noopener noreferrer" target="_blank" href="' +
               esc(x.SourceURL) +
-              '">Herstellerangaben ↗</a>'
+              t('">Herstellerangaben ↗</a>')
             : "") +
           (x.Name
             ? "<p>" +
               esc(x.Rules) +
               '</p><div class="meta">' +
               x.Teams +
-              " Teams · " +
+              t(" Teams · ") +
               x.MinPerTeam +
               "–" +
               x.MaxPerTeam +
-              " Spieler je Team</div>"
+              t(" Spieler je Team</div>")
             : "") +
           (s
             ? '<progress max="' +
@@ -232,12 +240,12 @@ function renderCompatibility(games) {
               esc(
                 s.Error ||
                   (s.Ready
-                    ? "STARTBEREIT"
+                    ? t("STARTBEREIT")
                     : s.Have === s.Total
                       ? card.Name
-                        ? "WIRD ENTPACKT"
-                        : "VERSCHLÜSSELT IM CACHE"
-                      : "LÄDT"),
+                        ? t("WIRD ENTPACKT")
+                        : t("VERSCHLÜSSELT IM CACHE")
+                      : t("LÄDT")),
               ) +
               (s.Total
                 ? " · " +
@@ -253,7 +261,7 @@ function renderCompatibility(games) {
           (card.Name && s
             ? '<button class="manageGame" data-library="' +
               esc(x.Alias) +
-              '">Spiel verwalten</button>'
+              t('">Spiel verwalten</button>')
             : "") +
           "</article>"
         );
@@ -287,11 +295,11 @@ function render() {
     .querySelectorAll("#nav button")
     .forEach((b) => b.classList.toggle("selected", b.dataset.tab === tab));
   $("mode").textContent = stage
-    ? "BEAMER / LIVE"
+    ? t("BEAMER / LIVE")
     : local.Host
       ? "CONTROLLER"
       : v
-        ? "SPIELER / LIVE"
+        ? t("SPIELER / LIVE")
         : "LAN CLIENT";
   const join =
     !stage &&
@@ -325,39 +333,40 @@ function render() {
     return;
   }
   $("eyebrow").textContent =
-    "RUNDE " +
+    t("RUNDE ") +
     String(v.Round).padStart(2, "0") +
     " / " +
     labels[display].toUpperCase();
   let title = {
-    lobby: "Die Lobby",
-    spin: "Das Los",
+    lobby: t("Die Lobby"),
+    spin: t("Das Los"),
     brief: g?.Name,
-    practice: "Taktikpause",
-    paused: "Pause",
-    ready: "Bereit?",
+    practice: t("Taktikpause"),
+    paused: t("Pause"),
+    ready: t("Bereit?"),
     match: g?.Name,
     winner: "Team " + v.Winner,
-    finished: "Endstand",
+    finished: t("Endstand"),
   }[display];
   changed("title", esc(title) + "<em>.</em>");
   $("subtitle").textContent =
     {
-      lobby:
+      lobby: t(
         "Versammelt eure Crew. Die Spiele bleiben bis zur Auslosung verdeckt.",
-      spin: "Ein Alias fällt. Ein neues Match beginnt.",
+      ),
+      spin: t("Ein Alias fällt. Ein neues Match beginnt."),
       brief: g?.Rules,
       practice: g?.Rules,
-      match: "Das Match läuft. Viel Erfolg an alle Teams!",
-      paused: "Die Regie hat den Countdown angehalten.",
-      ready: "Die Taktikpause ist vorbei. Die Regie startet das Match.",
+      match: t("Das Match läuft. Viel Erfolg an alle Teams!"),
+      paused: t("Die Regie hat den Countdown angehalten."),
+      ready: t("Die Taktikpause ist vorbei. Die Regie startet das Match."),
       winner:
-        "gewinnt Runde " +
+        t("gewinnt Runde ") +
         v.Round +
         " · +" +
         (v.Award || (v.Scheme === "rising" ? v.Round : 1)) +
-        " Punkt(e) pro Spieler",
-      finished: "Alle Spiele sind gespielt. Die Rangliste steht fest.",
+        t(" Punkt(e) pro Spieler"),
+      finished: t("Alle Spiele sind gespielt. Die Rangliste steht fest."),
     }[display] || "";
   const time =
     phase === "paused"
@@ -383,14 +392,14 @@ function render() {
       const best = Math.max(...players.map((p) => p.Points));
       changed(
         "feature",
-        '<div class="podium"><small>EVENTSIEG</small><b>' +
+        t('<div class="podium"><small>EVENTSIEG</small><b>') +
           players
             .filter((p) => p.Points === best)
             .map((p) => esc(p.Name))
             .join(" · ") +
           "</b><span>" +
           best +
-          " PUNKTE</span></div>",
+          t(" PUNKTE</span></div>"),
       );
     } else if (g?.Cover)
       changed(
@@ -410,9 +419,9 @@ function render() {
     "heroInfo",
     '<span class="tag">' +
       players.length +
-      ' SPIELER</span><span class="tag">' +
+      t(' SPIELER</span><span class="tag">') +
       (time === null
-        ? games.length + (games.length === 1 ? " SPIEL" : " SPIELE")
+        ? games.length + (games.length === 1 ? t(" SPIEL") : t(" SPIELE"))
         : Math.floor(time / 60) +
           ":" +
           String(time % 60).padStart(2, "0") +
@@ -433,29 +442,29 @@ function render() {
           ">" +
           (s?.Ready
             ? v.ManagedServer
-              ? "Server beitreten ↗"
-              : "Spiel starten ↗"
-            : esc(s?.Error || "Spiel wird vorbereitet …")) +
+              ? t("Server beitreten ↗")
+              : t("Spiel starten ↗")
+            : esc(s?.Error || t("Spiel wird vorbereitet …"))) +
           "</button>"
         : "";
   let controls = "";
   if (local.Host && !stage) {
     controls = liveControls(phase, g, games, win);
     controls +=
-      "<p>LAN-Adresse <b>" +
+      t("<p>LAN-Adresse <b>") +
       esc(local.LAN) +
       "</b></p>" +
       (desktop
-        ? '<button data-projector="1">Beamer öffnen ↗</button>'
+        ? t('<button data-projector="1">Beamer öffnen ↗</button>')
         : '<a class="button" target="woz-projector" rel="noopener" href="http://' +
           esc(local.LAN) +
-          '/stage">Beamer öffnen ↗</a>');
+          t('/stage">Beamer öffnen ↗</a>'));
   }
   $("leftLabel").textContent = stage
-    ? "BÜHNE / SPIEL"
+    ? t("BÜHNE / SPIEL")
     : local.Host
-      ? "REGIE / STEUERUNG"
-      : "CLIENT / SPIEL";
+      ? t("REGIE / STEUERUNG")
+      : t("CLIENT / SPIEL");
   changed(
     "controls",
     (g?.Cover
@@ -468,7 +477,7 @@ function render() {
       "<h2>" +
       esc(labels[display]) +
       "</h2>" +
-      (v.Server ? "<p>Matchserver · <b>" + esc(v.Server) + "</b></p>" : "") +
+      (v.Server ? t("<p>Matchserver · <b>") + esc(v.Server) + "</b></p>" : "") +
       controls +
       (launch ? '<div class="actions">' + launch + "</div>" : ""),
   );
@@ -482,21 +491,23 @@ function render() {
     "teams",
     "<h2>" +
       players.length +
-      " Spieler</h2>" +
+      t(" Spieler</h2>") +
       ([...groups]
         .sort(([a], [b]) => a - b)
         .map(
           ([t, list]) =>
             '<div class="team"><b>' +
-            (t < 0 ? "Ersatzbank" : t ? "Team " + t : "Ohne Team") +
+            (t < 0 ? t("Ersatzbank") : t ? "Team " + t : t("Ohne Team")) +
             "</b><p>" +
             list
-              .map((p) => esc(p.Name) + (p.ID === local.Player ? " (du)" : ""))
+              .map(
+                (p) => esc(p.Name) + (p.ID === local.Player ? t(" (du)") : ""),
+              )
               .join(" · ") +
             "</p></div>",
         )
         .join("") ||
-        "<p>Die Spieler können jetzt über die LAN-Adresse beitreten.</p>"),
+        t("<p>Die Spieler können jetzt über die LAN-Adresse beitreten.</p>")),
   );
   if (phase === "winner" && !win) return;
   changed(
@@ -505,12 +516,12 @@ function render() {
       ? ""
       : "<strong>" +
           v.RemainingPoints +
-          (v.RemainingPoints === 1 ? " Punkt" : " Punkte") +
-          "</strong> noch pro Spieler zu gewinnen<small>" +
+          (v.RemainingPoints === 1 ? t(" Punkt") : t(" Punkte")) +
+          t("</strong> noch pro Spieler zu gewinnen<small>") +
           scoringNames[v.Scheme] +
           " · " +
           v.RemainingRounds +
-          (v.RemainingRounds === 1 ? " offene Runde" : " offene Runden") +
+          (v.RemainingRounds === 1 ? t(" offene Runde") : t(" offene Runden")) +
           "</small>",
   );
   changed(
@@ -529,7 +540,7 @@ function render() {
           (local.Host && !stage ? playerControls(p, g, phase) : "") +
           "</div>",
       )
-      .join("") || "<p>Noch keine Spieler.</p>",
+      .join("") || t("<p>Noch keine Spieler.</p>"),
   );
 }
 function wheel() {
@@ -636,13 +647,23 @@ async function refresh() {
   const before = Date.now();
   try {
     local = stage ? { View: await request("/event") } : await request("/local");
+    if (
+      !stage &&
+      !initialized &&
+      local.View &&
+      (preferences.Tab === "players" ||
+        (preferences.Tab === "desk" && local.Host))
+    )
+      tab = preferences.Tab;
     if (local.View) offset = local.View.Now - (before + Date.now()) / 2;
     render();
     updateFreePlay();
+    if (!stage) shellUpdate();
     if (local.Error) note(local.Error);
     else if (Date.now() - notified > 6500) note("");
   } catch (e) {
-    note("Verbindung unterbrochen · " + e.message);
+    note(t("Verbindung unterbrochen · ") + e.message);
+    if (!stage) showRecovery(refresh);
   }
 }
 async function poll() {
@@ -682,6 +703,9 @@ async function scan(explicit = false) {
   searching = true;
   try {
     const events = await request("/find");
+    $("discoveryCheck").textContent = events.length
+      ? t("Controller gefunden.")
+      : t("Kein Controller gefunden. LAN-Adresse beim Beitreten eingeben.");
     if (local.View) return;
     $("address").placeholder = "z. B. 192.168.1.20";
     $("addresses").replaceChildren(
@@ -692,8 +716,9 @@ async function scan(explicit = false) {
         options = events.map(
           (e) => new Option(e.Name + " · " + e.Address, e.Address),
         );
-      if (events.length > 1) options.unshift(new Option("Event auswählen", ""));
-      options.push(new Option("Adresse manuell eingeben", "manual"));
+      if (events.length > 1)
+        options.unshift(new Option(t("Event auswählen"), ""));
+      options.push(new Option(t("Adresse manuell eingeben"), "manual"));
       $("events").replaceChildren(...options);
       if (events.some((e) => e.Address === previous))
         $("events").value = previous;
@@ -710,8 +735,8 @@ async function scan(explicit = false) {
     if (explicit)
       note(
         events.length
-          ? "Controller gefunden."
-          : "Keine Antwort. Gib die LAN-Adresse des Controllers ein.",
+          ? t("Controller gefunden.")
+          : t("Keine Antwort. Gib die LAN-Adresse des Controllers ein."),
       );
   } catch (e) {
     if (explicit) note(e.message);
@@ -742,6 +767,7 @@ document.addEventListener("click", async (e) => {
   if (d.projector) return safe(() => request("/projector", {}));
   if (d.tab) {
     tab = d.tab;
+    if (!stage) savePreference({ Tab: tab });
     render();
     updateFreePlay();
   }
@@ -760,7 +786,7 @@ document.addEventListener("click", async (e) => {
   if (d.team) safe(() => act("win", { Team: Number(d.team) }));
   if (d.launch) safe(() => request("/launch", { Alias: d.launch }));
   if (d.rename) {
-    const name = await ask("Neuer Spielername", "");
+    const name = await ask(t("Neuer Spielername"), "");
     if (name) safe(() => act("rename", { ID: d.rename, Name: name }));
   }
 });
@@ -768,8 +794,9 @@ document.addEventListener("click", async (e) => {
 function ask(message, value) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
-    dialog.innerHTML =
-      '<form method="dialog"><h3></h3><input><div class="actions"><button value="ok" class="primary">OK</button><button value="cancel">Abbrechen</button></div></form>';
+    dialog.innerHTML = t(
+      '<form method="dialog"><h3></h3><input><div class="actions"><button value="ok" class="primary">OK</button><button value="cancel">Abbrechen</button></div></form>',
+    );
     dialog.querySelector("h3").textContent = message;
     const input = dialog.querySelector("input");
     input.hidden = value === undefined;
@@ -792,10 +819,9 @@ function ask(message, value) {
 document.fonts.ready.then(() => {
   wheelFrame = "";
 });
-poll();
+bootShell();
 wheel();
 if (!stage) {
-  scan();
   setInterval(() => {
     if (!local.View && !manual) scan();
   }, 5000);

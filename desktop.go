@@ -11,7 +11,8 @@ import (
 )
 
 const windowTitle = "Zockrad"
-const stageURL = "http://127.0.0.1:" + port + "/stage"
+
+var stageURL = "http://127.0.0.1:" + port + "/stage"
 
 // The projector gets its own UI process with access only to the public event page.
 // It never initializes another client, transfer engine or controller.
@@ -31,6 +32,7 @@ func (p *projector) open(ctx context.Context) error {
 		return err
 	}
 	cmd := exec.CommandContext(ctx, exe, "-projector")
+	cmd.Env = append(os.Environ(), "ZOCKRAD_STAGE_LANGUAGE="+trayText("de", "en"))
 	if err = cmd.Start(); err != nil {
 		return err
 	}

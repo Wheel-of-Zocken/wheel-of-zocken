@@ -199,6 +199,13 @@ func (c *Client) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, err)
 		return
 	}
+	if in.Op == "cancel" {
+		if c.operation.Load() != nil {
+			c.cancelled.Store(true)
+		}
+		respond(w, true, nil)
+		return
+	}
 	if in.Op == "progress" {
 		respond(w, c.operation.Load(), nil)
 		return
@@ -210,6 +217,7 @@ func (c *Client) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	c.disk.Lock()
 	defer c.disk.Unlock()
+	c.cancelled.Store(false)
 	defer c.operation.Store(nil)
 	out, err := c.libraryAction(in)
 	respond(w, out, err)

@@ -214,6 +214,9 @@ func (c *Client) copyTrees(trees []tree, dest string, cache bool, total int64) e
 			}
 			copied += info.Size()
 			c.operation.Store(&operationProgress{"Kopiert und geprüft", copied, total, true})
+			if c.cancelled.Load() {
+				return errors.New("Abgebrochen")
+			}
 			return nil
 		})
 		if err != nil {

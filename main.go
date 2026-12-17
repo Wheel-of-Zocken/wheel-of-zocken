@@ -71,6 +71,9 @@ func (a *App) hostEvent() error {
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
+	if a.client != nil {
+		a.preferenceRoutes(mux)
+	}
 	a.updateRoutes(mux)
 	a.partyLocal(mux)
 	mux.HandleFunc("POST /drop", a.dropFile)
@@ -142,6 +145,7 @@ func (a *App) local() http.Handler {
 		c := a.client
 		l := c.connection()
 		type local struct {
+			Tray                         string
 			Free                         freeView
 			Desk                         *Desk
 			Hardware                     *Hardware
@@ -151,7 +155,7 @@ func (a *App) local() http.Handler {
 			View                         *View
 			Status                       map[string]Status
 		}
-		out := local{Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
+		out := local{Tray: takeTray(), Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
 		if h != nil {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
@@ -304,6 +308,9 @@ func run() error {
 		return nil
 	}
 	if *stage {
+		if lang := os.Getenv("ZOCKRAD_STAGE_LANGUAGE"); lang == "en" || lang == "de" {
+			stageURL += "?lang=" + lang
+		}
 		return desktopWindow(context.Background(), windowTitle+" · Beamer", stageURL)
 	}
 	if *storage == "" {

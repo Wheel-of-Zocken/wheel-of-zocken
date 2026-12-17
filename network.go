@@ -215,6 +215,7 @@ type Client struct {
 	meter           transferMeter
 	activeFolder    string
 	hardware        atomic.Pointer[Hardware]
+	cancelled       atomic.Bool
 	operation       atomic.Pointer[operationProgress]
 	disk            sync.Mutex
 	library         librarySettings
