@@ -7,6 +7,9 @@
     <title>Zockrad</title>
     <link rel="icon" href="/ui/mark.svg" />
     <link rel="stylesheet" href="/ui/style.css" />
+    <link rel="stylesheet" href="/ui/desktop.css" />
+    <script defer src="/ui/language.js"></script>
+    <script defer src="/ui/shell.js"></script>
     <script defer src="/ui/moderator.js"></script>
     <script defer src="/ui/app.js"></script>
     <script defer src="/ui/preshare.js"></script>
@@ -34,7 +37,81 @@
       ><button id="lanBtn" hidden>Virtuelles LAN</button>
       <button id="hostBtn" hidden>Controller starten ↗</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
+      <button id="settingsBtn" aria-label="Einstellungen" title="Einstellungen">
+        ⚙
+      </button>
     </header>
+    <dialog id="welcomeDialog">
+      <img src="/ui/mark.svg" width="72" alt="" />
+      <small> ZOCKRAD · FUN &amp; GAMES</small>
+      <h2>Willkommen zur LAN-Party</h2>
+      <p id="discoveryCheck" role="status"></p>
+      <div class="startGrid">
+        <button data-start="join">
+          <strong>Mitspielen →</strong
+          ><span>Namen wählen und einem Event beitreten.</span>
+        </button>
+        <button data-start="host">
+          <strong>Event ausrichten →</strong
+          ><span
+            >Controller starten, Spiele auswählen und Freunde einladen.</span
+          >
+        </button>
+      </div>
+      <div class="actions">
+        <button data-start="browse">Bibliothek ansehen</button
+        ><select aria-label="Sprache" class="language"></select>
+      </div>
+    </dialog>
+    <dialog id="settings">
+      <form method="dialog"><button aria-label="Schließen">×</button></form>
+      <h2>Einstellungen</h2>
+      <div class="settingsLayout">
+        <div id="categories">
+          <button data-section="general">Allgemein</button>
+          <button data-section="files">Speicher &amp; Netzwerk</button>
+          <button data-section="support">Diagnose</button>
+          <button data-go="aboutBtn">Updates ↗</button>
+        </div>
+        <section id="general">
+          <label>Sprache<select class="language"></select></label>
+          <div id="nativePrefs">
+            <label
+              ><input type="checkbox" id="loginItem" /> Bei der Anmeldung
+              starten</label
+            >
+            <label
+              ><input type="checkbox" id="alerts" /> Benachrichtigungen im
+              Hintergrund</label
+            >
+          </div>
+          <button id="intro">Willkommen anzeigen</button>
+        </section>
+        <section hidden id="files">
+          <p>Spiele und Download-Cache verwalten</p>
+          <button id="storageLink">Speicher</button>
+          <p>Übertragung und Verbindung</p>
+          <button data-go="downloadsBtn">Downloads</button>
+          <button data-go="lanBtn">Virtuelles LAN</button>
+        </section>
+        <section hidden id="support">
+          <div id="checks"></div>
+          <p id="diagnosis" role="status"></p>
+          <button id="diagnose">Speicher und LAN prüfen</button>
+          <p>
+            Das Protokoll enthält nur System, Version, Zeitpunkt, Aktion, Dauer
+            und Status der letzten Anfragen.
+          </p>
+          <button id="exportLog">Protokoll exportieren</button>
+        </section>
+      </div>
+      <p role="status" id="settingsMsg"></p>
+    </dialog>
+    <dialog id="quick"></dialog>
+    <aside id="recovery" hidden>
+      <span></span><button>Erneut versuchen</button>
+    </aside>
+
     <dialog id="downloads">
       <form method="dialog"><button>Schließen</button></form>
       <h2>Downloads</h2>
@@ -104,7 +181,7 @@
               <b class="motto">fun &amp; games</b>
               <span id="eyebrow"></span>
             </div>
-            <h1 id="title">WHEEL OF<br /><em>ZOCKEN</em></h1>
+            <h1 id="title">ZOCK<em>RAD</em></h1>
             <p id="subtitle">
               Ein Rad. Verdeckte Spiele. Jede Runde neue Teams.
             </p>
@@ -497,7 +574,9 @@
     <section id="library" aria-label="Bibliothek" hidden>
       <nav class="libHead" aria-label="Bibliothek">
         <button data-lib="reload">Spiele</button>
-        <button data-lib="catalog" id="libCatalog">Event-Auswahl</button>
+        <button id="railToggle" aria-label="Seitenleiste" title="Seitenleiste">
+          ☰</button
+        ><button data-lib="catalog" id="libCatalog">Event-Auswahl</button>
         <button data-lib="downloads">Downloads</button>
         <button data-lib="storage">Speicher</button>
       </nav>

@@ -13,12 +13,14 @@ if (!stage) {
   }
   $("lanTest").onclick = async () => {
     const out = $("lanDiagnosis");
-    out.textContent = "Suche über mDNS und UDP …";
+    out.textContent = t("Suche über mDNS und UDP …");
     try {
       const list = (await request("/find")) || [];
       out.textContent = list.length
         ? list.map((c) => c.Name + " · " + c.Address).join(" / ")
-        : "Keine Regie gefunden. Netzwerk, Firewall und UDP-Broadcast prüfen.";
+        : t(
+            "Keine Regie gefunden. Netzwerk, Firewall und UDP-Broadcast prüfen.",
+          );
     } catch (e) {
       out.textContent = e.message;
     }
@@ -28,8 +30,10 @@ if (!stage) {
     if (
       await ask(
         remove
-          ? "Systemdienst entfernen?"
-          : "Optionalen Systemdienst für dieses Benutzerprofil installieren? Er startet beim Systemstart und benötigt einmalig Administratorrechte.",
+          ? t("Systemdienst entfernen?")
+          : t(
+              "Optionalen Systemdienst für dieses Benutzerprofil installieren? Er startet beim Systemstart und benötigt einmalig Administratorrechte.",
+            ),
       )
     )
       action(remove ? "serviceRemove" : "serviceInstall");
@@ -39,7 +43,7 @@ if (!stage) {
     busy = false;
   $("lanBtn").hidden = false;
   const time = (seconds) =>
-    new Date(seconds * 1000).toLocaleTimeString("de-DE", {
+    new Date(seconds * 1000).toLocaleTimeString(document.documentElement.lang, {
       hour: "2-digit",
       minute: "2-digit",
     });
@@ -61,8 +65,8 @@ if (!stage) {
     current = s;
     $("lanService").disabled = !!active;
     $("lanService").textContent = s.Service
-      ? "Dienst entfernen"
-      : "Dienst einrichten";
+      ? t("Dienst entfernen")
+      : t("Dienst einrichten");
     if (!active) jitter.clear();
     updateOffer();
     changed(
@@ -79,7 +83,9 @@ if (!stage) {
         )
         .join(""),
     );
-    $("lanBtn").textContent = active ? "● Virtuelles LAN" : "Virtuelles LAN";
+    $("lanBtn").textContent = active
+      ? t("● Virtuelles LAN")
+      : t("Virtuelles LAN");
     $("lanSetup").hidden = $("lanStart").hidden = active;
     $("lanReinstall").hidden =
       $("lanSession").hidden =
@@ -88,43 +94,45 @@ if (!stage) {
     $("lanCodeLabel").hidden = $("lanUse").hidden = !!host;
     $("lanInternetLabel").hidden = $("lanGuests").hidden = !host;
     $("lanStart").textContent = host
-      ? "Privates LAN erstellen"
-      : "Mit Code verbinden";
+      ? t("Privates LAN erstellen")
+      : t("Mit Code verbinden");
     $("lanPort").disabled = active;
     if (!active) return;
-    $("lanStop").textContent = host ? "Netzwerk schließen" : "LAN verlassen";
+    $("lanStop").textContent = host
+      ? t("Netzwerk schließen")
+      : t("LAN verlassen");
     const peers = s.Peers || [],
       grants = s.Guests || [],
       connected = host || peers.some((p) => p.IP === s.Controller);
     const route =
       {
-        pending: "Adapter wird vorbereitet …",
-        off: "LAN-Suche manuell",
-        route: "LAN-Suche automatisch",
-        relay: "Broadcast-Weiterleitung aktiv",
+        pending: t("Adapter wird vorbereitet …"),
+        off: t("LAN-Suche manuell"),
+        route: t("LAN-Suche automatisch"),
+        relay: t("Broadcast-Weiterleitung aktiv"),
       }[s.Routing] ||
       s.Routing ||
-      "Wird vorbereitet …";
+      t("Wird vorbereitet …");
     changed(
       "lanSummary",
       '<div class="lanCard"><small>' +
         (!s.Running
-          ? "STARTET"
+          ? t("STARTET")
           : host
-            ? "REGIE"
+            ? t("REGIE")
             : connected
-              ? "VERBUNDEN"
-              : "WARTE AUF REGIE") +
+              ? t("VERBUNDEN")
+              : t("WARTE AUF REGIE")) +
         "</small><b>" +
         esc(s.Address) +
         "</b><span>" +
         esc(route) +
         (!connected
-          ? " · Keine Verbindung zur Regie"
+          ? t(" · Keine Verbindung zur Regie")
           : peers.some((p) => p.Loss > 2)
-            ? " · Paketverlust erhöht. Netzwerk prüfen."
+            ? t(" · Paketverlust erhöht. Netzwerk prüfen.")
             : peers.some((p) => !p.Direct)
-              ? " · Indirekte Verbindung. UDP-Erreichbarkeit prüfen."
+              ? t(" · Indirekte Verbindung. UDP-Erreichbarkeit prüfen.")
               : "") +
         "</span></div>",
     );
@@ -136,17 +144,19 @@ if (!stage) {
     }
     $("lanInvite").disabled = !s.Running;
     $("lanMap").textContent = s.Mapped
-      ? "Router hat " + s.Mapped + " gemeldet."
+      ? t("Router hat ") + s.Mapped + t(" gemeldet.")
       : s.Internet
-        ? "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen."
-        : "Lokale Adressen werden in der Einladung mitgesendet.";
+        ? t(
+            "Keine öffentliche Adresse bestätigt. Für Internet-Gäste ggf. eigene erreichbare Adresse eintragen.",
+          )
+        : t("Lokale Adressen werden in der Einladung mitgesendet.");
     const rows = [
       ...grants,
       ...peers
         .filter((p) => !grants.some((g) => g.Address === p.IP))
         .map((p) => ({
           Address: p.IP,
-          Name: p.IP === s.Controller ? "Regie" : "Mitspieler",
+          Name: p.IP === s.Controller ? t("Regie") : t("Mitspieler"),
         })),
     ];
     changed(
@@ -155,32 +165,34 @@ if (!stage) {
         .map((g) => {
           const p = peers.find((x) => x.IP === g.Address);
           const detail = p
-            ? (p.Direct ? "Direkt" : "Über Zwischenstation") +
+            ? (p.Direct ? t("Direkt") : t("Über Zwischenstation")) +
               (p.MS == null ? "" : " · " + p.MS.toFixed(1) + " ms") +
               variation(p) +
-              (p.Loss == null ? "" : " · " + p.Loss.toFixed(1) + " % Verlust") +
+              (p.Loss == null
+                ? ""
+                : " · " + p.Loss.toFixed(1) + t(" % Verlust")) +
               (p.RX == null
                 ? ""
                 : " · ↓ " + formatBytes(p.RX) + " ↑ " + formatBytes(p.TX))
             : g.Expires * 1000 < Date.now()
-              ? "Abgelaufen"
+              ? t("Abgelaufen")
               : "Offline";
           return (
             '<div class="lanPeer"><div><strong>' +
             esc(g.Name) +
             "</strong> · " +
             esc(g.Address) +
-            (g.Expires ? " · bis " + time(g.Expires) : "") +
+            (g.Expires ? t(" · bis ") + time(g.Expires) : "") +
             "<br>" +
             esc(detail) +
             "</div>" +
             (g.ID
-              ? '<button data-revoke="' + esc(g.ID) + '">Entziehen</button>'
+              ? '<button data-revoke="' + esc(g.ID) + t('">Entziehen</button>')
               : "") +
             "</div>"
           );
         })
-        .join("") || "<p>Noch keine Gegenstelle verbunden.</p>",
+        .join("") || t("<p>Noch keine Gegenstelle verbunden.</p>"),
     );
   }
   async function action(Op, fields = {}) {
@@ -189,8 +201,8 @@ if (!stage) {
     const polling = Op === "status";
     if (!polling) {
       feedback.textContent = ["join", "accept", "create"].includes(Op)
-        ? "Bitte den Netzwerkhelfer freigeben …"
-        : "Bitte warten …";
+        ? t("Bitte den Netzwerkhelfer freigeben …")
+        : t("Bitte warten …");
       panel.inert = true;
     }
     try {
@@ -200,7 +212,7 @@ if (!stage) {
       showLAN(s);
       if (!polling) feedback.textContent = "";
       if (Op === "offer")
-        feedback.textContent = "Einladung direkt an das Gerät gesendet.";
+        feedback.textContent = t("Einladung direkt an das Gerät gesendet.");
       if (s.Invite) {
         $("lanOutput").hidden = false;
         $("lanShare").value = s.Invite;
@@ -210,7 +222,8 @@ if (!stage) {
         $("lanShare").value = "";
         $("lanOutput").hidden = true;
       }
-      if (Op === "stop") feedback.textContent = "Virtueller Adapter entfernt.";
+      if (Op === "stop")
+        feedback.textContent = t("Virtueller Adapter entfernt.");
       if (s.Error) feedback.textContent = s.Error;
     } catch (e) {
       feedback.textContent = e.message;
@@ -264,8 +277,8 @@ if (!stage) {
     if (
       await ask(
         current.Hosting
-          ? "Netzwerk für alle schließen? Alle Einladungen verfallen."
-          : "Virtuelles LAN verlassen?",
+          ? t("Netzwerk für alle schließen? Alle Einladungen verfallen.")
+          : t("Virtuelles LAN verlassen?"),
       )
     )
       action("stop");
@@ -274,15 +287,15 @@ if (!stage) {
     if (
       await ask(
         current.Hosting
-          ? "Adapter neu einrichten? Alle benötigen neue Einladungen."
-          : "Adapter mit diesen Einstellungen neu einrichten?",
+          ? t("Adapter neu einrichten? Alle benötigen neue Einladungen.")
+          : t("Adapter mit diesen Einstellungen neu einrichten?"),
       )
     )
       action("reinstall", options());
   };
   $("lanStats").onclick = async (e) => {
     const ID = e.target.dataset.revoke;
-    if (ID && (await ask("Zugang für diese Person entziehen?")))
+    if (ID && (await ask(t("Zugang für diese Person entziehen?"))))
       action("revoke", { ID });
   };
   $("lanUse").onclick = () => {
@@ -294,9 +307,9 @@ if (!stage) {
   async function copy(value) {
     try {
       await navigator.clipboard.writeText(value);
-      feedback.textContent = "Kopiert.";
+      feedback.textContent = t("Kopiert.");
     } catch {
-      feedback.textContent = "Zum Kopieren markieren.";
+      feedback.textContent = t("Zum Kopieren markieren.");
     }
   }
   $("lanShare").onclick = () => $("lanShare").select();

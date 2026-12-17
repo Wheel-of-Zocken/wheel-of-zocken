@@ -2,7 +2,7 @@
 (() => {
   const bytes = (n) => (n < 0 ? "–" : formatBytes(n));
   const eta = (n, s) =>
-    n <= 0 || s <= 0 ? "" : " · ca. " + Math.ceil(n / s / 60) + " Min.";
+    n <= 0 || s <= 0 ? "" : t(" · ca. ") + Math.ceil(n / s / 60) + " Min.";
   const pct = (s) => (s?.Total ? Math.floor((s.Have / s.Total) * 100) : 0);
   let loaded = "",
     last = "",
@@ -19,34 +19,34 @@
           fit = r.Fit?.[g.Alias];
         missing += Math.max(0, (s?.Total || 0) - (s?.Have || 0));
         const trouble = [
-          ...(s?.Missing || []).map((d) => "Fehlt: " + esc(d)),
+          ...(s?.Missing || []).map((d) => t("Fehlt: ") + esc(d)),
           !s?.Ready && r.Free >= 0 && s?.Unpacked > r.Free
-            ? "Zu wenig Speicherplatz"
+            ? t("Zu wenig Speicherplatz")
             : "",
           r.CacheFree >= 0 && s?.Total - s?.Have > r.CacheFree
-            ? "Cache zu klein"
+            ? t("Cache zu klein")
             : "",
           fit !== "pass"
             ? fit === "fail"
               ? "Hardware"
-              : "Hardware prüfen"
+              : t("Hardware prüfen")
             : "",
           s?.Error
-            ? "Paketfehler"
+            ? t("Paketfehler")
             : pct(s) !== 100
-              ? pct(s) + " % geladen"
+              ? pct(s) + t(" % geladen")
               : g.Name && !s.Ready
-                ? "Entpacken …"
+                ? t("Entpacken …")
                 : "",
         ].filter(Boolean);
         if (trouble.length)
           issues.push(esc(g.Alias) + " · " + trouble.join(" · "));
       }
       const state = p.Benched
-        ? "Bank"
+        ? t("Bank")
         : issues.length || r.Free === 0 || r.CacheFree === 0
-          ? "Prüfen"
-          : "Bereit";
+          ? t("Prüfen")
+          : t("Bereit");
       const total = (v.Games || []).length;
       const have = (v.Games || []).filter(
         (g) => pct(r.Games?.[g.Alias]) === 100,
@@ -55,26 +55,26 @@
         '<div class="report"><b>' +
         esc(p.Name) +
         '</b><span class="' +
-        (state === "Bereit" ? "good" : "review") +
+        (state === t("Bereit") ? "good" : "review") +
         '">' +
         state +
         "</span><span>" +
         have +
         " / " +
         total +
-        " geladen · " +
+        t(" geladen · ") +
         bytes(r.Speed) +
         "/s" +
         eta(missing, r.Speed) +
         "</span><span>" +
-        (r.Virtual ? "Virtuelles LAN" : "LAN") +
+        (r.Virtual ? t("Virtuelles LAN") : "LAN") +
         " · " +
         r.Latency +
         " ms</span><span>" +
         esc(r.Platform) +
         " · " +
         esc(r.Version) +
-        "</span><small>Frei " +
+        t("</span><small>Frei ") +
         bytes(r.Free) +
         " / Cache " +
         bytes(r.CacheFree) +
@@ -85,7 +85,7 @@
         "</div>"
       );
     });
-    changed("roster", rows.join("") || "<p>Noch keine Teilnehmer.</p>");
+    changed("roster", rows.join("") || t("<p>Noch keine Teilnehmer.</p>"));
     $("strict").checked = !!local.Desk?.Strict;
   }
   $("strict").onchange = (e) =>
@@ -112,12 +112,14 @@
       if (
         Op === "restore" &&
         !(await ask(
-          "Nur Sicherungen aus vertrauenswürdiger Quelle übernehmen. Alte Regie beendet?",
+          t(
+            "Nur Sicherungen aus vertrauenswürdiger Quelle übernehmen. Alte Regie beendet?",
+          ),
         ))
       )
         return;
       const msg = $("backupNote");
-      msg.textContent = "Blöcke werden geprüft und kopiert …";
+      msg.textContent = t("Blöcke werden geprüft und kopiert …");
       $("saveEvent").disabled = $("loadEvent").disabled = true;
       try {
         msg.textContent = await request("/backup", {
@@ -155,7 +157,7 @@
     let place = 1;
     changed(
       "recap",
-      '<h2>Das Finale</h2><div class="podium">' +
+      t('<h2>Das Finale</h2><div class="podium">') +
         rank
           .map((p, i) => {
             if (i && p.Points !== rank[i - 1].Points) place = i + 1;
@@ -167,15 +169,15 @@
               esc(p.Name) +
               "</strong><p>" +
               p.Points +
-              " Pkt. · " +
+              t(" Pkt. · ") +
               wins.length +
-              " Siege</p>" +
+              t(" Siege</p>") +
               (place === 1
-                ? "🏆 Spitzenplatz"
+                ? t("🏆 Spitzenplatz")
                 : wins.length >= 3
-                  ? "✨ Dreifacher Sieg"
+                  ? t("✨ Dreifacher Sieg")
                   : wins.length && wins.length === history.length
-                    ? "Unbesiegt"
+                    ? t("Unbesiegt")
                     : "") +
               "</div>"
             );
@@ -185,7 +187,7 @@
         history
           .map(
             (h) =>
-              "<p>Runde " +
+              t("<p>Runde ") +
               h.Round +
               " · " +
               esc(v.Games?.find((g) => g.Alias === h.Alias)?.Name || h.Alias) +
@@ -193,7 +195,7 @@
               names(h.Players) +
               " · +" +
               h.Points +
-              " Pkt. · " +
+              t(" Pkt. · ") +
               Math.round(h.Duration / 1000) +
               " s</p>",
           )
@@ -216,8 +218,8 @@
     if (pause)
       changed(
         "breakScreen",
-        "<small>PAUSE</small><strong>" +
-          esc(config.Break || "Gleich geht’s weiter") +
+        t("<small>PAUSE</small><strong>") +
+          esc(config.Break || t("Gleich geht’s weiter")) +
           "</strong>" +
           new Date(Math.ceil((config.Until - clock) / 1000) * 1000)
             .toISOString()
@@ -266,17 +268,17 @@
         $("throttle").checked = settings.Auto;
       }
       $("pauseDownloads").textContent = settings.Paused
-        ? "Fortsetzen"
-        : "Downloads pausieren";
+        ? t("Fortsetzen")
+        : t("Downloads pausieren");
       $("rates").textContent =
-        "Empfang " +
+        t("Empfang ") +
         bytes(d.Network) +
         "/s · Cache & Entpacken " +
         bytes(d.Disk) +
         "/s · " +
         bytes(d.Saved) +
-        " gemeinsam genutzt" +
-        (d.Match && settings.Auto ? " · Matchlimit aktiv" : "");
+        t(" gemeinsam genutzt") +
+        (d.Match && settings.Auto ? t(" · Matchlimit aktiv") : "");
       if (d.Extraction) {
         const x = d.Extraction;
         $("rates").textContent +=
@@ -289,7 +291,7 @@
       }
       for (const row of d.Preload || [])
         $("rates").textContent +=
-          " · Vorab " +
+          t(" · Vorab ") +
           bytes(row.Have) +
           " / " +
           bytes(row.Total) +
@@ -322,8 +324,8 @@
               esc(k) +
               '">' +
               (settings.Priority === k
-                ? "Priorität entfernen"
-                : "Bevorzugt laden") +
+                ? t("Priorität entfernen")
+                : t("Bevorzugt laden")) +
               "</button><b>" +
               esc(v?.Games?.find((g) => g.Alias === k)?.Name || k) +
               "</b><small>" +
@@ -332,12 +334,12 @@
               bytes(s.Total) +
               eta(s.Total - s.Have, d.Network) +
               " · " +
-              esc(s.Error || (s.Ready ? "Spielbereit" : pct(s) + " %")) +
+              esc(s.Error || (s.Ready ? t("Spielbereit") : pct(s) + " %")) +
               '</small><progress max="100" value="' +
               pct(s) +
               '"></progress></div>',
           )
-          .join("") || "<p>Keine Event-Downloads.</p>",
+          .join("") || t("<p>Keine Event-Downloads.</p>"),
       );
       changed(
         "peers",
@@ -352,7 +354,7 @@
           )
           .join(""),
       );
-      $("dlMsg").textContent = change ? "Gespeichert" : "";
+      $("dlMsg").textContent = change ? t("Gespeichert") : "";
     } catch (e) {
       $("dlMsg").textContent = e.message;
     } finally {
@@ -392,7 +394,7 @@ window.setupStudio = (status) => {
     );
     if (files?.length) fields.Entry.value = files[0];
     status.textContent =
-      (files?.length || 0) + " mögliche Startdateien. Auswahl prüfen.";
+      (files?.length || 0) + t(" mögliche Startdateien. Auswahl prüfen.");
   }
   const guard = (fn) => async (e) => {
     try {
@@ -404,8 +406,8 @@ window.setupStudio = (status) => {
   $("scanEntry").onclick = guard(scan);
   $("shopLookup").onclick = guard(async () => {
     const AppID = $("steamID").value.trim();
-    if (!AppID) throw Error("Steam-App-ID eingeben");
-    status.textContent = "Shopdaten werden geladen …";
+    if (!AppID) throw Error(t("Steam-App-ID eingeben"));
+    status.textContent = t("Shopdaten werden geladen …");
     const result = await request("/studio", { AppID });
     for (const [key, value] of Object.entries(result))
       if (value) fields[key].value = value;
@@ -415,8 +417,9 @@ window.setupStudio = (status) => {
     if (ram)
       fields.RAMMiB.value =
         Number(ram[1]) * (ram[2].toUpperCase() === "GB" ? 1024 : 1);
-    status.textContent =
-      "Shopdaten prüfen. Fehlende Bilder und Hardwarewerte ergänzen.";
+    status.textContent = t(
+      "Shopdaten prüfen. Fehlende Bilder und Hardwarewerte ergänzen.",
+    );
   });
   const zone = $("dropZone");
   zone.ondragover = (e) => e.preventDefault();
@@ -424,7 +427,7 @@ window.setupStudio = (status) => {
     e.preventDefault();
     const folder = e.dataTransfer.items[0]?.webkitGetAsEntry?.();
     if (!folder?.isDirectory)
-      throw Error("Bitte einen Ordner ablegen oder den Pfad eintragen.");
+      throw Error(t("Bitte einen Ordner ablegen oder den Pfad eintragen."));
     const dir = await request("/drop?begin=1", {});
     const button = form.querySelector("button.primary");
     button.disabled = true;
@@ -440,13 +443,13 @@ window.setupStudio = (status) => {
             await walk(item, path + item.name + (item.isDirectory ? "/" : ""));
         }
       } else {
-        status.textContent = "Kopiere " + path;
+        status.textContent = t("Kopiere ") + path;
         const file = await new Promise((ok, no) => entry.file(ok, no));
         const res = await fetch(
           "/drop?" + new URLSearchParams({ dir, name: path }),
           { method: "POST", headers: { "X-WOZ": "1" }, body: file },
         );
-        if (!res.ok) throw Error("Kopieren fehlgeschlagen · " + path);
+        if (!res.ok) throw Error(t("Kopieren fehlgeschlagen · ") + path);
       }
     }
     try {

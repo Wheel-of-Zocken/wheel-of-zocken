@@ -60,6 +60,7 @@ type updateState struct {
 	Enabled, Busy, Ready                                  bool
 }
 type updater struct {
+	cancel                  context.CancelFunc
 	mu                      sync.Mutex
 	state                   updateState
 	exe, settings, download string
@@ -129,6 +130,8 @@ func (u *updater) watch(ctx context.Context) {
 
 // Caller holds u.mu. The network operations never hold the UI lock.
 func (u *updater) begin(ctx context.Context, download bool) {
+	ctx, cancel := context.WithCancel(ctx)
+	u.cancel = cancel
 	s := &u.state
 	s.Busy = true
 	s.Error = ""
@@ -138,6 +141,7 @@ func (u *updater) begin(ctx context.Context, download bool) {
 	}
 	release, channel := u.release, s.Channel
 	go func() {
+		defer cancel()
 		var path string
 		var err error
 		if download {
@@ -148,6 +152,7 @@ func (u *updater) begin(ctx context.Context, download bool) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		s.Busy = false
+		u.cancel = nil
 		s.Status = ""
 		if ctx.Err() != nil {
 			if path != "" {
@@ -174,6 +179,10 @@ func (u *updater) begin(ctx context.Context, download bool) {
 }
 func (u *updater) action(a *App, op string) error {
 	s := &u.state
+	if op == "cancel" && u.cancel != nil {
+		u.cancel()
+		return nil
+	}
 	if !s.Enabled || s.Busy {
 		return errors.New("Updates derzeit nicht verfügbar")
 	}

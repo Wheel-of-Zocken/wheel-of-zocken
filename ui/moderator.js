@@ -30,7 +30,7 @@ function numberInput(id, label, value, min, max) {
 const scoringNames = { rising: "Steigende Punkte", flat: "1 Punkt pro Sieg" };
 function scoringSelect(id, scheme) {
   return (
-    '<label>Punktesystem<select id="' +
+    t('<label>Punktesystem<select id="') +
     id +
     '">' +
     Object.entries(scoringNames)
@@ -52,36 +52,41 @@ function liveControls(phase, g, games, win) {
   let html = "";
   if (phase === "lobby") {
     if (!games.length)
-      return '<p>Wähle eine Spielsammlung in der Regie.</p><button data-tab="desk">Eventspiele vorbereiten</button>';
+      return t(
+        '<p>Wähle eine Spielsammlung in der Regie.</p><button data-tab="desk">Eventspiele vorbereiten</button>',
+      );
     html += scoringSelect("scheme", v.Scheme);
-    html += '<button class="primary" data-op="spin">Rad drehen ↗</button>';
+    html += t('<button class="primary" data-op="spin">Rad drehen ↗</button>');
   }
-  if (phase === "spin") html += opButton("cancelRound", "Auslosung abbrechen");
+  if (phase === "spin")
+    html += opButton("cancelRound", t("Auslosung abbrechen"));
   if (["brief", "practice", "paused", "ready"].includes(phase)) {
     html +=
       numberInput(
         "seconds",
-        "Taktikpause in Sekunden",
+        t("Taktikpause in Sekunden"),
         v.PracticeSeconds || 60,
         1,
         3600,
       ) +
       opButton(
         "practice",
-        phase === "brief" ? "Countdown starten" : "Countdown neu starten",
+        phase === "brief" ? t("Countdown starten") : t("Countdown neu starten"),
       );
-    if (phase === "practice") html += opButton("pause", "Pausieren");
-    if (phase === "paused") html += opButton("resume", "Fortsetzen");
+    if (phase === "practice") html += opButton("pause", t("Pausieren"));
+    if (phase === "paused") html += opButton("resume", t("Fortsetzen"));
     if (["practice", "paused"].includes(phase))
-      html += opButton("cancelTimer", "Countdown abbrechen");
+      html += opButton("cancelTimer", t("Countdown abbrechen"));
     if (phase !== "ready")
-      html += opButton("skipTimer", "Taktikpause überspringen");
+      html += opButton("skipTimer", t("Taktikpause überspringen"));
     if (phase === "ready")
-      html += '<button class="primary" data-op="match">Match starten</button>';
+      html += t(
+        '<button class="primary" data-op="match">Match starten</button>',
+      );
   }
   if (phase === "match") {
     html +=
-      "<p>Welches Team hat gewonnen?</p>" +
+      t("<p>Welches Team hat gewonnen?</p>") +
       Array.from(
         { length: g.Teams },
         (_, i) =>
@@ -89,45 +94,53 @@ function liveControls(phase, g, games, win) {
       ).join("");
     html +=
       '<div class="actions">' +
-      opButton("restartMatch", "Match neu starten", "Match neu starten?") +
+      opButton(
+        "restartMatch",
+        t("Match neu starten"),
+        t("Match neu starten?"),
+      ) +
       opButton(
         "abortMatch",
-        "Match abbrechen",
-        "Match ohne Wertung abbrechen und zur Startfreigabe zurückkehren?",
+        t("Match abbrechen"),
+        t("Match ohne Wertung abbrechen und zur Startfreigabe zurückkehren?"),
       ) +
       "</div>";
   }
   if (win)
     html +=
       '<button class="primary" data-op="next">' +
-      (games.every((x) => x.Name) ? "Endstand anzeigen" : "Nächste Runde") +
+      (games.every((x) => x.Name)
+        ? t("Endstand anzeigen")
+        : t("Nächste Runde")) +
       "</button>" +
       opButton(
         "undoWin",
-        "Ergebnis zurücknehmen",
-        "Siegpunkte dieser Runde zurücknehmen und das Ergebnis neu erfassen?",
+        t("Ergebnis zurücknehmen"),
+        t(
+          "Siegpunkte dieser Runde zurücknehmen und das Ergebnis neu erfassen?",
+        ),
       );
-  if (phase === "finished") html += opButton("reopen", "Event fortsetzen");
+  if (phase === "finished") html += opButton("reopen", t("Event fortsetzen"));
   return html;
 }
 function playerControls(player, g, phase) {
   let html =
     '<button data-rename="' +
     esc(player.ID) +
-    '">Umbenennen</button><button data-score="' +
+    t('">Umbenennen</button><button data-score="') +
     esc(player.ID) +
-    '">Punkte setzen</button>';
+    t('">Punkte setzen</button>');
   if (!["spin", "winner", "finished"].includes(phase)) {
-    const opts = [[-1, "Ersatzbank"]];
+    const opts = [[-1, t("Ersatzbank")]];
     if (g) for (let t = 1; t <= g.Teams; t++) opts.push([t, "Team " + t]);
-    else opts.push([0, "Aktiv"]);
+    else opts.push([0, t("Aktiv")]);
     const selected = player.Benched ? -1 : player.Team;
     html +=
-      '<label>Aufstellung<select data-seat="' +
+      t('<label>Aufstellung<select data-seat="') +
       esc(player.ID) +
       '">' +
       (!opts.some(([n]) => n === selected)
-        ? "<option selected disabled>Ohne Team</option>"
+        ? t("<option selected disabled>Ohne Team</option>")
         : "") +
       opts
         .map(
@@ -162,12 +175,16 @@ function showDesk(view) {
     "libraryEditor",
     "<p>" +
       games.length +
-      (games.length === 1 ? " Spiel" : " Spiele") +
-      " für dieses Event ausgewählt.</p>" +
-      '<button class="primary" data-lib="catalog">Event-Auswahl öffnen</button>' +
+      (games.length === 1 ? t(" Spiel") : t(" Spiele")) +
+      t(" für dieses Event ausgewählt.</p>") +
+      t(
+        '<button class="primary" data-lib="catalog">Event-Auswahl öffnen</button>',
+      ) +
       (desk.Preparing
-        ? '<p role="status">Die Regie bereitet Spiele vor …</p>'
-        : "<p>Füge deiner Bibliothek Spiele hinzu und wähle vor dem ersten Beitritt die Titel für das Glücksrad.</p>"),
+        ? t('<p role="status">Die Regie bereitet Spiele vor …</p>')
+        : t(
+            "<p>Füge deiner Bibliothek Spiele hinzu und wähle vor dem ersten Beitritt die Titel für das Glücksrad.</p>",
+          )),
   );
   const choice = games
     .map(
@@ -182,46 +199,52 @@ function showDesk(view) {
     )
     .join("");
   let html =
-    numberInput("roundValue", "Rundennummer", view.Round, 1, 10000) +
+    numberInput("roundValue", t("Rundennummer"), view.Round, 1, 10000) +
     (phase === "winner"
       ? ""
-      : '<button data-edit="round">Rundennummer setzen</button>') +
+      : t('<button data-edit="round">Rundennummer setzen</button>')) +
     scoringSelect("deskScheme", view.Scheme) +
     '<label><input class="inlineCheck" type="checkbox" id="lateJoin" ' +
     (view.LateJoin ? "checked" : "") +
-    "> Beitritt während der Runde auf die Ersatzbank erlauben</label>";
+    t("> Beitritt während der Runde auf die Ersatzbank erlauben</label>");
   if (phase !== "winner")
     html +=
       numberInput(
         "prize",
-        "Siegpunkte dieser Runde (0 = Punktesystem)",
+        t("Siegpunkte dieser Runde (0 = Punktesystem)"),
         view.Prize || 0,
         0,
         10000,
-      ) + '<button data-edit="prize">Rundenwert setzen</button>';
+      ) + t('<button data-edit="prize">Rundenwert setzen</button>');
   if (phase === "lobby" && choice)
     html +=
-      '<label>Spiel gezielt auswählen oder wiederholen<select id="pickAlias">' +
+      t(
+        '<label>Spiel gezielt auswählen oder wiederholen<select id="pickAlias">',
+      ) +
       choice +
-      '</select></label><button data-op="spin" data-choose="yes">Gewähltes Spiel auslosen</button>';
+      t(
+        '</select></label><button data-op="spin" data-choose="yes">Gewähltes Spiel auslosen</button>',
+      );
   if (!["finished", "winner", "lobby"].includes(phase))
     html += opButton(
       "cancelRound",
-      "Runde ohne Wertung beenden",
-      "Ohne Punkte zur Lobby zurückkehren? Bereits enthüllte Spiele bleiben sichtbar.",
+      t("Runde ohne Wertung beenden"),
+      t(
+        "Ohne Punkte zur Lobby zurückkehren? Bereits enthüllte Spiele bleiben sichtbar.",
+      ),
     );
   if (["lobby", "winner"].includes(phase))
     html += opButton(
       "finish",
-      "Endstand anzeigen",
-      "Event jetzt beenden und Endstand anzeigen?",
+      t("Endstand anzeigen"),
+      t("Event jetzt beenden und Endstand anzeigen?"),
     );
-  if (phase === "finished") html += opButton("reopen", "Event fortsetzen");
+  if (phase === "finished") html += opButton("reopen", t("Event fortsetzen"));
   if (view.Selected && !["spin", "winner"].includes(phase))
     html += opButton(
       "shuffle",
-      "Teams neu auslosen",
-      "Aktive Spieler neu auf die Teams verteilen?",
+      t("Teams neu auslosen"),
+      t("Aktive Spieler neu auf die Teams verteilen?"),
     );
   changed("eventEditor", html);
   if (!games.some((x) => x.Alias === editedGame))
@@ -242,17 +265,31 @@ function showDesk(view) {
       .join("");
     changed(
       "gameEditor",
-      '<label>Spiel<select id="editGame">' +
+      t('<label>Spiel<select id="editGame">') +
         opts +
-        '</select></label><label>Regeln<textarea id="editRules" maxlength="2000">' +
+        t(
+          '</select></label><label>Regeln<textarea id="editRules" maxlength="2000">',
+        ) +
         esc(game.Rules) +
         "</textarea></label>" +
-        numberInput("editTeams", "Anzahl Teams", game.Teams, 1, 32) +
-        numberInput("minTeam", "Mindestens je Team", game.MinPerTeam, 1, 256) +
-        numberInput("maxTeam", "Höchstens je Team", game.MaxPerTeam, 1, 256) +
-        '<button data-edit="settings">Spielregeln speichern</button>',
+        numberInput("editTeams", t("Anzahl Teams"), game.Teams, 1, 32) +
+        numberInput(
+          "minTeam",
+          t("Mindestens je Team"),
+          game.MinPerTeam,
+          1,
+          256,
+        ) +
+        numberInput(
+          "maxTeam",
+          t("Höchstens je Team"),
+          game.MaxPerTeam,
+          1,
+          256,
+        ) +
+        t('<button data-edit="settings">Spielregeln speichern</button>'),
     );
-  } else changed("gameEditor", "<p>Bereite zuerst eine Sammlung vor.</p>");
+  } else changed("gameEditor", t("<p>Bereite zuerst eine Sammlung vor.</p>"));
   $("hostStatus").innerHTML = launchStatus(
     desk.MatchProgress,
     desk.MatchStatus,
@@ -261,20 +298,28 @@ function showDesk(view) {
   changed(
     "hostEditor",
     desk.Managed
-      ? '<button data-edit="hostStop">Server beenden</button>'
+      ? t('<button data-edit="hostStop">Server beenden</button>')
       : desk.Server
         ? serverControls(desk.Server, true) +
-          '<button class="primary" data-edit="hostStart">Matchserver starten</button>'
+          t(
+            '<button class="primary" data-edit="hostStart">Matchserver starten</button>',
+          )
         : "",
   );
   $("serverEditor").hidden = !!desk.Managed;
   changed(
     "serverEditor",
     view.Selected && phase !== "spin"
-      ? '<label>Adresse oder Verbindungsanleitung<input id="serverText" maxlength="500" value="' +
+      ? t(
+          '<label>Adresse oder Verbindungsanleitung<input id="serverText" maxlength="500" value="',
+        ) +
           esc(view.Server) +
-          '"></label><button data-edit="server">Für alle anzeigen</button><p>Für externe Server kannst du hier die Adresse eintragen.</p>'
-      : "<p>Nach der Enthüllung kannst du die Serveradresse an alle Spieler senden.</p>",
+          t(
+            '"></label><button data-edit="server">Für alle anzeigen</button><p>Für externe Server kannst du hier die Adresse eintragen.</p>',
+          )
+      : t(
+          "<p>Nach der Enthüllung kannst du die Serveradresse an alle Spieler senden.</p>",
+        ),
   );
 }
 document.addEventListener("change", (e) => {
@@ -295,10 +340,10 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   if (b.dataset.score) {
     const p = v.Players.find((x) => x.ID === b.dataset.score),
-      value = await ask("Gesamtpunkte für " + p.Name, p.Points);
+      value = await ask(t("Gesamtpunkte für ") + p.Name, p.Points);
     if (value === null) return;
     if (!/^-?\d+$/.test(value)) {
-      note("Bitte eine ganze Punktzahl eingeben.");
+      note(t("Bitte eine ganze Punktzahl eingeben."));
       return;
     }
     safe(() => act("points", { ID: p.ID, Value: Number(value) }));
@@ -316,7 +361,7 @@ document.addEventListener("click", async (e) => {
     );
   if (
     b.dataset.edit === "hostStop" &&
-    (await ask("Matchserver für alle beenden?"))
+    (await ask(t("Matchserver für alle beenden?")))
   )
     safe(() => request("/matchserver", { Op: "stop" }));
   if (b.dataset.edit === "server")
@@ -348,7 +393,7 @@ function playPanel(g, fromCatalog) {
 function serverControls(server, match = false) {
   const select = server.Choices?.length
     ? "<label>" +
-      esc(server.OptionLabel || "Auswahl") +
+      esc(server.OptionLabel || t("Auswahl")) +
       "<select " +
       (match ? 'id="hostChoice"' : "") +
       ">" +
@@ -382,34 +427,35 @@ function updateFreePlay() {
       label +
       "</button>";
     let html = "";
-    if (pause) html = "<p>Aktiv · " + esc(state.Name) + "</p>";
+    if (pause) html = t("<p>Aktiv · ") + esc(state.Name) + "</p>";
     if (!busy) {
       if (catalog)
         html +=
-          button("play", "Spiel starten ↗", true) +
-          button("clean", "Frisch entpackt testen");
+          button("play", t("Spiel starten ↗"), true) +
+          button("clean", t("Frisch entpackt testen"));
       const server = JSON.parse(panel.dataset.server);
       if (server) {
         html +=
           serverControls(server) +
-          button("server", "LAN-Server starten", !catalog);
+          button("server", t("LAN-Server starten"), !catalog);
         if (catalog)
-          html +=
-            "<p>Auch bei der Generalprobe ist der Server im LAN sichtbar.</p>";
+          html += t(
+            "<p>Auch bei der Generalprobe ist der Server im LAN sichtbar.</p>",
+          );
       }
     }
     if (same || pause) {
       html += '<div class="sessionStatus"></div>';
       if (state.ServerStatus)
-        html += '<button data-log="server">Serverprotokoll</button>';
+        html += t('<button data-log="server">Serverprotokoll</button>');
       if (state.ClientStatus)
-        html += '<button data-log="client">Spielprotokoll</button>';
+        html += t('<button data-log="client">Spielprotokoll</button>');
       if (same && state.Ready && !state.Client)
-        html += button("join", "Server beitreten ↗", true);
+        html += button("join", t("Server beitreten ↗"), true);
       if (busy)
         html += button(
           "stop",
-          state.Client ? "Sitzung beenden" : "Server beenden",
+          state.Client ? t("Sitzung beenden") : t("Server beenden"),
         );
     }
     if (panel.dataset.html !== html) {
@@ -436,7 +482,7 @@ function showTrials(desk) {
   const selected = games.find((g) => g.Alias === trialAlias) || games[0];
   changed(
     "trialPicker",
-    '<label>Spiel<select id="trialGame">' +
+    t('<label>Spiel<select id="trialGame">') +
       games
         .map(
           (g) =>
@@ -488,13 +534,13 @@ function launchStatus(progress, status) {
     progress.Step === "Spiel läuft" ||
     status?.includes("wird beendet")
   )
-    return status ? "<p>" + esc(status) + "</p>" : "";
+    return status ? "<p>" + esc(t(status)) + "</p>" : "";
   const { Step, Seconds, File, Done, Total } = progress;
   const time =
     Math.floor(Seconds / 60) + ":" + String(Seconds % 60).padStart(2, "0");
   return (
     '<div class="launchStatus"><strong>' +
-    esc(Step) +
+    esc(t(Step)) +
     "</strong> · " +
     time +
     (Total
@@ -554,7 +600,7 @@ document.addEventListener("click", (e) => {
   logKind = button.dataset.log;
   $("logTitle").textContent = button.textContent;
   $("logStep").textContent = "";
-  $("logOutput").textContent = "Protokoll wird geladen …";
+  $("logOutput").textContent = t("Protokoll wird geladen …");
   $("logFolder").hidden = true;
   $("launchLog").showModal();
   readLaunchLog();

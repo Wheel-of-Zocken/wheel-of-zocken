@@ -1,4 +1,4 @@
-{ lib, buildGo126Module, helper, revision, webkitgtk_4_1, vulkan-loader, makeDesktopItem, copyDesktopItems }:
+{ lib, buildGo126Module, helper, revision, gtk3, webkitgtk_4_1, vulkan-loader, makeDesktopItem, copyDesktopItems }:
 
 buildGo126Module (finalAttrs: {
   pname = "zockrad";
@@ -18,6 +18,7 @@ buildGo126Module (finalAttrs: {
   dontPatchELF = true;
   nativeBuildInputs = [ copyDesktopItems ];
   ldflags = [
+    "-X=main.gtkSchemaDir=${gtk3}/share/gsettings-schemas/${gtk3.name}"
     "-X=main.version=${finalAttrs.version}"
     "-X=github.com/syncthing/syncthing/lib/build.Version=v2.2.0"
   ];
@@ -34,6 +35,7 @@ buildGo126Module (finalAttrs: {
   doInstallCheck = true;
   installCheckPhase = ''
     test "$("$out/bin/zockrad" -version)" = "$version"
+    test -f ${gtk3}/share/gsettings-schemas/${gtk3.name}/glib-2.0/schemas/gschemas.compiled
     test -f "$out/share/applications/org.zockrad.Zockrad.desktop"
     digest=$(sha256sum "$out/bin/zockrad-lan" | cut -d' ' -f1)
     grep -aFq "$digest" "$out/bin/zockrad"

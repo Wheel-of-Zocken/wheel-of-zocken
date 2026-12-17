@@ -2,7 +2,9 @@
 
 **Fun & games for LAN parties.** Spin the wheel, reveal a game, shuffle teams and keep score. The moderator controls the event from a private desktop window and can put the wheel, countdown and standings on a projector.
 
-[Download snapshots](https://github.com/Zockrad/Zockrad/releases) for Windows, macOS or Linux (x64 and ARM64). The interface is in German. Portable builds run without administrator rights. Windows needs WebView2 and Linux needs WebKitGTK 4.1.
+[Download snapshots](https://github.com/Zockrad/Zockrad/releases) for Windows, macOS or Linux (x64 and ARM64). Choose English or German in **Settings**. Portable builds run without administrator rights. Windows needs WebView2 and Linux needs WebKitGTK 4.1.
+
+Use **Settings** for startup, notifications, storage, network checks and diagnostic exports. Right-click a game or player for quick actions.
 
 Select the **Zockrad logo** to check for updates. Direct desktop installs check automatically and stay on their snapshot or stable channel. Download a verified update and restart when ready. For Nix, Homebrew, DEB and RPM, use your package manager.
 

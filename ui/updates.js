@@ -23,27 +23,34 @@
         s.Channel === "alpha"
           ? "Snapshot"
           : s.Channel === "stable"
-            ? "Stabil"
+            ? t("Stabil")
             : "",
       ]
         .filter(Boolean)
         .join(" · ");
       button.classList.toggle("available", !!s.Latest);
       button.title = s.Latest
-        ? "Update verfügbar · " + s.Latest
-        : "Über Zockrad und Updates";
+        ? t("Update verfügbar · ") + s.Latest
+        : t("Über Zockrad und Updates");
       $("updatePreference").hidden = action.hidden = !s.Enabled;
       $("autoCheck").checked = s.Mode === "notify";
       $("updateInfo").textContent = s.Enabled
-        ? s.Error || s.Status || (s.Latest ? "Neue Version verfügbar." : "")
-        : "Updates über die Installationsquelle beziehen.";
+        ? s.Error ||
+          t(s.Status || "") ||
+          (s.Latest ? t("Neue Version verfügbar.") : "")
+        : t("Updates über die Installationsquelle beziehen.");
       action.dataset.op = s.Ready ? "install" : s.Latest ? "download" : "check";
       action.textContent = s.Ready
-        ? "Jetzt installieren und neu starten"
+        ? t("Jetzt installieren und neu starten")
         : s.Latest
-          ? s.Latest + " herunterladen"
-          : "Nach Updates suchen";
-      action.disabled = $("autoCheck").disabled = !!s.Busy;
+          ? s.Latest + t(" herunterladen")
+          : t("Nach Updates suchen");
+      $("autoCheck").disabled = !!s.Busy;
+      action.disabled = false;
+      if (s.Busy) {
+        action.dataset.op = "cancel";
+        action.textContent = t("Abbrechen");
+      }
       if (s.Busy) delay = 700;
     } catch (e) {
       $("updateInfo").textContent = e.message;

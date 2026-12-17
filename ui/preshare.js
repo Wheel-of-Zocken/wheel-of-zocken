@@ -12,12 +12,13 @@ if (!stage) {
       enabled = status.Enabled;
       $("toggleShare").hidden = !status.Shares.length && !status.InternetNodes;
       $("toggleShare").textContent = enabled
-        ? "Internet pausieren"
-        : "Internet fortsetzen";
+        ? t("Internet pausieren")
+        : t("Internet fortsetzen");
       $("shareStatus").replaceChildren(
         ...status.Shares.map((s) => {
           const row = document.createElement("p");
-          const role = s.Mode === "sendonly" ? "Freigegeben" : "Vorabdownload";
+          const role =
+            s.Mode === "sendonly" ? t("Freigegeben") : t("Vorabdownload");
           row.textContent = role + " · " + s.State;
           if (status.Enabled)
             row.textContent +=
@@ -33,9 +34,9 @@ if (!stage) {
     $("shareCode").select();
     try {
       await navigator.clipboard.writeText($("shareCode").value);
-      $("shareFeedback").textContent = "Code kopiert.";
+      $("shareFeedback").textContent = t("Code kopiert.");
     } catch {
-      $("shareFeedback").textContent = "Markierten Code kopieren.";
+      $("shareFeedback").textContent = t("Markierten Code kopieren.");
     }
   };
   for (const [id, op] of [
@@ -47,8 +48,9 @@ if (!stage) {
     $(id).onclick = async () => {
       $(id).disabled = true;
       if (op === "offer")
-        $("shareFeedback").textContent =
-          "Archiv und Internetverbindung werden vorbereitet …";
+        $("shareFeedback").textContent = t(
+          "Archiv und Internetverbindung werden vorbereitet …",
+        );
       try {
         const value = await syncAction(
           op === "toggle" ? (enabled ? "pause" : "resume") : op,
@@ -61,9 +63,9 @@ if (!stage) {
         }
         $("shareFeedback").textContent =
           {
-            device: "Sende den Gerätecode an die Moderation.",
-            offer: "Sende diese Einladung an den Spieler.",
-            accept: "Einladung angenommen.",
+            device: t("Sende den Gerätecode an die Moderation."),
+            offer: t("Sende diese Einladung an den Spieler."),
+            accept: t("Einladung angenommen."),
           }[op] || "";
         await refreshShares();
       } catch (e) {
@@ -95,20 +97,22 @@ if (!stage) {
           .map(
             (n) => `<hr>
  <h3>${esc(n.Platform === "darwin" ? "macOS" : n.Platform)} · ${esc(n.State)}</h3>
- ${!n.Current ? "<strong>Alte Auswahl · neue Freigabe erstellen</strong>" : ""}
+ ${!n.Current ? t("<strong>Alte Auswahl · neue Freigabe erstellen</strong>") : ""}
  <p>${esc(n.Address)} ${n.Internet ? "Internet" : ""} · ${formatBytes(n.Share.Bytes)}</p>
- <label>Verteiler-ID<input readonly value="${esc(n.Device)}"></label>
- <label>Ordner-ID<input readonly value="${esc(n.Share.ID)}"></label>
- ${n.Invite && n.Current ? `<label>Verteiler-Einladung für Spieler<input readonly value="${esc(n.Invite)}"></label><button data-copy>Einladung kopieren</button>` : ""}
- <button data-folder="${esc(n.Share.ID)}" data-device="${esc(n.Device)}">Regie trennen</button>`,
+ <label>${t("Verteiler-ID")}<input readonly value="${esc(n.Device)}"></label>
+ <label>${t("Ordner-ID")}<input readonly value="${esc(n.Share.ID)}"></label>
+ ${n.Invite && n.Current ? `<label>${t("Verteiler-Einladung für Spieler")}<input readonly value="${esc(n.Invite)}"></label><button data-copy>${t("Einladung kopieren")}</button>` : ""}
+ <button data-folder="${esc(n.Share.ID)}" data-device="${esc(n.Device)}">${t("Regie trennen")}</button>`,
           )
           .join(""),
       );
       if (Op !== "status")
         $("nodeFeedback").textContent =
           Op === "add"
-            ? "Freigabe gespeichert. Ordner auf dem Verteiler bestätigen."
-            : "Regie getrennt. Spielerfreigaben direkt am Verteiler entfernen.";
+            ? t("Freigabe gespeichert. Ordner auf dem Verteiler bestätigen.")
+            : t(
+                "Regie getrennt. Spielerfreigaben direkt am Verteiler entfernen.",
+              );
     } catch (e) {
       $("nodeFeedback").textContent = e.message;
     } finally {
@@ -135,9 +139,9 @@ if (!stage) {
       input.select();
       try {
         await navigator.clipboard.writeText(input.value);
-        $("nodeFeedback").textContent = "Einladung kopiert.";
+        $("nodeFeedback").textContent = t("Einladung kopiert.");
       } catch {
-        $("nodeFeedback").textContent = "Markierte Einladung kopieren.";
+        $("nodeFeedback").textContent = t("Markierte Einladung kopieren.");
       }
     }
     if (b.dataset.folder)
