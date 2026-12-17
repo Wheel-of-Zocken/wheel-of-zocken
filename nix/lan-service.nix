@@ -4,6 +4,7 @@
 {
   systemd.services.zockrad-lan = {
     description = "Zockrad virtual LAN";
+    environment.HOME = "/var/lib/zockrad-lan";
     wantedBy = [ "multi-user.target" ];
     unitConfig.ConditionPathExists = "/var/lib/zockrad-lan/service.json";
     serviceConfig = {

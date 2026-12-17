@@ -46,6 +46,7 @@ func registerLANService() error {
 		if err := os.WriteFile(plist, []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>Label</key><string>org.zockrad.lan</string>
+<key>EnvironmentVariables</key><dict><key>HOME</key><string>/Library/PrivilegedHelperTools/org.zockrad.lan</string></dict>
 <key>ProgramArguments</key><array><string>/Library/PrivilegedHelperTools/org.zockrad.lan/broker</string><string>-lan-service</string></array>
 <key>KeepAlive</key><true/>
 </dict></plist>`), 0644); err != nil {
@@ -57,6 +58,7 @@ func registerLANService() error {
 Description=Zockrad virtual LAN
 [Service]
 ExecStart=/var/lib/zockrad-lan/broker -lan-service
+Environment=HOME=/var/lib/zockrad-lan
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectHome=yes
