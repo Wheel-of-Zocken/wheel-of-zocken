@@ -195,14 +195,14 @@ func TestLANPeerSeedsWithoutOrigin(t *testing.T) {
 	must(t, e)
 	h.transfer, _ = openPreshare(t.TempDir())
 	loopbackTransport(h.transfer)
-	t.Cleanup(h.transfer.stopLocked)
+	cleanupTestSync(t, h.transfer)
 	origin := httptest.NewServer(h.handler())
 	defer origin.Close()
 	client := func(name string) *Client {
 		c := &Client{cache: t.TempDir(), status: map[string]Status{}, verified: map[string]bool{}}
 		c.internet, _ = openPreshare(c.cache)
 		loopbackTransport(c.internet)
-		t.Cleanup(c.internet.stopLocked)
+		cleanupTestSync(t, c.internet)
 		c.link = Link{Event: h.E.ID, Host: origin.URL, Credential: token()}
 		must(t, call("POST", origin.URL+"/join", "", map[string]string{"Name": name, "Credential": c.link.Credential}, &c.link.ID))
 		return c

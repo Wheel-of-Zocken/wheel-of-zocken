@@ -305,8 +305,12 @@ func (c *Client) move(kind, parent string) (err error) {
 	}
 	c.catalogRevision = ""
 	c.verified = map[string]bool{}
+	remove := os.RemoveAll
+	if kind == "downloads" {
+		remove = removeSyncedTree
+	}
 	for _, t := range trees {
-		if e := os.RemoveAll(t.src); e != nil {
+		if e := remove(t.src); e != nil {
 			err = errors.Join(err, fmt.Errorf("Verschoben, alte Kopie bleibt: %w", e))
 		}
 	}
