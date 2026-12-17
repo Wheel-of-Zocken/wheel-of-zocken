@@ -121,6 +121,9 @@ func TestOverlayGuestLifecycle(t *testing.T) {
 	must(t, err)
 	invite, err = readOverlayInvite(code)
 	must(t, err)
+	if len(invite.Endpoints) != 1 || invite.Endpoints[0] != "party.example.org:11010" {
+		t.Fatal("explicit endpoint lost")
+	}
 	if invite.Key != secret {
 		t.Fatal("wrong guest key")
 	}
@@ -235,5 +238,20 @@ func TestInternetEndpointClassification(t *testing.T) {
 	}
 	if !internetEndpoint("party.example.org:11010") {
 		t.Fatal("hostname rejected")
+	}
+}
+
+func TestDirectInviteWindow(t *testing.T) {
+	i := overlayInvite{DirectUntil: time.Now().Add(introWindow).Unix(), Expires: time.Now().Add(4 * time.Hour).Unix(), Network: strings.Repeat("a", 32), Key: base64.StdEncoding.EncodeToString(randomBytes(32)), Address: "10.9.4.2", Endpoints: []string{"192.0.2.1:12345"}}
+	_, err := readOverlayInvite(i.encode())
+	must(t, err)
+	i.Endpoints[0] = "127.0.0.1:12345"
+	if _, err = readOverlayInvite(i.encode()); err == nil {
+		t.Fatal("accepted loopback")
+	}
+	i.Endpoints[0] = "192.0.2.1:12345"
+	i.DirectUntil = time.Now().Add(-time.Minute).Unix()
+	if _, err = readOverlayInvite(i.encode()); err != errExpired {
+		t.Fatal("accepted stale introduction", err)
 	}
 }
