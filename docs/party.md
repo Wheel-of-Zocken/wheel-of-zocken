@@ -41,7 +41,18 @@ The controller saves each event transaction. Reopen the same event to continue. 
 3. At the venue, open Zockrad with the same profile. LAN discovery checks the controller’s proof before reusing the seat. The encrypted files stay in the cache. To rejoin remotely after restarting, get a fresh event code.
 4. If someone stays home, the controller opens **Remote play**, starts the virtual LAN and invites everyone by name. Each player accepts locally. Grant elevation only for this step. Games that need a LAN adapter may need to be restarted after connecting.
 
-Direct event and game connections use public [STUN](https://www.rfc-editor.org/rfc/rfc8489.html) services (Cloudflare and Google) and, when needed, [Pkarr](https://github.com/pubky/pkarr/blob/main/design/relays.md) to exchange a signed, encrypted guest address. Services can see source addresses and timing. Directory records can remain cached after expiry. Only the peers carry event and game traffic. No gameplay relay is available. If UDP traversal fails, use the local network or try another connection.
+Direct event and game connections use public [STUN](https://www.rfc-editor.org/rfc/rfc8489.html) services (Cloudflare and Google) and, when needed, [Pkarr](https://github.com/pubky/pkarr/blob/main/design/relays.md) to exchange a signed, encrypted guest address. Services can see source addresses and timing. Directory records can remain cached after expiry. Keep event codes private. Update both apps and create new codes when upgrading from a direct-only snapshot.
+
+### Connection fallback
+
+Zockrad tries direct UDP first. After three seconds it can use a directly connected participant selected when the code was created. That participant shares bandwidth and their public address with the new guest. The app forwards encrypted packets for that invitation only. Inside the private virtual LAN, EasyTier members can also route traffic between one another.
+
+If the connection still fails, Zockrad tries the [Iroh community relays](https://www.iroh.computer/pricing) over secure WebSockets. The controller can start checking availability eight seconds after generating a code, including while waiting for a guest. If STUN is unavailable, the app can start with relays. The controller compares round-trip times, keeps a responsive region and releases unused connections. Direct UDP probes continue when an address is available. A recovered direct path takes priority.
+
+Public relays can observe IP addresses, timing and volume. The HTTP/3 event session and EasyTier game traffic remain encrypted between endpoints. Community service is rate limited and availability can vary. The connection indicator and virtual LAN peer list show the route, relay region and latency. A rate-limit warning means the service is throttling the connection.
+
+Turn off **Allow public Iroh relays as a last resort** under **Invite online** or **Virtual LAN** to disable them on the controller. This setting is saved locally and can disconnect active players. Send fresh codes so guests also have the new preference. Syncthing has independent download and relay settings.
+
 
 ## Optional LAN service
 
@@ -49,7 +60,7 @@ Direct event and game connections use public [STUN](https://www.rfc-editor.org/r
 
 Direct in-app updates pass the release signature and new helper to the service for independent verification. The service launcher itself stays installed. Reinstall the service to replace that launcher or after a manual package replacement that changes the helper. [NixOS](nix.md) can use the system package directly. Without service registration, starting a virtual LAN requests elevation as needed. Downloads work independently of the LAN service.
 
-Use **LAN-Suche testen** to check controller discovery by mDNS and UDP. The connection panel shows direct connectivity, latency variation and loss. Individual games may use their own discovery protocols.
+Use **LAN-Suche testen** to check controller discovery by mDNS and UDP. The connection panel shows the connection route, latency variation and loss. Individual games may use their own discovery protocols.
 
 ## Diagnose a virtual LAN
 

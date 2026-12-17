@@ -59,7 +59,7 @@ func (o *overlay) checkSession(p *preshare) {
 		}
 		if l := o.links["controller"]; l != nil {
 			for _, peer := range o.state.Peers {
-				if peer.IP == o.state.Controller && peer.Direct && !l.failed.Load() {
+				if peer.IP == o.state.Controller && (!peer.Direct || !l.failed.Load()) {
 					o.waiting = time.Time{}
 					return
 				}

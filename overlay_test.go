@@ -242,14 +242,14 @@ func TestInternetEndpointClassification(t *testing.T) {
 }
 
 func TestDirectInviteWindow(t *testing.T) {
-	i := overlayInvite{DirectUntil: time.Now().Add(introWindow).Unix(), Expires: time.Now().Add(4 * time.Hour).Unix(), Network: strings.Repeat("a", 32), Key: base64.StdEncoding.EncodeToString(randomBytes(32)), Address: "10.9.4.2", Endpoints: []string{"192.0.2.1:12345"}}
+	i := overlayInvite{DirectUntil: time.Now().Add(introWindow).Unix(), Expires: time.Now().Add(4 * time.Hour).Unix(), Network: strings.Repeat("a", 32), Key: base64.StdEncoding.EncodeToString(randomBytes(32)), Address: "10.9.4.2", Endpoints: []string{"192.0.2.1:12345,off,-"}}
 	_, err := readOverlayInvite(i.encode())
 	must(t, err)
-	i.Endpoints[0] = "127.0.0.1:12345"
+	i.Endpoints[0] = "127.0.0.1:12345,off,-"
 	if _, err = readOverlayInvite(i.encode()); err == nil {
 		t.Fatal("accepted loopback")
 	}
-	i.Endpoints[0] = "192.0.2.1:12345"
+	i.Endpoints[0] = "192.0.2.1:12345,off,-"
 	i.DirectUntil = time.Now().Add(-time.Minute).Unix()
 	if _, err = readOverlayInvite(i.encode()); err != errExpired {
 		t.Fatal("accepted stale introduction", err)
