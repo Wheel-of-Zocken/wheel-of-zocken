@@ -297,6 +297,20 @@ func (c *Client) syncLoop(ctx context.Context) {
 		}
 	}
 }
+
+// Keep prior enrollments local. Scope credentials to both controller and
+// event so that another host cannot request an old credential by copying an ID.
+func (c *Client) eventLinkFile(host, event string) string {
+	return filepath.Join(c.cache, "enrollments", hash([]byte(host+"\x00"+event))+".json")
+}
+func (c *Client) savedLink(host, event string) Link {
+	var l Link
+	b, err := os.ReadFile(c.eventLinkFile(host, event))
+	if err == nil && json.Unmarshal(b, &l) == nil && l.Host == host && l.Event == event {
+		return l
+	}
+	return Link{}
+}
 func (c *Client) connection() Link { c.mu.RLock(); defer c.mu.RUnlock(); return c.link }
 func (c *Client) syncOnce() {
 	l := c.connection()

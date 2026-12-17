@@ -270,3 +270,110 @@ dialog::backdrop {
 #diagnosis {
   white-space: pre-line;
 }
+#hostBtn {
+  max-width: min(250px, 25vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+#manager {
+  width: 780px;
+  max-width: 94vw;
+  max-height: 90vh;
+  padding: clamp(16px, 3vw, 34px);
+  background: var(--surface);
+}
+#manager small {
+  font-weight: 800;
+  color: var(--lilac);
+  letter-spacing: 0.1em;
+}
+#manager h2 {
+  margin: 8px 0;
+  font-size: 32px;
+}
+#manager p {
+  font-size: 15px;
+  color: var(--muted);
+  margin: 6px 0 16px;
+}
+#manager .managerClose {
+  display: block;
+  float: right;
+}
+#manager #newEvent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0;
+  flex-wrap: wrap;
+}
+#eventName {
+  flex: 1;
+  min-width: 145px;
+  margin: 0;
+}
+#manager #managerFeedback {
+  color: var(--pink);
+}
+#eventRows {
+  display: grid;
+  gap: 12px;
+}
+.eventRow {
+  padding: 18px 20px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.eventRow h3 {
+  margin: 0;
+  font:
+    800 21px DM,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+#manager .eventRow h3 small {
+  margin-left: 14px;
+  color: var(--lime);
+  font:
+    800 12px DM,
+    sans-serif;
+  text-transform: uppercase;
+}
+.eventRow div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.eventRow button {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.selectedEvent {
+  border-color: var(--lilac);
+  background: linear-gradient(115deg, #433054, var(--bg));
+}
+#archivedToggle {
+  display: block;
+  margin-top: 18px;
+}
+#archivedToggle input {
+  width: auto;
+}
+#eventFolder {
+  margin-top: 20px;
+}
+#eventFolder summary {
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+#manager #folderForm {
+  display: block;
+}
+#folderForm label {
+  display: block;
+  margin: 10px 0;
+}

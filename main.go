@@ -34,12 +34,15 @@ func page(w http.ResponseWriter, r *http.Request) {
 }
 
 type App struct {
-	staging   string
-	free      freeSession
-	overlay   overlay
-	desktop   context.Context
-	projector projector
-	internet  *preshare
+	eventKey, eventName string
+	planning            bool
+	live                *publication
+	staging             string
+	free                freeSession
+	overlay             overlay
+	desktop             context.Context
+	projector           projector
+	internet            *preshare
 
 	mu           sync.Mutex
 	host         *Host
@@ -48,29 +51,10 @@ type App struct {
 	dir, storage string
 }
 
-func (a *App) hostEvent() error {
-	if a.host != nil {
-		return nil
-	}
-	ln, e := net.Listen("tcp", ":"+port)
-	if e != nil {
-		return e
-	}
-	h, e := loadHost(a.dir, a.storage)
-	if e != nil {
-		ln.Close()
-		return e
-	}
-	h.transfer = a.internet
-	h.overlay = &a.overlay
-	a.host = h
-	go http.Serve(ln, h.handler())
-	go announce(context.Background())
-	return nil
-}
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
+	mux.HandleFunc("POST /events", a.eventsHandler)
 	if a.client != nil {
 		a.preferenceRoutes(mux)
 	}
@@ -116,8 +100,17 @@ func (a *App) local() http.Handler {
 			return
 		}
 		old := a.client.connection()
+		if old.Event != v.ID || old.Host != host {
+			if old.ID != "" {
+				if e = saveJSON(a.client.eventLinkFile(old.Host, old.Event), old); e != nil {
+					respond(w, nil, e)
+					return
+				}
+			}
+			old = a.client.savedLink(host, v.ID)
+		}
 		l := Link{Host: host, Name: in.Name, Credential: token(), Event: v.ID}
-		if old.Event == v.ID {
+		if old.Event == v.ID && old.ID != "" {
 			l.Credential = old.Credential
 			l.LANSecret = old.LANSecret
 		}
@@ -141,10 +134,13 @@ func (a *App) local() http.Handler {
 	mux.HandleFunc("GET /local", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		h := a.host
+		planning, title := a.planning, a.eventName
 		a.mu.Unlock()
 		c := a.client
 		l := c.connection()
 		type local struct {
+			Planning                     bool
+			EventName                    string
 			Tray                         string
 			Free                         freeView
 			Desk                         *Desk
@@ -155,7 +151,7 @@ func (a *App) local() http.Handler {
 			View                         *View
 			Status                       map[string]Status
 		}
-		out := local{Tray: takeTray(), Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
+		out := local{Planning: planning, EventName: title, Tray: takeTray(), Free: a.free.view(), Hardware: c.hardware.Load(), Compatibility: map[string]Compatibility{}, Host: h != nil, Platform: runtime.GOOS}
 		if h != nil {
 			out.LAN = lanAddress() + ":" + port
 			h.mu.Lock()
@@ -175,7 +171,7 @@ func (a *App) local() http.Handler {
 			}
 			out.View = &v
 		}
-		if l.ID != "" && (h == nil || out.View.ID == l.Event) {
+		if !planning && l.ID != "" && (h == nil || out.View.ID == l.Event) {
 			var v View
 			e := call("GET", l.Host+"/event?platform="+runtime.GOOS+"&lan="+l.ID, "", nil, &v)
 			if e != nil {
@@ -206,7 +202,11 @@ func (a *App) local() http.Handler {
 					out.Compatibility[g.Alias] = assess(*g, *out.Hardware)
 				}
 				if g.Cover != "" {
-					g.Cover = base + g.Cover
+					if planning {
+						g.Cover = "/catalog/art/" + g.Alias + "/cover"
+					} else {
+						g.Cover = base + g.Cover
+					}
 				}
 			}
 		}
@@ -242,6 +242,9 @@ func (a *App) local() http.Handler {
 		if e == nil {
 			e = h.advance()
 		}
+		if e == nil && a.planning && act.Op == "spin" {
+			e = errors.New("Zuerst das LAN-Event starten")
+		}
 		if e == nil {
 			e = h.act(act)
 		}
@@ -255,7 +258,21 @@ func (a *App) local() http.Handler {
 		}
 		respond(w, true, e)
 	})
-	return mux
+	// Serialize controller changes with local operations that hold a reference
+	// to the current host. In particular a queued import must not cross a switch.
+	var gate sync.RWMutex
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if r.URL.Path == "/events" {
+				gate.Lock()
+				defer gate.Unlock()
+			} else if r.URL.Path != "/library" && r.URL.Path != "/desktop" && r.URL.Path != "/quit" {
+				gate.RLock()
+				defer gate.RUnlock()
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 func main() {
 	runtime.LockOSThread()
@@ -313,6 +330,7 @@ func run() error {
 		}
 		return desktopWindow(context.Background(), windowTitle+" · Beamer", stageURL)
 	}
+	useSavedFolder := *storage == "" && *dir == filepath.Join(base, "event") && !*host
 	if *storage == "" {
 		*storage = filepath.Join(*dir, "blocks")
 	}
@@ -355,12 +373,23 @@ func run() error {
 	}
 	defer func() { internet.mu.Lock(); internet.stopLocked(); internet.mu.Unlock() }()
 	a := App{internet: internet, client: c, dir: *dir, storage: *storage}
+	if useSavedFolder {
+		var f eventFolder
+		if b, err := os.ReadFile(a.folderPreference()); err == nil && json.Unmarshal(b, &f) == nil {
+			if err = a.useFolder(f, false); err != nil {
+				log.Print(err)
+			}
+		}
+	}
 	a.staging, _ = os.MkdirTemp("", "zockrad-studio-")
 	if a.staging != "" {
 		defer os.RemoveAll(a.staging)
 	}
 	defer a.free.shutdown()
 	defer func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.unpublish()
 		if a.host != nil {
 			a.host.stopMatch()
 		}

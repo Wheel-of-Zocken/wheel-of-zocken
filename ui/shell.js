@@ -117,11 +117,11 @@ function shellUpdate() {
 }
 function pickerButtons(root) {
   for (const input of root.querySelectorAll(
-    "input[name],#libPath,#backupPath",
+    "input[name],#libPath,#backupPath,#eventPath,#eventStorage",
   )) {
     const key = input.name || input.id;
     const folder =
-      /^(Directory|Common|ServerDirectory|windowsDir|darwinDir|linuxDir|libPath|backupPath)$/.test(
+      /^(Directory|Common|ServerDirectory|windowsDir|darwinDir|linuxDir|libPath|backupPath|eventPath|eventStorage)$/.test(
         key,
       );
     const relative =
@@ -313,24 +313,9 @@ async function bootShell() {
   welcome.onclick = async (e) => {
     const action = e.target.closest("[data-start]")?.dataset.start;
     if (!action) return;
-    if (action === "host" && !local.Host) {
-      if (local.View) {
-        $("discoveryCheck").textContent = t(
-          "Bereits mit einem Event verbunden.",
-        );
-        return;
-      }
-      try {
-        await request("/host", {});
-        await refresh();
-      } catch (e) {
-        $("discoveryCheck").textContent = e.message;
-        return;
-      }
-    }
     welcome.close();
     savePreference({ Seen: true });
-    if (action === "host") window.showLibrarySection("catalog");
+    if (action === "host") $("hostBtn").click();
     else if (action === "browse") $("libraryBtn").click();
     else {
       $("eventBtn").click();

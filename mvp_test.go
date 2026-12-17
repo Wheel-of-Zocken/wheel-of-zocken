@@ -179,7 +179,7 @@ func TestPublicSurface(t *testing.T) {
 			t.Fatal("leak", s)
 		}
 	}
-	for _, path := range []string{"/action", "/host", "/preferences", "/desktop", "/projector", "/covers/" + h.E.ID + "/" + h.E.Games[0].Alias} {
+	for _, path := range []string{"/action", "/host", "/events", "/preferences", "/desktop", "/projector", "/covers/" + h.E.ID + "/" + h.E.Games[0].Alias} {
 		res, e := http.Get(srv.URL + path)
 		must(t, e)
 		res.Body.Close()

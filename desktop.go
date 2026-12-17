@@ -49,7 +49,7 @@ func (p *projector) open(ctx context.Context) error {
 func (a *App) desktopRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /projector", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
-		active := a.host != nil && a.desktop != nil
+		active := a.host != nil && !a.planning && a.desktop != nil
 		a.mu.Unlock()
 		if !active {
 			http.Error(w, "Keine lokale Regie", 403)

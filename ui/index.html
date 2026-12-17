@@ -16,6 +16,7 @@
     <script defer src="/ui/library.js"></script>
     <script defer src="/ui/overlay.js"></script>
     <script defer src="/ui/party.js"></script>
+    <script defer src="/ui/events.js"></script>
     <script defer src="/ui/updates.js"></script>
   </head>
   <body class="welcome">
@@ -35,12 +36,50 @@
       </div>
       <button id="downloadsBtn" hidden>Downloads</button
       ><button id="lanBtn" hidden>Virtuelles LAN</button>
-      <button id="hostBtn" hidden>Controller starten ↗</button>
+      <button id="hostBtn" hidden>Events</button>
       <div class="online"><i></i><span id="mode">LAN CLIENT</span></div>
       <button id="settingsBtn" aria-label="Einstellungen" title="Einstellungen">
         ⚙
       </button>
     </header>
+    <dialog id="manager" aria-labelledby="managerHeading">
+      <form method="dialog" class="managerClose">
+        <button aria-label="Schließen">×</button>
+      </form>
+      <small>ZOCKRAD / EVENTS</small>
+      <h2 id="managerHeading">Meine Events</h2>
+      <p id="managerHelp"></p>
+      <form id="newEvent">
+        <input
+          id="eventName"
+          aria-label="Eventname"
+          placeholder="Eventname"
+          required
+          maxlength="64"
+        /><button class="primary">＋ Neues Event</button>
+      </form>
+      <p id="managerFeedback" role="status"></p>
+      <div id="eventRows"></div>
+      <details id="eventFolder">
+        <summary>Eventordner wechseln</summary>
+        <p>
+          Nur eigene, vertrauenswürdige Eventordner öffnen. Die Dateien werden
+          direkt dort verwendet.
+        </p>
+        <form id="folderForm">
+          <label>Eventordner<input required id="eventPath" /></label>
+          <label
+            >Verschlüsselte Spieldateien<input
+              id="eventStorage"
+              placeholder="blocks"
+          /></label>
+          <button>Ordner verwenden</button>
+        </form>
+      </details>
+      <label id="archivedToggle" hidden
+        ><input type="checkbox" id="archived" /> Archiv anzeigen</label
+      >
+    </dialog>
     <dialog id="welcomeDialog">
       <img src="/ui/mark.svg" width="72" alt="" />
       <small> ZOCKRAD · FUN &amp; GAMES</small>
