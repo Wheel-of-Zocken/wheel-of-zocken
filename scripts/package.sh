@@ -34,7 +34,7 @@ esac
 helperdir=$(dirname "$work/$exe")
 scripts/network-helper.sh "$platform" "$arch" "$helperdir" "$work"
 helperhash=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$helperdir"/zockrad-lan*)
-GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go build -tags noassets -ldflags "$flags -X main.version=$revision -X main.helperHash=$helperhash -X github.com/syncthing/syncthing/lib/build.Version=v2.2.0" -trimpath -o "$work/$exe" .
+GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go build -tags noassets -ldflags "$flags -X main.delivery=direct -X main.version=$revision -X main.helperHash=$helperhash -X github.com/syncthing/syncthing/lib/build.Version=v2.2.0" -trimpath -o "$work/$exe" .
 if [[ $platform == darwin ]]; then
   codesign --force --sign - "$work/Zockrad.app"
 fi

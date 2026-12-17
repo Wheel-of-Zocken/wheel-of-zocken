@@ -6,11 +6,11 @@ buildGo126Module (finalAttrs: {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
-      ../go.mod ../go.sum ../ui ../scripts/tray.png ../LICENSE
+      ../go.mod ../go.sum ../ui ../scripts/tray.png ../LICENSE ../packaging/zockrad.asc ../testdata
       (lib.fileset.fileFilter (file: file.hasExt "go") ../.)
     ];
   };
-  vendorHash = "sha256-LwLhcGLTyJhsbR/uK7bQMW6j1ZI4KRCTmQFoBhyCrpI=";
+  vendorHash = "sha256-N+080W31hCtld/Z0QOahExUS/QHDPjRkck0fCEumJgc=";
   subPackages = [ "." ];
   tags = [ "noassets" ];
   env.CGO_ENABLED = 1;

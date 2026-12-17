@@ -6,6 +6,7 @@ toolchain go1.26.12
 
 require (
 	fyne.io/systray v1.12.2
+	github.com/ProtonMail/go-crypto v1.4.1
 	github.com/ebitengine/purego v0.11.3
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
@@ -15,6 +16,7 @@ require (
 	github.com/syncthing/syncthing v1.30.0-rc.1.0.20261208095134-4c7658921531
 	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
 	golang.org/x/crypto v0.61.0
+	golang.org/x/mod v0.43.0
 	golang.org/x/sys v0.51.0
 )
 
@@ -30,6 +32,7 @@ require (
 	github.com/calmh/xdr v1.2.0 // indirect
 	github.com/ccding/go-stun v0.1.6 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/go-asn1-ber/asn1-ber v1.5.8 // indirect
 	github.com/go-ldap/ldap/v3 v3.4.15 // indirect

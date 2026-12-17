@@ -70,6 +70,7 @@ func (a *App) hostEvent() error {
 func (a *App) local() http.Handler {
 	mux := http.NewServeMux()
 	a.desktopRoutes(mux)
+	a.updateRoutes(mux)
 	a.catalogRoutes(mux)
 	mux.HandleFunc("POST /distribution", a.nodeHandler)
 	mux.HandleFunc("POST /matchserver", a.matchHandler)
@@ -251,6 +252,7 @@ func (a *App) local() http.Handler {
 }
 func main() {
 	runtime.LockOSThread()
+	awaitPreviousProcess()
 	if e := run(); e != nil {
 		log.Fatal(e)
 	}

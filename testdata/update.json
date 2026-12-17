@@ -1,0 +1,21 @@
+{
+  "version": "0.0.0-alpha.56",
+  "channel": "alpha",
+  "commit": "90fe07b5021da697ad2ac0c4d3250c2a324773e3",
+  "sha256": {
+    "zockrad-darwin-amd64-0.0.0-alpha.56.zip": "094277fdebaf306bdb14bbe5bcc9c176f4c0ad22904c44278e5c8a23a069e917",
+    "zockrad-darwin-amd64-0.0.0-alpha.56.dmg": "fab06fc4e392fd41559ec11dabd281d12abbf66753aa58869bce030755a50081",
+    "zockrad-darwin-arm64-0.0.0-alpha.56.zip": "cae81da434d426d9813c0fed2a2eabca18dd0f45dec9232cb9fb4a48e40e5c14",
+    "zockrad-darwin-arm64-0.0.0-alpha.56.dmg": "4ed95da6bc15f08342e63df4dac5aab0a253261f485b963392209e9838337dd2",
+    "zockrad-windows-amd64-0.0.0-alpha.56.zip": "803bc6033737652edfc9542a269f04325dcc0c53ce684cb4d550c8b007d9fe40",
+    "zockrad-windows-amd64-0.0.0-alpha.56-setup.exe": "a45962276456e0021f04a2e262d8c1bf97b3cb43737070ab459f8dac4273ed42",
+    "zockrad-windows-arm64-0.0.0-alpha.56.zip": "18e7d434ffd9252f48094ebd560971b3151d282762a4932544cd8506a1eaccba",
+    "zockrad-windows-arm64-0.0.0-alpha.56-setup.exe": "b312255983c115e671c34d16162f97b8c3e1a5f3592a124f92efffe4bd8d7d99",
+    "zockrad-linux-amd64-0.0.0-alpha.56.zip": "3342bf5ba6eb5e7969b6a393348373bb592c90d62eb9716ddf80d447cfd45f3d",
+    "zockrad-linux-amd64-0.0.0-alpha.56.deb": "ea4250bd25a2dfc78955589323054223a86dde4464977fc4d30891af0584d7c0",
+    "zockrad-linux-amd64-0.0.0-alpha.56.rpm": "cb21155bee3027c0a6162448ccb7d7c673d18a67ca15bb221d992478d83bfa02",
+    "zockrad-linux-arm64-0.0.0-alpha.56.zip": "d7424e94e84dc37bfd1950dab5dd10d11a276480f4386a57fee18642fdf0c9e5",
+    "zockrad-linux-arm64-0.0.0-alpha.56.deb": "9159de5a26ff84d2df56df212cc388332ad9216a516d1a8f3dbb832281d1a49a",
+    "zockrad-linux-arm64-0.0.0-alpha.56.rpm": "4a86c36778a95b33fae924501a1afbc5e4d7f8d2a0e46c7496229f1bdcdddec5"
+  }
+}
