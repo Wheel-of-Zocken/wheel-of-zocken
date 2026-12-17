@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +14,8 @@ type GameSettings struct {
 	Teams, MinPerTeam, MaxPerTeam int
 }
 type Desk struct {
+	Reports       map[string]readiness
+	Strict        bool
 	Catalog       []catalogItem
 	Managed       bool
 	Server        *ServerProfile
@@ -24,7 +27,7 @@ type Desk struct {
 }
 
 func (h *Host) desk() Desk {
-	d := Desk{Catalog: h.catalogState().Items, Preparing: h.preparing, Error: h.preparationError}
+	d := Desk{Reports: maps.Clone(h.reports), Strict: h.E.Strict, Catalog: h.catalogState().Items, Preparing: h.preparing, Error: h.preparationError}
 	if g := h.current(); g != nil && g.localPackage().server() != nil && h.E.Seen[g.Alias] && h.E.Phase != "spin" {
 		d.Server = g.localPackage().server()
 		d.MatchStatus = h.matchError
@@ -271,6 +274,9 @@ func (h *Host) moderate(a Action) error {
 		}
 	case "undoWin":
 		if phase == "winner" {
+			if len(e.History) > 0 {
+				e.History = e.History[:len(e.History)-1]
+			}
 			e.undoAward()
 			e.Phase = "match"
 			return nil

@@ -63,6 +63,15 @@ async function check(browser) {
       json:
         {
           "/local": state,
+          "/downloads": {
+            Settings: { Auto: true, Paused: false, Down: 550, Up: 0 },
+            Network: 2048,
+            Disk: 1024,
+            Saved: 2048,
+            Status: state.Status,
+          },
+          "/catalog": { Editable: true },
+          "/studio": ["bin/play.exe"],
           "/updates": {
             Version: "0.0.0-alpha.2",
             Method: "Portabel",
@@ -90,6 +99,12 @@ async function check(browser) {
     .getByText("1 Punkt", { exact: true })
     .waitFor();
   await page.click("#deskTab");
+  await page.waitForSelector("#roster");
+  await page.click("#downloadsBtn");
+  await page.waitForSelector("#queue button");
+  assert.equal(await page.inputValue("#down"), "550");
+  assert.match(await page.innerText("#queue"), /40 %/);
+  await page.click("#downloads form[method=dialog] button");
   await page.click("#libraryBtn");
   await page.waitForSelector(".pending");
   assert.equal(await page.locator("[data-tab=games]").count(), 0);
@@ -115,6 +130,12 @@ async function check(browser) {
   await page.click("#library [data-log=server]");
   await page.getByText("Starting <test>", { exact: true }).waitFor();
   await page.click("#launchLog button:first-of-type");
+  await page.click("#libAdd");
+  await page.fill("input[name=Directory]", "/tmp/fixture");
+  await page.click("#scanEntry");
+  await page.waitForFunction(
+    () => document.querySelector("input[name=Entry]").value === "bin/play.exe",
+  );
   delete state.Free;
   await page.click("#eventBtn");
   assert(await page.isVisible("#desk"));
@@ -154,7 +175,16 @@ async function check(browser) {
   await page.waitForSelector(".libTile[data-lib=item]");
   assert.equal(await page.locator(".libTile").count(), 1);
   assert(await page.isVisible(".libTile[data-lib=item] .tileFit.fail"));
+  view.Show = {
+    Break: "Pause",
+    From: Date.now() - 1000,
+    Until: Date.now() + 60000,
+  };
   await page.goto("http://desktop.test/stage");
+  await page.waitForSelector("#breakScreen");
+  assert(!(await page.isVisible("#downloadsBtn")));
+  view.Show = {};
+  await page.waitForSelector("#breakScreen", { state: "hidden" });
   await page.waitForSelector("#session");
   assert.match(await page.innerText("#pool"), /1 Punkt pro Sieg/);
   assert(!(await page.isVisible("#workspace")));

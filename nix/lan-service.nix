@@ -1,0 +1,20 @@
+# Optional. Registration still requires an explicit administrator action
+# in the desktop app. The service follows the immutable flake package.
+{ config, ... }:
+{
+  systemd.services.zockrad-lan = {
+    description = "Zockrad virtual LAN";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionPathExists = "/var/lib/zockrad-lan/service.json";
+    serviceConfig = {
+      ExecStart = "/run/current-system/sw/bin/zockrad -lan-service";
+      Restart = "on-failure";
+      NoNewPrivileges = true;
+      ProtectHome = true;
+      PrivateTmp = true;
+      ProtectSystem = "strict";
+      CapabilityBoundingSet = [ "CAP_NET_ADMIN" "CAP_NET_RAW" ];
+    };
+    restartTriggers = builtins.filter (p: (p.pname or "") == "zockrad") config.environment.systemPackages;
+  };
+}

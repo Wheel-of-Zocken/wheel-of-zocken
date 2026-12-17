@@ -140,7 +140,7 @@ func (r *freeSession) start(key, home, storage string, g Game, in freeRequest) e
 		if !r.Ready || !r.Server || r.Key != key {
 			return errors.New("Server ist noch nicht bereit")
 		}
-	case "play":
+	case "play", "clean":
 	default:
 		return errors.New("Unbekannte Startaktion")
 	}
@@ -189,13 +189,21 @@ func (r *freeSession) runTrial(ctx context.Context, t *trial, g Game, dir, stora
 			})
 		}
 	} else {
-		err = trialClient(ctx, r.clientTrace, dir, storage, p, op == "join", func() {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			if ctx.Err() == nil {
-				r.ClientStatus = "Spiel läuft · " + g.Name
+		if op == "clean" {
+			dir, err = os.MkdirTemp("", "zockrad-trial-")
+			if err == nil {
+				defer os.RemoveAll(dir)
 			}
-		})
+		}
+		if err == nil {
+			err = trialClient(ctx, r.clientTrace, dir, storage, p, op == "join", func() {
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				if ctx.Err() == nil {
+					r.ClientStatus = "Spiel läuft · " + g.Name
+				}
+			})
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

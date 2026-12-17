@@ -14,6 +14,7 @@ import (
 // Profiles travel with the unlocked package. Every argument is a separate
 // string. No shell is involved in substitutions or process startup.
 type LaunchProfile struct {
+	Environment    []string `json:",omitempty"`
 	Args, JoinArgs []string
 	Server         *ServerProfile
 }

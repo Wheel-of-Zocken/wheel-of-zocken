@@ -30,7 +30,10 @@ const maxUpdateBytes = 192 << 20
 var releaseNumber = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-alpha\.[0-9]+)?$`)
 var releaseHTTP = &http.Client{Timeout: 10 * time.Minute}
 
-type releaseFile struct{ Version, Name, Digest string }
+type releaseFile struct {
+	Version, Name, Digest, Helper, Driver string
+	Data, Signature                       []byte
+}
 
 func releaseChannel(v string) string {
 	if !releaseNumber.MatchString(v) || !semver.IsValid("v"+v) {
@@ -52,7 +55,7 @@ func signedRelease(data, sig []byte, channel, system, arch string) (releaseFile,
 	}
 	var feed struct {
 		Version, Channel string
-		SHA256           map[string]string
+		SHA256, Helpers  map[string]string
 	}
 	if err = json.Unmarshal(data, &feed); err != nil {
 		return releaseFile{}, err
@@ -65,7 +68,7 @@ func signedRelease(data, sig []byte, channel, system, arch string) (releaseFile,
 	if !validID(digest) {
 		return releaseFile{}, errors.New("Kein signiertes Paket für diese Plattform")
 	}
-	return releaseFile{feed.Version, name, digest}, nil
+	return releaseFile{feed.Version, name, digest, feed.Helpers[system+"-"+arch], feed.Helpers["wintun-"+arch], data, sig}, nil
 }
 
 func fetchUpdate(ctx context.Context, url string, w io.Writer, limit int64) error {

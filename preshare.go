@@ -29,6 +29,7 @@ type internetShare struct {
 	Devices  []string
 }
 type internetSettings struct {
+	Limits      limits
 	Nodes       []nodeShare
 	LegacyNodes []nodeShare `json:"NAS,omitempty"`
 	Enabled     bool
@@ -37,6 +38,7 @@ type internetSettings struct {
 	Shares      []internetShare
 }
 type preshare struct {
+	matching            bool
 	overlay             netip.Prefix
 	mu                  sync.Mutex
 	root, id, downloads string

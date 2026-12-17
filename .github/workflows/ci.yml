@@ -67,7 +67,13 @@ jobs:
         shell: bash
         run: go mod download || (sleep 5 && go mod download) || (sleep 15 && go mod download)
       - run: go vet ./...
-      - run: go test -race ./...
+      - name: Test clients, interrupted sync, controller recovery and scoring
+        run: go test -race ./...
+      - name: Check desktop controls and projector privacy
+        if: runner.os == 'Linux'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright-core@1.66.0
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROMIUM="$(command -v google-chrome)" node scripts/check-ui.cjs
       - run: go build .
       # Build both slices with Apple's clang on the same runner. The Go
       # toolchain supplies the matching -arch flag to cgo for each GOARCH.

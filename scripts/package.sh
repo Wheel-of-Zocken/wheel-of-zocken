@@ -33,6 +33,14 @@ case "$platform" in
 esac
 helperdir=$(dirname "$work/$exe")
 scripts/network-helper.sh "$platform" "$arch" "$helperdir" "$work"
+if [[ $platform == windows ]];then
+  driverhash=$(python3 -c 'import hashlib,sys,pathlib
+root=pathlib.Path(sys.argv[1])
+dll=(root/"wintun.dll").read_bytes()
+driver=(root/"WinDivert64.sys").read_bytes() if sys.argv[2]=="amd64" else b""
+print(hashlib.sha256(len(dll).to_bytes(4,"big")+dll+driver).hexdigest())' "$work" "$arch")
+  flags+=" -X main.driverHash=$driverhash"
+fi
 helperhash=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$helperdir"/zockrad-lan*)
 GOOS="$platform" GOARCH="$arch" CGO_ENABLED=$cgo go build -tags noassets -ldflags "$flags -X main.delivery=direct -X main.version=$revision -X main.helperHash=$helperhash -X github.com/syncthing/syncthing/lib/build.Version=v2.2.0" -trimpath -o "$work/$exe" .
 if [[ $platform == darwin ]]; then

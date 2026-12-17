@@ -198,6 +198,16 @@ func gameCommand(dir, file string, p Package, command string, extra ...string) (
 		cmd.Env = append(os.Environ(), "STEAM_COMPAT_DATA_PATH="+prefix, "STEAM_COMPAT_CLIENT_INSTALL_PATH="+steam)
 	}
 	if p.Profile != nil {
+		if len(p.Profile.Environment) > 0 {
+			cmd.Env = cmd.Environ()
+			for _, entry := range p.Profile.Environment {
+				key, _, ok := strings.Cut(entry, "=")
+				if !ok || key == "" || strings.ContainsAny(entry, "\x00\n\r") {
+					return nil, errors.New("Umgebungsvariablen als NAME=WERT angeben")
+				}
+				cmd.Env = append(cmd.Env, entry)
+			}
+		}
 		cmd.Args = append(cmd.Args, p.Profile.Args...)
 	}
 	cmd.Args = append(cmd.Args, extra...)

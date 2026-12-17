@@ -62,6 +62,7 @@ func call(method, address, auth string, in, out any) error {
 }
 func (h *Host) handler() http.Handler {
 	mux := http.NewServeMux()
+	h.partyRoutes(mux)
 	mux.HandleFunc("POST /sync/lan", h.registerLAN)
 	art := func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
@@ -204,11 +205,15 @@ type Link struct {
 	LANSecret                         [32]byte
 }
 type Status struct {
+	Unpacked    int64
+	Missing     []string
 	Have, Total int64
 	Ready       bool
 	Error       string
 }
 type Client struct {
+	meter           transferMeter
+	activeFolder    string
 	hardware        atomic.Pointer[Hardware]
 	operation       atomic.Pointer[operationProgress]
 	disk            sync.Mutex
@@ -270,6 +275,9 @@ func (c *Client) fetch(id string) error {
 			return e
 		}
 		if found {
+			if st, e := os.Stat(path); e == nil {
+				c.meter.disk.Add(st.Size())
+			}
 			c.blockMu.Lock()
 			c.verified[id] = true
 			c.blockMu.Unlock()
@@ -312,9 +320,30 @@ func (c *Client) syncOnce() {
 		return
 	}
 	complete := true
+	c.internet.mu.Lock()
+	priority := c.internet.settings.Limits.Priority
+	explicit := priority != ""
+	c.internet.mu.Unlock()
+	if priority == "" {
+		priority = v.Selected
+	}
+	var saved int64
+	unique := map[string]bool{}
+	for _, card := range v.Games {
+		for _, part := range layers(card.Packages["local"]) {
+			if len(part.Chunks) > 0 {
+				key := part.Chunks[0]
+				if unique[key] {
+					saved += part.Bytes
+				}
+				unique[key] = true
+			}
+		}
+	}
+	c.meter.saved.Store(saved)
 	seen := 0
 	for i, g := range v.Games {
-		if g.Alias == v.Selected {
+		if g.Alias == priority {
 			v.Games[0], v.Games[i] = v.Games[i], v.Games[0]
 			break
 		}
@@ -337,6 +366,10 @@ func (c *Client) syncOnce() {
 		for _, part := range parts {
 			ids = append(ids, part.Chunks...)
 			s.Total += part.Bytes
+			s.Unpacked += part.Unpacked
+		}
+		if explicit && g.Alias == priority {
+			c.internet.boost(c.activeFolder, ids)
 		}
 		rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
 		type result struct {
@@ -400,6 +433,18 @@ func (c *Client) syncOnce() {
 		if c.connection() != l {
 			return
 		}
+		if s.Have < s.Total {
+			c.blockMu.RLock()
+			for _, dep := range []struct {
+				name string
+				pkg  *Package
+			}{{"Basis", p.Shared}, {"Laufzeit", p.Runtime}, {"Server", g.Mods}} {
+				if dep.pkg != nil && slices.ContainsFunc(dep.pkg.Chunks, func(id string) bool { return !c.verified[id] }) {
+					s.Missing = append(s.Missing, dep.name)
+				}
+			}
+			c.blockMu.RUnlock()
+		}
 		if s.Have == s.Total && p.Entry != "" {
 			target := c.dir(v, p)
 			if err := c.remember(v.ID, g, p); err != nil {
@@ -407,7 +452,11 @@ func (c *Client) syncOnce() {
 			} else if _, err := os.Stat(target); os.IsNotExist(err) {
 				err = os.MkdirAll(filepath.Dir(target), 0700)
 				if err == nil {
-					err = install(p, c.blocksDir(), target)
+					trace := newTrace(g.Alias)
+					trace.bytes = &c.meter.disk
+					c.meter.extraction.Store(trace)
+					err = installWithExtra(context.Background(), trace, p, c.blocksDir(), target, nil)
+					c.meter.extraction.Store(nil)
 				}
 				if err != nil {
 					s.Error = err.Error()

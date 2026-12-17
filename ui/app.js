@@ -275,6 +275,7 @@ function render() {
     previous = display;
   }
   showDesk(v);
+  window.renderParty?.(display, clock);
   $("internet").hidden =
     stage || (local.Host && tab !== "desk") || (!local.Host && tab !== "live");
   $("makeOffer").hidden = !local.Host;
@@ -553,7 +554,8 @@ function wheel() {
         local.Desk?.Catalog?.find((g) => g.Alias === name)?.Name) ||
       name,
   );
-  const key = labels.join("|") + ":" + wheelAngle.toFixed(5);
+  const key =
+    (v?.Show?.Theme || "") + labels.join("|") + ":" + wheelAngle.toFixed(5);
   if (wheelFrame !== key) {
     wheelFrame = key;
     ctx.clearRect(0, 0, 640, 640);
@@ -584,7 +586,10 @@ function wheel() {
       if (n > 1) ctx.moveTo(0, 0);
       ctx.arc(0, 0, 269, a, b);
       ctx.closePath();
-      ctx.fillStyle = ["#e5ff66", "#ffa9d5", "#bba5ff", "#fff5e3"][j % 4];
+      ctx.fillStyle = ({
+        ice: ["#9df4ff", "#bba5ff", "#76e5ce", "#fff5e3"],
+        sunset: ["#ffc576", "#ff9bae", "#edbaff", "#ffe7be"],
+      }[v?.Show?.Theme] || ["#e5ff66", "#ffa9d5", "#bba5ff", "#fff5e3"])[j % 4];
       ctx.fill();
       ctx.strokeStyle = "#231634";
       ctx.lineWidth = 4;

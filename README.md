@@ -10,6 +10,8 @@ On x64 or ARM64 Linux, run `nix run github:Zockrad/Zockrad` or [add the flake to
 
 ## Host a party
 
+See [party controls](docs/party.md) for packaging, downloads, the readiness dashboard, projector breaks, controller handoff and optional LAN service setup.
+
 1. Start the controller. In **Bibliothek → Spiel hinzufügen**, add portable games you have permission to share. Zockrad ships without games. [Configure launch commands, servers and shared game files](docs/profiles.md).
 2. Pick the rounds in **Event-Auswahl** before anyone joins. Rehearse launches and hosting privately from the library.
 3. Players select the controller and enter a name. Zockrad discovers it via DNS-SD over mDNS (`_zockrad._tcp.local.`) and UDP broadcast. If discovery fails, enter the controller address manually (port 47831).

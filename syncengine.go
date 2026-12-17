@@ -71,6 +71,17 @@ func (p *preshare) configuration() (config.Configuration, error) {
 	cfg := config.New(myID)
 	cfg.GUI.Enabled = false
 	opt := &cfg.Options
+	lim := p.settings.Limits
+	opt.MaxRecvKbps, opt.MaxSendKbps = lim.Down, lim.Up
+	opt.LimitBandwidthInLan = true
+	if p.matching && lim.Auto {
+		if opt.MaxRecvKbps == 0 || opt.MaxRecvKbps > 256 {
+			opt.MaxRecvKbps = 256
+		}
+		if opt.MaxSendKbps == 0 || opt.MaxSendKbps > 128 {
+			opt.MaxSendKbps = 128
+		}
+	}
 	wan := p.settings.Enabled
 	opt.GlobalAnnEnabled = wan
 	opt.LocalAnnEnabled = false
@@ -160,6 +171,7 @@ func (p *preshare) configuration() (config.Configuration, error) {
 			f.Type = config.FolderTypeSendOnly
 		} else {
 			f.Type = config.FolderTypeReceiveOnly
+			f.Paused = lim.Paused
 		}
 		if err := os.MkdirAll(f.Path, 0700); err != nil {
 			return cfg, err

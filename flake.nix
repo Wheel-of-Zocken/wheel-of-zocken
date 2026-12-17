@@ -11,6 +11,7 @@
     let
       forLinux = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
     in {
+      nixosModules.lan = import ./nix/lan-service.nix;
       packages = forLinux (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
