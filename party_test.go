@@ -175,3 +175,44 @@ func TestPauseAndResumeEventDownload(t *testing.T) {
 	}
 	t.Fatal(c.status)
 }
+
+func TestLobbyConnectionVisibility(t *testing.T) {
+	h, e := preparedHost(t.TempDir(), t.TempDir())
+	must(t, e)
+	auth := token()
+	id, e := h.join("Ada", auth)
+	must(t, e)
+	other, e := h.join("Bao", token())
+	must(t, e)
+	stale, e := h.join("Cem", token())
+	must(t, e)
+	h.reports = map[string]readiness{
+		id:    {At: now(), Latency: 0},
+		other: {At: now(), Remote: true, Route: "public", Latency: 38, Version: "private-version"},
+		stale: {At: now() - 16000, Latency: 92},
+	}
+	srv := httptest.NewServer(h.handler())
+	defer srv.Close()
+	for _, tc := range []struct {
+		path, credential string
+		visible          bool
+	}{
+		{"/event", "", false}, {"/event?lobby=1", "", false}, {"/event?lobby=1", "bad", false}, {"/event?lobby=1", auth, true},
+	} {
+		var v View
+		must(t, call("GET", srv.URL+tc.path, tc.credential, nil, &v))
+		if !tc.visible {
+			if len(v.Connections) > 0 {
+				t.Fatal("exposed lobby connections")
+			}
+			continue
+		}
+		if len(v.Connections) != 2 || v.Connections[id].Route != "lan" || v.Connections[other] != (lobbyConnection{"public", 38}) {
+			t.Fatal(v.Connections)
+		}
+		b, _ := json.Marshal(v)
+		if strings.Contains(string(b), "private-version") {
+			t.Fatal("exposed private report")
+		}
+	}
+}

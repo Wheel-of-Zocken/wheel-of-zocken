@@ -14,6 +14,10 @@ async function check(browser) {
   const view = {
     ID: "party",
     Phase: "lobby",
+    Connections: {
+      p1: { Route: "lan", Latency: 0 },
+      p2: { Route: "public", Latency: 38 },
+    },
     Round: 3,
     Scheme: "rising",
     RemainingRounds: 1,
@@ -181,6 +185,22 @@ async function check(browser) {
   await page.waitForSelector("#teams .team");
   assert.match(await page.innerText("#teams"), /Nova \(du\)/);
   assert.match(await page.innerText("#teams"), /Ersatzbank/);
+  assert.match(await page.innerText('#teams [data-route="lan"]'), /LAN · 0 ms/);
+  assert.match(
+    await page.innerText('#teams [data-route="public"]'),
+    /Öffentliches Relay · 38 ms/,
+  );
+  state.Host = false;
+  view.Connections.p2 = { Route: "participant", Latency: 27 };
+  await page.waitForSelector('#teams [data-route="participant"]');
+  assert.match(
+    await page.innerText('#teams [data-route="participant"]'),
+    /Über Mitspieler · 27 ms/,
+  );
+  delete view.Connections.p2;
+  await page.waitForSelector('#teams [data-route="offline"]');
+  assert(!/27 ms/.test(await page.innerText("#teams")));
+  state.Host = true;
   await page.click("#inviteEvent");
   assert(await page.isChecked("#hostPublic"));
   await page.click("#generateEvent");
@@ -315,6 +335,7 @@ async function check(browser) {
   await page.waitForSelector("#session");
   assert.match(await page.innerText("#pool"), /1 Punkt pro Sieg/);
   assert(!(await page.isVisible("#workspace")));
+  assert.equal(await page.locator(".lobbyPlayer").count(), 0);
   assert(!(await page.isVisible("#arrival")));
   assert(!(await page.isVisible("#desk")));
   assert(!(await page.isVisible("#hostBtn")));
