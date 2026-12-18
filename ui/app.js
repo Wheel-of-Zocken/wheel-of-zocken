@@ -269,6 +269,25 @@ function renderCompatibility(games) {
       .join(""),
   );
 }
+function lobbyPlayer(p) {
+  const name = esc(p.Name) + (p.ID === local.Player ? t(" (du)") : "");
+  if (stage || v.Phase !== "lobby") return name;
+  const link = v.Connections?.[p.ID];
+  const label = link
+    ? routeName(link.Route) + " · " + Math.round(link.Latency) + " ms"
+    : "Offline";
+  return (
+    '<span class="lobbyPlayer"><span>' +
+    name +
+    '</span><small data-route="' +
+    esc(link?.Route ?? "offline") +
+    '" title="' +
+    esc(t("Verbindung zur Regie")) +
+    '">' +
+    esc(label) +
+    "</small></span>"
+  );
+}
 function render() {
   v = local.View;
   const players = v?.Players || [],
@@ -519,10 +538,8 @@ function render() {
                 : t("Ohne Team")) +
             "</b><p>" +
             list
-              .map(
-                (p) => esc(p.Name) + (p.ID === local.Player ? t(" (du)") : ""),
-              )
-              .join(" · ") +
+              .map(lobbyPlayer)
+              .join(!stage && phase === "lobby" ? "" : " · ") +
             "</p></div>",
         )
         .join("") ||
@@ -718,6 +735,8 @@ $("viaLAN").onclick = () => chooseRoute(false);
 function routeName(kind) {
   return t(
     {
+      lan: "LAN",
+      virtual: "Virtuelles LAN",
       direct: "Direkt",
       participant: "Über Mitspieler",
       public: "Öffentliches Relay",

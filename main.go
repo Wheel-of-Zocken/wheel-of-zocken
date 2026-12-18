@@ -186,6 +186,7 @@ func (a *App) local() http.Handler {
 				}
 			}
 			v := h.view(runtime.GOOS, false)
+			v.Connections = h.lobbyConnections(v)
 			h.mu.Unlock()
 			if e != nil {
 				respond(w, nil, e)
@@ -195,7 +196,7 @@ func (a *App) local() http.Handler {
 		}
 		if !planning && l.ID != "" && (h == nil || out.View.ID == l.Event) {
 			var v View
-			e := call("GET", l.Host+"/event?platform="+runtime.GOOS+"&lan="+l.ID, "", nil, &v)
+			e := call("GET", l.Host+"/event?platform="+runtime.GOOS+"&lobby=1&lan="+l.ID, l.Credential, nil, &v)
 			if e != nil {
 				out.Error = "Verbindung unterbrochen · " + e.Error()
 			} else if v.ID != l.Event {

@@ -327,7 +327,36 @@ type Card struct {
 	Teams, MinPerTeam, MaxPerTeam int                `json:",omitempty"`
 	Packages                      map[string]Package `json:",omitempty"`
 }
+type lobbyConnection struct {
+	Route   string
+	Latency int64
+}
+
+// The lobby shares only the event path and round trip to the controller.
+// Omit expired reports rather than retaining a disconnected player's ping.
+func (h *Host) lobbyConnections(v View) map[string]lobbyConnection {
+	if v.Phase != "lobby" {
+		return nil
+	}
+	connections := make(map[string]lobbyConnection)
+	for _, p := range v.Players {
+		r, ok := h.reports[p.ID]
+		if !ok || v.Now-r.At > 15000 {
+			continue
+		}
+		route := "lan"
+		if r.Remote {
+			route = r.Route
+		} else if r.Virtual {
+			route = "virtual"
+		}
+		connections[p.ID] = lobbyConnection{Route: route, Latency: max(0, r.Latency)}
+	}
+	return connections
+}
+
 type View struct {
+	Connections                      map[string]lobbyConnection `json:",omitempty"`
 	Show                             Show
 	History                          []resultRound
 	RemainingRounds, RemainingPoints int

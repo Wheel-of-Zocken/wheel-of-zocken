@@ -108,7 +108,13 @@ func (h *Host) handler() http.Handler {
 			respond(w, View{ID: h.E.ID}, e)
 			return
 		}
-		v := h.view(r.URL.Query().Get("platform"), h.E.Credentials[auth] != "")
+		// The frequent lobby poll only needs public cards, even when authenticated.
+		lobby := r.URL.Query().Get("lobby") == "1"
+		id := h.E.Credentials[auth]
+		v := h.view(r.URL.Query().Get("platform"), id != "" && !lobby)
+		if lobby && id != "" {
+			v.Connections = h.lobbyConnections(v)
+		}
 		if id := r.URL.Query().Get("lan"); id != "" && h.overlay != nil {
 			v.LANOffer = h.overlay.offer(id)
 		}

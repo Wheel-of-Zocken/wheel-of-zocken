@@ -1988,3 +1988,35 @@ select {
 #connectionRoute[data-kind="public"]::before {
   background: #ff9651;
 }
+.lobbyPlayer {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.lobbyPlayer small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}
+.lobbyPlayer small::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+.lobbyPlayer [data-route="public"]::before {
+  background: #ff9651;
+}
+.lobbyPlayer [data-route="participant"]::before {
+  background: #ffd675;
+}
+.lobbyPlayer [data-route="offline"]::before,
+.lobbyPlayer [data-route=""]::before {
+  background: var(--muted);
+}
